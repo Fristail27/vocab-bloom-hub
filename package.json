@@ -105,6 +105,8 @@
     "multer@npm:2.4.0": "2.5.0",
     "js-yaml@npm:4.3.1": "4.3.2",
     "concurrently/shell-quote": "1.12.0",
+    "node-gyp@npm:latest": "patch:node-gyp@npm%3A13.1.0#~/.yarn/patches/node-gyp-npm-13.1.0.patch",
+    "node-gyp/tar": "8.1.0",
     "nwsapi": "2.2.23"
   },
   "packageManager": "yarn@4.17.1",
