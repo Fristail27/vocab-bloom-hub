@@ -958,3 +958,66 @@ The Wiktionary converter reads `forms` tagged `alternative` and senses with `alt
 Alternative-only records keep their source definition, rather than copying the target's
 meanings. Import resolves links after loading all words, phrases and forms. Reconvert
 and reinstall the source to recover alternatives discarded by older converters.
+
+## Authoring dictionary schemas
+
+The admin **Schemas** page has separate sections for built-in English schemas and
+the instance’s custom schemas. Built-ins are available on a fresh instance, including
+SQLite. Open one to inspect its fields, or choose **Use as template** to edit a copy.
+**Create schema** also offers a starting schema or a blank form. Saving a copy creates
+revision 1 under **Custom schemas**. Later edits to the copy and application upgrades
+are independent.
+
+Every built-in English schema starts with `words.word` and `phrases.phrase`.
+All five share `words.forms[].word`, `words.forms[].form_of_word` and the
+`meanings` collection keyed by `word` and `part_of_speech`. Shared fields have
+the same identifiers, types and list structure in each template. The standard
+search model resolves a matching form to its base entry. Multiword lemmas keep
+their lexical part of speech when supplied by the source.
+
+| Built-in schema                                | Dictionary content                                                                                                                                                                                                    |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vocab Bloom Hub English dataset                | Full English model, including CEFR levels, grammar patterns, both translation collections and meaning embeddings.                                                                                                     |
+| English Wiktionary                             | Forms, pronunciations, etymologies, quotations, usage labels and translations in the corresponding dictionary fields.                                                                                                 |
+| Open English WordNet and Princeton WordNet 3.1 | Each lemma is a word. Each of its synsets contributes a meaning, with a definition, examples and synonym or antonym links. The exception files provide inflections. The optional CMUdict file supplies transcription. |
+| OpenGloss                                      | Headwords and inflections from the lexicon become words and forms. Senses supply definitions, examples and word links. Generation metadata is retained.                                                               |
+
+These templates describe dictionary content after the source mapping. Current
+installations and search use the existing dictionary tables and converters.
+The admin API lists the built-ins at
+`GET /api/schemas/templates` and returns a definition at `GET /api/schemas/templates/{key}`.
+A saved copy uses the same `POST /api/schemas` as a schema authored from scratch.
+
+Open **Schemas** in the admin menu and select **Create schema**. Name the schema,
+then select an entity or a field under **Schema structure**. Its **Properties**
+appear alongside the outline. For example, name the first entity _Word_ and
+its first field _Part of speech_. Select **Choice** to enter the allowed values.
+Use **Add field at this level** to add another field to _Word_.
+
+For repeated examples, add an _Examples_ field, select **Object** and enable
+**List of values**. Name its first nested field _Text_ and add a sibling for
+_Source_. Use **Entry preview** to try filling in a word with multiple examples.
+Preview values are temporary. Relationship fields show the entity they refer to.
+
+**Save revision** publishes a reusable definition. Open a saved schema to edit
+it or inspect an earlier revision. Renaming a field or option preserves its ID.
+Each dataset reference pins one revision; the list shows its dataset and revision.
+Publishing an edit leaves previous revisions available. Deleting an unused schema
+removes its revisions. The database prevents deletion while any dataset uses one.
+
+Schemas can be authored independently on PostgreSQL and on development SQLite.
+Dataset creation from a revision and provisioning of its dictionary tables are
+tracked in [#697](https://github.com/Fristail27/vocab-bloom-hub/issues/697).
+
+The admin API lists schemas and dataset references at `GET /api/schemas`.
+`POST /api/schemas` accepts a `definition` containing a name and an ordered
+list of entities. Each entity defines its fields. Entities, fields and choice
+options have stable IDs and editable labels. A field defines its type and the
+flags `required`, `many` and `searchable`. Object fields carry child `fields`,
+choices carry `options`, and relationships carry a target entity ID in `target`.
+
+Read a saved definition with `GET /api/schemas/{id}/revisions/{revision}`.
+Publish with `PUT /api/schemas/{id}`, sending the new definition and the
+revision that was opened. Delete an unused schema with
+`DELETE /api/schemas/{id}?revision={revision}`. A concurrent edit returns
+`409 schema_stale`; deleting a referenced schema returns `409 schema_in_use`.

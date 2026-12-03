@@ -1,3 +1,4 @@
+import { AddDictionarySchemas1795800000000 } from './1795800000000-AddDictionarySchemas';
 import { ShareDictionaryTables1795600000000 } from './1795600000000-ShareDictionaryTables';
 import { IndexDictionaryUpdatedAt1795700000000 } from './1795700000000-IndexDictionaryUpdatedAt';
 import { AddDatasetVisibility1792000000000 } from './1792000000000-AddDatasetVisibility';
@@ -53,4 +54,5 @@ export const migrations = [
   AddDatasetVisibility1792000000000,
   ShareDictionaryTables1795600000000,
   IndexDictionaryUpdatedAt1795700000000,
+  AddDictionarySchemas1795800000000,
 ];

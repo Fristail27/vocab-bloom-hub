@@ -7,6 +7,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
 import configuration from '../../../configuration';
+import { SchemasModule } from '../SchemasModule/schemas.module';
 import { AuthModule } from '../AuthModule/auth.module';
 import { EnModule } from '../EnModule/en.module';
 import { SettingsModule } from '../SettingsModule/settings.module';
@@ -32,6 +33,7 @@ import { getLoggerParams } from '../../core/logging/logger';
     // factory reads LOG_LEVEL / LOG_FORMAT once the environment is loaded
     LoggerModule.forRootAsync({ useFactory: getLoggerParams }),
     AuthModule,
+    SchemasModule,
     EnModule,
     SettingsModule,
     PublicApiModule,

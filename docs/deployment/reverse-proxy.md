@@ -9,7 +9,7 @@ and `3242` (website): use those in the upstreams below instead of `3010` / `3000
 2. **Routes one origin to two processes.** `/api/*` goes to the server, everything else to the
    frontend, so the UI calls the API on its own origin (`NEXT_PUBLIC_BASE_API_URL=https://dict.example.com/api`).
 3. **Decides what is reachable from where.** The public API (`/api/v1`) and the admin API
-   (`/api/en`, `/api/settings`, `/api/auth`) share one host; the proxy exposes the first and
+   (`/api/en`, `/api/settings`, `/api/auth`, `/api/schemas`) share one host; the proxy exposes the first and
    fences the second.
 
 The configs below are templates: replace `dict.example.com` and the ports with yours.
@@ -165,7 +165,7 @@ Caddy — allow from private networks, `404` for the rest:
 dict.example.com {
 	encode gzip
 
-	@adminApi path /api/en/* /api/settings /api/settings/* /api/auth /api/auth/*
+	@adminApi path /api/en/* /api/settings /api/settings/* /api/auth /api/auth/* /api/schemas /api/schemas/*
 	@trusted remote_ip 10.0.0.0/8 127.0.0.1 ::1
 
 	handle @adminApi {
@@ -192,7 +192,7 @@ dict.example.com {
 nginx — a regex `location` wins over the `/api/` prefix and takes the admin prefixes out of it:
 
 ```nginx
-    location ~ ^/api/(en|settings|auth)(/|$) {
+    location ~ ^/api/(en|settings|auth|schemas)(/|$) {
         allow 10.0.0.0/8;   # office / VPN
         allow 127.0.0.1;    # the frontend's server-side rendering, when it runs on this host
         allow ::1;
