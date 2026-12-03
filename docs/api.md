@@ -5,7 +5,7 @@ The server exposes two surfaces on one host:
 | Surface    | Prefixes                                                                      | Auth                              | Purpose                                                                   |
 | ---------- | ----------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------- |
 | **Public** | `/api/v1/*`, `/api/compat/dictionaryapi/*`, `/api/compat/freedictionaryapi/*` | none                              | Read-only, versioned contract for consuming applications                  |
-| **Admin**  | `/api/en/*`, `/api/settings`, `/api/auth`                                     | admin JWT (cookie / Bearer token) | Everything the admin UI does: editing, import / export, statistics, login |
+| **Admin**  | `/api/en/*`, `/api/settings`, `/api/auth`, `/api/schemas`                     | admin JWT (cookie / Bearer token) | Everything the admin UI does: editing, import / export, statistics, login |
 
 The native public contract lives under `/api/v1`; the separate
 [dictionaryapi.dev adapter](#dictionaryapidev-compatibility) and
@@ -612,10 +612,10 @@ All four answer `404` like any unknown route; the successors are `GET /api/v1/se
 
 Two switches decide which surfaces an instance serves; both default to on:
 
-| Variable             | Effect when `false`                                                                 |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `PUBLIC_API_ENABLED` | `/api/v1/*` answers `404` as if the routes did not exist                            |
-| `ADMIN_API_ENABLED`  | `/api/en/*`, `/api/settings`, `/api/auth` answer `404`; the admin UI cannot sign in |
+| Variable             | Effect when `false`                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `PUBLIC_API_ENABLED` | `/api/v1/*` answers `404` as if the routes did not exist                                            |
+| `ADMIN_API_ENABLED`  | `/api/en/*`, `/api/settings`, `/api/auth`, `/api/schemas` answer `404`; the admin UI cannot sign in |
 
 > [!WARNING]
 > Disabling both is a configuration error and the server refuses to start.

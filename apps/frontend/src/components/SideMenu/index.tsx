@@ -18,6 +18,7 @@ const { Title } = Typography;
 const MENU_ITEMS = [
   '',
   'managing',
+  'schemas',
   'statistics',
   'suggestions',
   'history',
