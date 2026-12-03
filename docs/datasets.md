@@ -958,3 +958,35 @@ The Wiktionary converter reads `forms` tagged `alternative` and senses with `alt
 Alternative-only records keep their source definition, rather than copying the target's
 meanings. Import resolves links after loading all words, phrases and forms. Reconvert
 and reinstall the source to recover alternatives discarded by older converters.
+
+## Authoring dictionary schemas
+
+Open **Schemas** in the admin menu and select **Create schema**. Name the schema,
+add an entity (such as a word or a meaning), and define its fields. A choice
+field has named options. An object contains further fields. Select **List of
+values** on an object to describe repeated structured records, such as examples
+with a text and a source. A relationship refers to another entity in the same
+definition. Mark fields required or searchable as appropriate.
+
+**Save revision** publishes a reusable definition. Open a saved schema to edit
+it or inspect an earlier revision. Renaming a field or option preserves its ID.
+Each dataset reference pins one revision; the list shows its dataset and revision.
+Publishing an edit leaves previous revisions available. Deleting an unused schema
+removes its revisions. The database prevents deletion while any dataset uses one.
+
+Schemas can be authored independently on PostgreSQL and on development SQLite.
+Dataset creation from a revision and provisioning of its dictionary tables are
+tracked in [#697](https://github.com/Fristail27/vocab-bloom-hub/issues/697).
+
+The admin API lists schemas and dataset references at `GET /api/schemas`.
+`POST /api/schemas` accepts a `definition` containing a name and an ordered
+list of entities. Each entity defines its fields. Entities, fields and choice
+options have stable IDs and editable labels. A field defines its type and the
+flags `required`, `many` and `searchable`. Object fields carry child `fields`,
+choices carry `options`, and relationships carry a target entity ID in `target`.
+
+Read a saved definition with `GET /api/schemas/{id}/revisions/{revision}`.
+Publish with `PUT /api/schemas/{id}`, sending the new definition and the
+revision that was opened. Delete an unused schema with
+`DELETE /api/schemas/{id}?revision={revision}`. A concurrent edit returns
+`409 schema_stale`; deleting a referenced schema returns `409 schema_in_use`.

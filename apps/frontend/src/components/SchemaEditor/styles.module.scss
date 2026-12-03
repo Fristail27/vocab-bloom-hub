@@ -1,0 +1,34 @@
+.stack,
+.group {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  > button {
+    justify-self: start;
+  }
+  label:has(> input),
+  label:has(> :global(.ant-select)) {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+}
+.group {
+  padding: 12px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 6px;
+  legend {
+    width: auto;
+    padding-inline: 5px;
+  }
+}
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  > label:has(> input),
+  > label:has(> :global(.ant-select)) {
+    flex: 1 1 10rem;
+  }
+}
