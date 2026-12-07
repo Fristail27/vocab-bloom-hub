@@ -1,3 +1,8 @@
+import {
+  DictionarySchema,
+  DictionarySchemaRevision,
+  DatasetSchemaBinding,
+} from '../modules/SchemasModule/entities';
 import * as path from 'path';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { checkIsPostgres, parseDatabaseUrl } from '../../configuration';
@@ -10,7 +15,14 @@ import { getDbPoolConfig } from '../core/utils/db-pool';
 import { migrations } from './migrations';
 import { RECONCILIATION_ENTITIES } from '../modules/EnModule/modules/EnReconciliation/entities';
 
-export const REGISTRY_ENTITIES = [Settings, AuditLog, Dataset];
+export const REGISTRY_ENTITIES = [
+  Settings,
+  AuditLog,
+  Dataset,
+  DictionarySchema,
+  DictionarySchemaRevision,
+  DatasetSchemaBinding,
+];
 
 export const DB_ENTITIES = [
   ...DICTIONARY_ENTITIES,
