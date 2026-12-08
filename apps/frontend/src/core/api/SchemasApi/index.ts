@@ -7,6 +7,36 @@ import type {
 import { AbstractBaseApi } from '../AbstractBaseApi';
 
 export class SchemasApi extends AbstractBaseApi {
+  private static recordsUrl(dataset: string, entity: string) {
+    return (
+      this.baseURL + '/en/datasets/' + encodeURIComponent(dataset) + '/records/' + encodeURIComponent(entity)
+    );
+  }
+  static wordRecord(dataset: string, id: number) {
+    return this.get<{ entity: string; id: number; values: Record<string, unknown> }>(
+      this.baseURL + '/en/datasets/' + encodeURIComponent(dataset) + '/word-records/' + id,
+    );
+  }
+  static records(dataset: string, entity: string, after = 0) {
+    return this.get<{ records: { id: number; label: string }[]; next: number | null }>(
+      this.recordsUrl(dataset, entity),
+      { query: { after } },
+    );
+  }
+  static record(dataset: string, entity: string, id: number) {
+    return this.get<{ id: number; values: Record<string, unknown> }>(
+      this.recordsUrl(dataset, entity) + '/' + id,
+    );
+  }
+  static saveRecord(dataset: string, entity: string, values: Record<string, unknown>, id?: number) {
+    const url = this.recordsUrl(dataset, entity);
+    return id === undefined
+      ? this.post<{ id: number }>(url, { values })
+      : this.put<{ id: number }>(url + '/' + id, { values });
+  }
+  static deleteRecord(dataset: string, entity: string, id: number) {
+    return this.delete<{ id: number }>(this.recordsUrl(dataset, entity) + '/' + id);
+  }
   static list() {
     return this.get<SchemaSummaryT[]>(`${this.baseURL}/schemas`);
   }

@@ -34,14 +34,24 @@ const takeDatasetParam = (req: Request): string | null => {
 export const datasetScopeMiddleware =
   (datasets: DatasetsService) =>
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    if (!isDatasetScopedPath(requestPath(req))) return next();
+    const path = requestPath(req);
+    if (!isDatasetScopedPath(path)) return next();
     const named = takeDatasetParam(req);
-    if (named === null || named === '' || !(await isAdminRequest(req))) return next();
-    if (!DATASET_TARGET_PATTERN.test(named))
+    const writing = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    const writesDictionary =
+      writing &&
+      !path.startsWith('/api/en/reviews/') &&
+      path !== '/api/en/changes/forget-author' &&
+      (!path.startsWith('/api/en/suggestions/') || path.endsWith('/apply'));
+
+    if (!named && (!writesDictionary || !datasets.getActive().own)) return next();
+    if (!(await isAdminRequest(req))) return next();
+    if (named && !DATASET_TARGET_PATTERN.test(named))
       return next(new BadRequestException(ErrorCodes.dataset_name_invalid));
 
     try {
-      const dataset = await datasets.find(named);
+      const dataset = named ? await datasets.find(named) : datasets.getActive();
+      if (writesDictionary) await datasets.requireEnglishStorage(dataset);
       if (dataset.id === datasets.getActive().id) return next();
       const dataSource = await datasets.reader(dataset);
       // an edit of a dataset that is not served changes what the reads of every dataset answer

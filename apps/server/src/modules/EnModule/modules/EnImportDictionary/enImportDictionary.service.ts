@@ -1,3 +1,4 @@
+import { SchemaRecords } from '../../../SchemasModule/record-transfer';
 import { Dataset } from '../../../DatasetsModule/entities/dataset.entity';
 import { exportMeaningEmbeddings, importMeaningEmbeddings } from '../../../../core/embeddings/transfer';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -1696,7 +1697,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         incomingManifest?.embeddings &&
         Object.keys(incomingManifest.files).every((name) => name === DATASET_FILE_NAMES.meaningEmbeddings),
       );
+      const schema = dataset && this.datasets?.supported ? await SchemaRecords.on(this.db, dataset.id) : null;
       const empty =
+        !(schema && (await schema.hasRecords())) &&
         (await this.db.count(EnEntry)) === 0 &&
         (!this.reconciliation ||
           ((await this.db.count(EnChange)) === 0 && (await this.db.count(ReconciliationBaseline)) === 0));
@@ -1897,28 +1900,51 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         // meaning → synonym / antonym links are collected across every file and
         // written last, once all the entries they can point at exist
         const pendingLinks: PendingWordLinksT = { synonyms: [], antonyms: [] };
-        await this.saveWords(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.savePhrasalVerbs(source, progress, allLength, plusCount);
-        await this.saveGrammarPatterns(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.savePhrases(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        // the collection files (issue #442) come after every entry file: a
-        // meaning may belong to a phrase, a translation to a meaning of any file
-        await this.saveMeanings(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.saveMeaningTranslations(source, progress, allLength, plusCount, updateCtx);
-        await this.saveShortTranslations(source, progress, allLength, plusCount, updateCtx);
-        await this.db.transaction((em) => replaceAlternatives(em, this.pendingAlternatives, true));
-        // after every entry is in: what the import just brought in has taken
-        // the place of the edits it superseded, the history of the copy is added
+        const schema = target && this.datasets?.supported ? await SchemaRecords.on(this.db, target.id) : null;
+        const hasRecords = Boolean(manifest?.files[DATASET_FILE_NAMES.schemaRecords]);
+        if (Boolean(schema) !== hasRecords) throw new BadRequestException('dataset_schema_incompatible');
+        if (schema) {
+          const schemaFiles: readonly string[] = [
+            DATASET_FILE_NAMES.schemaRecords,
+            DATASET_FILE_NAMES.changes,
+            DATASET_FILE_NAMES.synchronization,
+            DATASET_FILE_NAMES.meaningEmbeddings,
+          ];
+          if (Object.keys(manifest!.files).some((name) => !schemaFiles.includes(name)))
+            throw new BadRequestException('dataset_schema_incompatible');
+          const file = await source.acquireFile(DATASET_FILE_NAMES.schemaRecords, progress);
+          if (!file.path) throw new BadRequestException('dataset_schema_invalid');
+          try {
+            await schema.importFile(file.path, target!.license, (word, part) =>
+              this.written?.add(wordKeyOf(word, part ?? '')),
+            );
+          } finally {
+            if (file.temporary) await unlink(file.path).catch(() => undefined);
+          }
+        } else {
+          await this.saveWords(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.savePhrasalVerbs(source, progress, allLength, plusCount);
+          await this.saveGrammarPatterns(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.savePhrases(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          // the collection files (issue #442) come after every entry file: a
+          // meaning may belong to a phrase, a translation to a meaning of any file
+          await this.saveMeanings(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.saveMeaningTranslations(source, progress, allLength, plusCount, updateCtx);
+          await this.saveShortTranslations(source, progress, allLength, plusCount, updateCtx);
+          await this.db.transaction((em) => replaceAlternatives(em, this.pendingAlternatives, true));
+          // after every entry is in: what the import just brought in has taken
+          // the place of the edits it superseded, the history of the copy is added
+          await this.linkPendingWords(
+            progress,
+            pendingLinks,
+            allLength,
+            () => count,
+            (n) => {
+              count += n;
+            },
+          );
+        }
         await this.saveChanges(source, progress, allLength, plusCount);
-        await this.linkPendingWords(
-          progress,
-          pendingLinks,
-          allLength,
-          () => count,
-          (n) => {
-            count += n;
-          },
-        );
         if (manifest?.files[DATASET_FILE_NAMES.synchronization]) {
           const archive = await source.acquireFile(DATASET_FILE_NAMES.synchronization, progress);
           if (!archive.path) throw new BadRequestException('reconciliation_archive_missing');
@@ -1935,10 +1961,16 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       if (filled && datasets && !this.preparingReconciliation) {
         const saved = await this.db.transaction((em) =>
           this.importing.run(em, async () => {
+            if (em.connection.options.type === 'postgres')
+              await em.findOneOrFail(Dataset, {
+                where: { id: filled.id },
+                lock: { mode: 'pessimistic_write' },
+              });
             if (empty && this.reconciliation && em.connection.options.type === 'postgres') {
               await em.query('SELECT pg_advisory_xact_lock(691, $1)', [filled.id]);
               // An editor could have written the first word after importFrom inspected the target.
               if (
+                (await (await SchemaRecords.on(em, filled.id))?.hasRecords()) ||
                 (await em.exists(EnEntry)) ||
                 (await em.exists(EnChange)) ||
                 (await em.exists(ReconciliationBaseline))
@@ -2230,8 +2262,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     const zipPath = path.join(tmpDir, `${exportId}.zip`);
 
     const startedAt = Date.now();
-    const keys = options.embeddingsOnly ? [] : await this.loadExportKeys();
-    const stages = options.embeddingsOnly ? [] : this.exportStages(runDir, keys, options);
+    const schema = this.exporting.getStore() ? await SchemaRecords.on(this.db) : null;
+    const keys = options.embeddingsOnly || schema ? [] : await this.loadExportKeys();
+    const stages = options.embeddingsOnly || schema ? [] : this.exportStages(runDir, keys, options);
     // every stage walks its entries once; the total is what the progress counts
     const total = stages.reduce((sum, stage) => sum + stage.keys.length, 0);
     this.logger.log(`Dictionary export ${exportId} started: ${keys.length} base records to export`);
@@ -2247,6 +2280,10 @@ export class EnImportDictionaryService implements OnModuleDestroy {
 
     try {
       const files: DatasetManifestT['files'] = {};
+      if (schema && !options.embeddingsOnly)
+        files[DATASET_FILE_NAMES.schemaRecords] = {
+          lines: await schema.exportFile(path.join(runDir, DATASET_FILE_NAMES.schemaRecords)),
+        };
       for (const stage of stages) {
         const stageStartedAt = Date.now();
         const written = await this.exportEntities(stage, total, () => processed, addProcessed, emit);
@@ -2376,6 +2413,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         unlink(path.join(runDir, DATASET_FORMAT_FILE_NAME)),
         unlink(licensePath),
         unlink(path.join(runDir, DATASET_FILE_NAMES.changes)),
+        unlink(path.join(runDir, DATASET_FILE_NAMES.schemaRecords)),
         unlink(path.join(runDir, DATASET_FILE_NAMES.synchronization)),
         unlink(path.join(runDir, DATASET_FILE_NAMES.meaningEmbeddings)),
       ]);

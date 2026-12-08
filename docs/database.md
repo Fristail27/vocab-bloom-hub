@@ -143,46 +143,33 @@ yarn workspace server migration:revert    # undo the last one — development on
 > From the Docker image:
 > `docker compose run --rm server node ../../node_modules/typeorm/cli.js migration:run -d dist/src/db/data-source.js`.
 
-> [!NOTE]
-> A database created by an old version through `synchronize`, before migrations existed, is
-> adopted with `migration:run --fake`: the baseline is marked as applied without executing it.
+## Dataset tables
 
-Writing a migration, the troubleshooting of a failed one and the full workflow are in
-[`migrations.md`](./migrations.md).
+Every PostgreSQL dictionary has a row in `public.datasets` and a pinned revision
+in `public.dataset_schema_bindings`. Its words, meanings, edit history and search
+indexes have physical names beginning with `vbh_ds_<id>_`. For example, dataset
+17 keeps its words in `public.vbh_ds_17_words`. Each table set has local sequences
+and foreign keys. A custom schema adds typed tables for its entities and children.
+All operations use the existing pool. The selected dataset determines which
+physical tables a request reads. Switching the default updates the registry.
 
-## Shared dictionary tables
-
-PostgreSQL assigns each installed dictionary a stable integer in `public.datasets.id`.
-The tables named `public.dictionary_*` hold rows for every dictionary. For example,
-the primary key of a word is `(dataset_id, id)`. A meaning refers to its word by
-`(dataset_id, word)`. Two dictionaries can both publish word 42 and have different
-definitions, sources and edit histories. `dataset_counters` allocates numeric IDs
-independently for each dictionary and table.
-
-The API resolves a dataset name and pins its ID for an operation. Each transaction on
-the application pool sets `vbh.dataset_id` locally. Updatable views such as `en_words`
-filter by that ID and enforce it on writes. An unset ID yields an empty view.
-All named readers, writers and the default dictionary use the same `DB_POOL_SIZE` budget.
-Activation changes the default in the registry settings. Each HTTP request and DICT
-command retains the default it started with. Publication and vector import take database
-locks for the affected dataset.
-
-An installation creates a registry row. Deleting it cascades to its owned content,
-history, suggestions, reviews, vectors and reconciliation state. A fork copies
-transferable content in one PostgreSQL snapshot and becomes visible at commit.
-A whole-database backup includes all dictionaries and instance settings. To transfer
-one dictionary between instances, use the native dataset export in the admin UI.
-
-For a manual read, select the registry ID and read in the same transaction:
+List the tables belonging to a dataset in a SQL client:
 
 ```sql
-BEGIN;
-SELECT set_config('vbh.dataset_id', id::text, true) FROM public.datasets WHERE name = 'default';
-SELECT id, word FROM public.en_words ORDER BY id LIMIT 10;
-COMMIT;
+SELECT t.tablename
+FROM public.datasets d
+JOIN pg_tables t ON t.schemaname = 'public'
+  AND starts_with(t.tablename, 'vbh_ds_' || d.id || '_')
+WHERE d.name = 'default'
+ORDER BY t.tablename;
 ```
 
-For maintenance and recovery, see [upgrading a database with dataset schemas](./migrations.md#upgrading-a-database-with-dataset-schemas).
+Creating or deleting a dataset provisions or drops its tables transactionally.
+A fork pins the same revision and copies the content in a consistent snapshot.
+A full PostgreSQL backup includes every dataset, its schema and instance settings.
+The native export on a dataset card transfers one dictionary.
+
+See the [v1 upgrade procedure](./migrations.md#upgrading-a-database-with-dataset-schemas).
 
 ## Backups
 

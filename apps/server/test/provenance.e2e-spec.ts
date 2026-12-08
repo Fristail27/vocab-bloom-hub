@@ -662,9 +662,17 @@ describe('word provenance and independent forks (#556)', () => {
     await api().delete('/api/en/datasets/second_fork').set(auth).expect(200);
     await create('second_fork');
     const target = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('second_fork'));
-    await target.query(`INSERT INTO dataset_counters (dataset_id, table_name, last_id)
-      SELECT dictionary_dataset_id(), name, high FROM (VALUES ('en_etymologies',1000),
-        ('en_pronunciations',1000),('en_pronunciation_audio',2000),('en_meanings',3000)) counter(name,high)`);
+    const restoredId = (await app.get(DatasetsService).find('second_fork')).id;
+    for (const [table, last] of [
+      ['etymologies', 1000],
+      ['pronunciations', 1000],
+      ['pronunciation_audio', 2000],
+      ['meanings', 3000],
+    ])
+      await target.query("SELECT setval(pg_get_serial_sequence($1,'id'),$2)", [
+        'public.vbh_ds_' + restoredId + '_' + table,
+        last,
+      ]);
     const imported = await api()
       .post('/api/en/dictionary/import/upload')
       .set(auth)
@@ -887,7 +895,7 @@ describe('word provenance and independent forks (#556)', () => {
       const commit = runner.commitTransaction.bind(runner);
       let isFork = false;
       runner.query = (async (...args: Parameters<typeof query>) => {
-        if (args[0].startsWith('INSERT INTO public."dictionary_en_entries"')) isFork = true;
+        if (/^INSERT INTO public\."vbh_ds_\d+_entries"/.test(args[0])) isFork = true;
         return query(...args);
       }) as typeof runner.query;
       runner.commitTransaction = async () => {
@@ -954,7 +962,7 @@ describe('word provenance and independent forks (#556)', () => {
       const runner = original(mode);
       const query = runner.query.bind(runner);
       runner.query = (async (...args: Parameters<typeof query>) => {
-        if (args[0].startsWith('INSERT INTO public."dictionary_en_entries"')) {
+        if (/^INSERT INTO public\."vbh_ds_\d+_entries"/.test(args[0])) {
           reached();
           await proceed;
           throw new Error('Simulated storage failure during the copy');

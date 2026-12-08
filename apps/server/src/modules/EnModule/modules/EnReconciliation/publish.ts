@@ -1,3 +1,5 @@
+import { SchemaRecords } from '../../../SchemasModule/record-transfer';
+import { isDeepStrictEqual } from 'node:util';
 import { EnEntry } from '../../entities/en_entry.entity';
 import { resolutionRecorder } from './resolution-history';
 import { EnChange } from '../../entities/en_change.entity';
@@ -26,7 +28,7 @@ import { ReconciliationItem, ReconciliationPlan, ReconciliationRecord } from './
 import { ReconciliationStore } from './store';
 import { equalContentSides, equalSides, missing, present } from './compare';
 import { collection, CONTENT_FIELDS, DocumentObjectT, fields, object, strings } from './document';
-import { inheritHistory, retireReplacedHistory } from './history';
+import { inheritHistory, retireReplacedHistory, schemaContributionApplies } from './history';
 import type { OriginT } from '../../../../../types';
 import { applicationStage, ReconciliationApplicationSinkT } from './progress';
 import { freezeOrigins, publishVersions } from './publication-metadata';
@@ -144,6 +146,72 @@ export async function publishPlan(
     source: String(revision.metadata.source),
     revision: plan.incoming,
   };
+  const schema = await SchemaRecords.on(em);
+  if (schema) {
+    async function* changes() {
+      for await (const item of store.items(plan.id, true))
+        yield { headword: item.headword, content: item.result.present ? item.result.value : null };
+    }
+    async function* finalRecords() {
+      for await (const item of store.results(plan.id))
+        if (item.result.present) yield { headword: item.headword, content: item.result.value };
+    }
+    await schema.apply(changes, license, undefined, finalRecords);
+    for await (const item of store.items(plan.id, true)) {
+      const local = await store.record(plan.local, item.headword);
+      const incoming = await store.record(plan.incoming, item.headword);
+      const doc = item.result.present ? object(item.result.value) : null;
+      const before = local?.content ? object(local.content) : null;
+      const root = doc ?? before;
+      if (!root) continue;
+      const table = schema.roots.get(String(root.entity))!;
+      const values = doc ? object(doc.values) : null;
+      const spelling = table.spelling ?? (table.meaning ? 'meanings-word' : undefined);
+      const headword = spelling ? String(object(root.values)[spelling]) : item.headword;
+      const [word] = await em.query(
+        'SELECT part_of_speech FROM en_words WHERE word=$1 AND "baseFormId" IS NULL ORDER BY id LIMIT 1',
+        [headword],
+      );
+      const accepted = doc
+        ? Boolean(incoming?.content && isDeepStrictEqual(doc.values, object(incoming.content).values))
+        : incoming?.content == null;
+      await withChangeSource(
+        { origin: ChangeOriginE.admin, operation, ...(accepted && { contribution: null, superseded: true }) },
+        () =>
+          recordChange(em, {
+            headword,
+            part_of_speech: word?.part_of_speech ?? null,
+            entity: ChangeEntityE.word,
+            action: !doc ? ChangeActionE.delete : !before ? ChangeActionE.create : ChangeActionE.update,
+            diff: {
+              schema_record_id: { before: item.headword, after: item.headword },
+              schema_record: { before: before?.values ?? null, after: values },
+            },
+          }),
+      );
+      for (const row of await em.find(EnChange, { where: { headword } })) {
+        if (
+          row.diff.schema_record_id?.after === item.headword &&
+          !row.superseded_at &&
+          !schemaContributionApplies(row.diff.schema_record?.before, row.diff.schema_record?.after, values)
+        )
+          await em.update(EnChange, row.id, { superseded_at: new Date() });
+      }
+    }
+    for await (const record of store.records(plan.incoming)) {
+      const item = await em.findOneBy(ReconciliationItem, { plan: plan.id, headword: record.headword });
+      const values = item?.result.present ? object(object(item.result.value).values) : null;
+      await inheritHistory(
+        em,
+        record,
+        revision.metadata.terms as unknown as OriginT,
+        operation,
+        license,
+        values,
+      );
+    }
+    return;
+  }
   await freezeOrigins(em, plan, progress);
   const changedTotal = await em.countBy(ReconciliationItem, { plan: plan.id, effect: Not(IsNull()) });
   const advance = applicationStage(progress, 'publishing');

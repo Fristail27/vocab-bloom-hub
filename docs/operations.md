@@ -13,10 +13,9 @@ dictionary update differs from a code update. The upgrade itself, step by step:
 
 The **database behind `DATABASE_URL`** is the only state of an instance:
 
-- shared dictionary tables containing every dataset's entries, edits, reviews, suggestions,
-  reconciliation state and embeddings. Each row belongs to a registry ID;
-- the `datasets` registry containing the terms and visibility of each dictionary, and
-  `dataset_counters` preserving the next local IDs;
+- each dataset’s physical tables, including entries, history, reviews, suggestions, reconciliation data,
+  embeddings and their local identity sequences;
+- the `datasets` registry, terms and visibility, schema definitions, revisions and dataset bindings;
 - the `settings` table containing the active dataset name and its mirrored
   `en_dataset_version`;
 - the `migrations` journal for the installation. A full database dump includes all of this state.

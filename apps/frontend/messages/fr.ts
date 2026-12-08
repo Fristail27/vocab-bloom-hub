@@ -243,6 +243,12 @@ export default {
     [ErrorCodes.dataset_license_invalid]:
       'Choisissez une licence de la liste, ou indiquez le nom, le lien et le texte de la vôtre',
     [ErrorCodes.datasets_not_supported]: 'La gestion de plusieurs jeux de données nécessite PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Ouvrez la fiche du jeu de données pour modifier les entrées de ce dictionnaire.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'La définition du schéma et les champs de graphie doivent correspondre à ceux du jeu de données cible.',
+    [ErrorCodes.dataset_schema_invalid]: 'Sélectionnez une révision valide ou vérifiez le schéma.',
+    [ErrorCodes.dataset_record_invalid]: 'Cette entrée ne correspond pas au schéma du jeu de données.',
     [ErrorCodes.dataset_not_found]: 'Jeu de données introuvable',
     [ErrorCodes.dataset_name_invalid]: 'Cette instance ne connaît aucun jeu de données de ce nom',
     [ErrorCodes.dataset_source_invalid]:
@@ -321,6 +327,12 @@ export default {
     admin_panel_sign_in: "Connexion au panneau d'administration",
   },
   schema_editor: {
+    new_record: 'Nouvelle fiche',
+    save_record: 'Enregistrer la fiche',
+    choose_record: 'Choisir une fiche',
+    load_more: 'Charger la suite',
+    delete_record: 'Supprimer cette fiche ?',
+
     templates: 'Schémas intégrés pour l’anglais',
     custom: 'Schémas personnalisés',
     use_template: 'Utiliser comme modèle',
@@ -531,6 +543,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schéma',
+    schema_legacy: 'Dictionnaire anglais standard',
+    schema_language: 'Langue des entrées',
+    schema_language_invalid: 'Saisissez un code de langue de 8 caractères maximum.',
+    schema_headword: 'Champ du mot vedette',
+    schema_form: 'Champ de la forme fléchie (facultatif)',
+
     status_public: 'Public',
     status_closed: 'Fermé',
     visibility_open: 'Ouvrir le dataset',

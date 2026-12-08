@@ -1,3 +1,7 @@
+import type { SchemaFieldT } from '../types/dictionary-schema';
+import { SchemaRecords } from '../src/modules/SchemasModule/record-transfer';
+import { bindTemplate } from '../src/modules/SchemasModule/dataset-storage';
+import { OWN_DATASET_PROVENANCE } from '../src/modules/DatasetsModule/datasets.service';
 import { dictionaryConnection, enableDictionaryScope } from '../src/db/shared-dictionary/connection';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
@@ -94,6 +98,10 @@ pg('separate semantic API with a local fixture model', () => {
     await prepareDatabase();
     ds = await new DataSource({ type: 'postgres', url: url.toString(), entities: DB_ENTITIES }).initialize();
     enableDictionaryScope(ds);
+    await ds.transaction(async (em) => {
+      const root = await em.save(Dataset, { name: 'default', ...OWN_DATASET_PROVENANCE });
+      await bindTemplate(em, root.id, 'default');
+    });
     await ds.query('CREATE SCHEMA vector_extension');
     await ds.query('CREATE EXTENSION vector WITH SCHEMA vector_extension');
     await ds.manager.insert(EnEmbeddingProfile, { ...profile, id: profileId });
@@ -112,6 +120,7 @@ pg('separate semantic API with a local fixture model', () => {
       is_public: true,
       language: 'en',
     });
+    await ds.transaction((em) => bindTemplate(em, owner.id, 'default'));
     other = dictionaryConnection(ds, owner.id);
     await other.manager.insert(EnEmbeddingProfile, { ...profile, id: profileId });
     await seed(other, 'otherword', [1, 0, 0]);
@@ -227,6 +236,125 @@ pg('separate semantic API with a local fixture model', () => {
     await api().get(endpoint).query({ query: 'birds', dataset: 'missing' }).expect(404);
     expect(calls).toHaveLength(0);
     await ds.manager.update(Dataset, { name: 'semanticother' }, { is_public: true });
+  });
+  it('ranks compatible senses entered through a custom schema and invalidates their vectors after an edit', async () => {
+    const field = (id: string, type: SchemaFieldT['type']): SchemaFieldT => ({
+      id,
+      label: id,
+      type,
+      required: true,
+      searchable: true,
+      many: false,
+    });
+    const definition = {
+      name: 'Local senses',
+      entities: [
+        { id: 'custom', label: 'Word', fields: [field('lemma', 'text')] },
+        {
+          id: 'meanings',
+          label: 'Sense',
+          fields: [
+            field('meanings-word', 'text'),
+            field('meanings-title', 'text'),
+            field('meanings-definition', 'text'),
+            field('meanings-sort_order', 'integer'),
+            field('regional', 'boolean'),
+          ],
+        },
+      ],
+    };
+    const name = 'customsenses';
+    await api()
+      .post('/api/en/datasets')
+      .set(auth)
+      .send({
+        name,
+        title: name,
+        attribution: 'Fixture',
+        license: { spdx: 'CC0-1.0' },
+        schema: { definition, spellings: { headword: 'lemma' } },
+      })
+      .expect(201);
+    await api()
+      .patch('/api/en/datasets/' + name + '/visibility')
+      .set(auth)
+      .send({ is_public: true })
+      .expect(200);
+    const route = '/api/en/datasets/' + name + '/records/';
+    await api()
+      .post(route + 'custom')
+      .set(auth)
+      .send({ values: { lemma: 'ornithology' } })
+      .expect(201);
+    const values = {
+      'meanings-word': 'ornithology',
+      'meanings-title': 'Birds',
+      'meanings-definition': 'Study of birds',
+      'meanings-sort_order': 1,
+      regional: true,
+    };
+    const saved = await api()
+      .post(route + 'meanings')
+      .set(auth)
+      .send({ values })
+      .expect(201);
+    await api()
+      .get(route + 'meanings/' + saved.body.id)
+      .set(auth)
+      .expect(200, { id: saved.body.id, values });
+    const owner = await ds.manager.findOneByOrFail(Dataset, { name });
+    const target = dictionaryConnection(ds, owner.id);
+    const meaning = await target.manager.findOneOrFail(EnMeaning, {
+      where: { title: 'Birds' },
+      relations: { word: { word: true } },
+    });
+    const [typed] = await target.query('SELECT sync_id FROM public.vbh_ds_' + owner.id + '_t2 WHERE id=$1', [
+      saved.body.id,
+    ]);
+    expect(meaning.sync_id).toBe(typed.sync_id);
+    await target.manager.insert(EnEmbeddingProfile, { ...profile, id: profileId });
+    await target.manager.insert(EnMeaningEmbedding, {
+      profile_id: profileId,
+      meaning_id: meaning.id,
+      dimensions: 3,
+      input_hash: embeddingInputHash(embeddingDocument(meaning)),
+      embedding: [1, 0, 0],
+    });
+    const response = await api().get(endpoint).query({ query: 'birds', dataset: name }).expect(200);
+    expect(response.body.data[0].meaning.definition).toBe('Study of birds');
+    // A replacement may have the same spelling and a new UUID. Both the sense and
+    // its imported vector must keep their identity when the previous base is deleted.
+    await target.transaction(async (em) => {
+      const schema = (await SchemaRecords.on(em))!;
+      const docs = [];
+      for await (const doc of schema.records()) docs.push(doc);
+      const base = docs.find((r) => r.headword !== typed.sync_id)!;
+      const replacement = { ...base, headword: randomUUID() };
+      async function* changes() {
+        yield { headword: base.headword, content: null };
+        yield replacement;
+      }
+      async function* result() {
+        yield replacement;
+        yield docs.find((r) => r.headword === typed.sync_id)!;
+      }
+      await schema.apply(changes, 'CC0-1.0', undefined, result);
+    });
+    const moved = await target.manager.findOneOrFail(EnMeaning, {
+      where: { id: meaning.id },
+      relations: { word: true },
+    });
+    expect(moved.word.id).not.toBe(meaning.word.id);
+    expect(
+      (await api().get(endpoint).query({ query: 'birds', dataset: name }).expect(200)).body.data[0].meaning.id,
+    ).toBe(meaning.id);
+    await api()
+      .put(route + 'meanings/' + saved.body.id)
+      .set(auth)
+      .send({ values: { ...values, 'meanings-definition': 'Revised' } })
+      .expect(200);
+    const updated = await api().get(endpoint).query({ query: 'birds', dataset: name }).expect(503);
+    expect(updated.body.message).toBe('semantic_vectors_unavailable');
   });
   it('rejects invalid inputs before contacting the model', async () => {
     for (const query of [

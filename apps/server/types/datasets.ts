@@ -1,3 +1,4 @@
+import type { DatasetSchemaInfoT, DatasetSchemaSelectionT } from './dictionary-schema';
 import type { OriginT } from './provenance';
 import { ErrorResT } from './errors';
 
@@ -13,11 +14,12 @@ export type DownloadDatasetReqT = {
  * instance knows about it — whether it is installed, which version, whether
  * it is the one being served. The terms of a dataset of the catalog are the
  * catalog's, never typed by an admin; a dataset of the instance's own (issue
- * #540) is created by the admin under the terms they state. On Postgres
- * every installed dataset has a schema of its own; on SQLite there is the
- * default one only.
+ * #540) is created by the admin under the terms they state. A schema-backed
+ * dataset pins a revision and owns its physical tables in public. SQLite
+ * serves the default English dictionary.
  */
 export type DatasetT = {
+  schema?: DatasetSchemaInfoT;
   description?: string | null;
   origins?: OriginT[];
   /** Lower-case identifier, `default` for the dataset the instance was born with */
@@ -26,7 +28,7 @@ export type DatasetT = {
   title: string;
   /** A dataset of the instance's own (issue #540): no catalog entry stands behind it, its terms are the owner's */
   own: boolean;
-  /** Whether the instance holds it: a schema with its tables exists */
+  /** Whether the dataset is installed on this instance */
   installed: boolean;
   /** Public readers can access this installed dataset. Independent of activation. */
   is_public: boolean;
@@ -83,6 +85,8 @@ export type DatasetLicenseReqT = {
 
 /** POST /api/en/datasets: an empty dataset of the instance's own */
 export type CreateDatasetReqT = {
+  schema?: DatasetSchemaSelectionT;
+  language?: string;
   /** This dataset's version, independent of its sources; empty or null means unknown */
   version?: string | null;
   description?: string | null;
@@ -100,7 +104,7 @@ export type CreateDatasetReqT = {
  * title and the attribution are corrected freely; a new license is a
  * decision the admin UI asks to confirm, and the audit journal keeps
  */
-export type UpdateDatasetReqT = Partial<Omit<CreateDatasetReqT, 'name'>>;
+export type UpdateDatasetReqT = Partial<Omit<CreateDatasetReqT, 'name' | 'schema' | 'language'>>;
 
 export type GetDatasetsResT = DatasetsListT | ErrorResT;
 export type DatasetResT = DatasetT | ErrorResT;

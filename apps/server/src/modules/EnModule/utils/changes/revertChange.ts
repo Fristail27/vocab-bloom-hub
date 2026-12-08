@@ -584,6 +584,7 @@ const revertRecord = async (em: EntityManager, change: EnChange, diff: ChangeDif
 
 /** Whether a change can be taken back at all: it still shows in what is served, and names its word */
 export const isRevertible = (change: EnChange): boolean =>
+  !Object.hasOwn(change.diff, 'schema_record') &&
   !change.inherited_from &&
   !change.superseded_at &&
   (Boolean(change.part_of_speech) ||

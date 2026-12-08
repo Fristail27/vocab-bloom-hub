@@ -12,10 +12,10 @@ a word can retain [several sources and licenses](#multiple-origins-and-word-lice
 | Needs               | PostgreSQL. On SQLite (development) there is the default dataset only and the page says so                                                    |
 | Where               | Admin → **Managing → Datasets**; `/api/en/datasets` of the admin API                                                                          |
 | Which datasets      | the ones the code knows — a closed catalog, with the license and the attribution of each stated in it — and the owner's own                   |
-| A dataset is        | a registry row that owns dictionary records in shared PostgreSQL tables                                                                       |
+| A dataset is        | a pinned schema revision and its own PostgreSQL tables                                                                                        |
 | The default dataset | `default`, the original dictionary registered at installation. It cannot be deleted                                                           |
 | Switching           | a click changes the default for new requests                                                                                                  |
-| Upgrading to this   | [stop writes, back up and rehearse the shared-table migration](./migrations.md#upgrading-a-database-with-dataset-schemas)                     |
+| Upgrading to this   | [fresh v2 installs and standalone conversion of older databases](./migrations.md#upgrading-a-database-with-dataset-schemas)                   |
 | Editing             | every dataset, [served or not](#the-dataset-that-is-edited); what was changed is kept as [a history](#editing-a-dataset-the-history-of-edits) |
 
 ## The catalog
@@ -568,11 +568,10 @@ own. The licenses allow it, and each asks for something in return:
 
 What the instance does about it:
 
-- **Every edit leaves a row in the history of its dataset** — the scoped `en_changes` view. A row holds what was edited (the
-  entry, a form, a meaning, a translation), what was done (added, changed, deleted) and **the
+- **Each dataset keeps its own edit history.** A row holds what was edited (the entry, a form, a meaning, a translation), what was done (added, changed, deleted) and **the
   values before and after**, field by field; a record that was added or deleted is kept whole.
-  Rows name an entry by its spelling and part of speech, never by an id: ids change when a
-  dataset is updated and differ between instances.
+  Lexical edits identify the entry by spelling and part of speech. For a custom schema, the edit
+  also carries the portable UUID of the record and uses portable UUIDs for its relations.
 - **A reader is told.** A word of the public API carries `modified: true` while it has edits
   that show in what is served — in every answer that carries an entry or a part of one, the
   searches and the partial reads included — and `/api/v1/meta` counts such headwords
@@ -687,10 +686,9 @@ one dataset. A dataset of a public source, and one of the owner's, needs Postgre
 
 ## In the database
 
-`public.datasets.id` owns rows in shared tables. The request's registry ID scopes reads,
-writes and local foreign keys. An existing word ID and a portable merge identity can both
-occur in another dataset. See [Shared dictionary tables](./database.md#shared-dictionary-tables)
-and [the upgrade procedure](./migrations.md#upgrading-a-database-with-dataset-schemas).
+Each installed dataset owns a set of tables in `public`, selected by its registry ID.
+Each table set allocates its local IDs and has its own indexes and foreign keys.
+See [Dataset tables](./database.md#dataset-tables).
 
 ## Not there yet
 
@@ -922,7 +920,7 @@ completeness is treated as partial. Conversion warnings remain separate from con
 
 ### Storage and operation
 
-Synchronization records are keyed by dataset ID in shared tables. Preparation stores
+Each dataset owns its synchronization tables. Preparation stores
 serialized baseline/local/incoming records and a plan, walking articles in batches. Plan pages
 contain 25 articles. Snapshot reads, identity assignment, snapshot copies and comparison writes
 use batches of 100, rather than separate database round trips per article. Reference validation
@@ -1006,8 +1004,7 @@ Publishing an edit leaves previous revisions available. Deleting an unused schem
 removes its revisions. The database prevents deletion while any dataset uses one.
 
 Schemas can be authored independently on PostgreSQL and on development SQLite.
-Dataset creation from a revision and provisioning of its dictionary tables are
-tracked in [#697](https://github.com/Fristail27/vocab-bloom-hub/issues/697).
+Creating a dataset from a revision requires PostgreSQL.
 
 The admin API lists schemas and dataset references at `GET /api/schemas`.
 `POST /api/schemas` accepts a `definition` containing a name and an ordered
@@ -1021,3 +1018,73 @@ Publish with `PUT /api/schemas/{id}`, sending the new definition and the
 revision that was opened. Delete an unused schema with
 `DELETE /api/schemas/{id}?revision={revision}`. A concurrent edit returns
 `409 schema_stale`; deleting a referenced schema returns `409 schema_in_use`.
+
+### Creating a dataset from a revision
+
+In **Managing → Datasets → Create dataset**, enter the name, language and license.
+Under **Schema**, choose a saved schema and revision, or choose **Create schema**
+to define entities, fields and choice values in the same form. Select the text field
+that holds the word or phrase. If the language uses inflected forms, select their
+spelling field inside a repeated object. Save the dataset. Its card shows the
+pinned name and revision. An inline schema is now available in **Schemas** and
+can be reused for another dataset. Publishing another revision leaves existing
+datasets pinned to the revision they were created with.
+
+The admin endpoint `POST /api/en/datasets` takes the usual terms, an optional
+`language` code (up to eight characters), and one of these `schema` values:
+
+```json
+{ "id": 7, "revision": 2, "spellings": { "headword": "lemma", "form": "written" } }
+```
+
+For an inline definition, replace `id` and `revision` with `definition` containing
+the same document accepted by `POST /api/schemas`. The identifiers in `spellings`
+are field IDs. Built-in word/phrase schemas have default spelling fields. The
+**Standard English dictionary** option and API requests omitting `schema` use the
+existing English editor, imports and exports.
+
+PostgreSQL creates the registry row, an inline revision if requested, its binding
+and all dictionary tables in one transaction on the existing pool. Each root
+entity gets a table in `public`. Single scalars are text, integer, double precision
+or boolean columns. Choice columns accept only the revision’s stable option IDs.
+An object or repeated field gets a child table with a parent foreign key and an
+ordered position. A relationship refers to a root row in the same dataset.
+Searchable scalar fields have indexes. SQL names come from the dataset ID and
+positions within the immutable definition, independently of editable labels.
+Forking copies typed rows and the binding in the fork transaction. Removing a
+dataset drops its own tables and releases its reference to the schema.
+
+To write a record, use the authenticated admin endpoint
+`POST /api/en/datasets/{dataset}/records/{entityId}`. Use field and option IDs
+from the pinned revision, including inside nested objects. For example, a schema
+with a text lemma and a list of case-bearing forms can accept:
+
+```json
+{ "values": { "lemma": "tara", "forms": [{ "written": "taras", "case": "genitive" }] } }
+```
+
+The response includes the dataset-local record ID. Use `GET`, `PUT` (full
+replacement) or `DELETE` at the same path with `/{id}` appended. Relationship
+values are integer IDs in their target entity. Missing optional scalar fields
+read back as null, and missing lists as empty arrays. The transaction updates
+the indexed headword and form spellings used by lexical search and public word
+lookup. A custom grammatical category stays in its typed column. The English
+v1 projection uses `unclassified` and `inflected_form` for categories it cannot
+represent. Read the typed record for its full schema-specific values.
+
+Choose **Edit its words** on a custom dataset card to edit typed records. Choose
+the entity and an existing record, or create a record with its declared fields.
+The standard option opens the English editor. The records collection also supports
+`GET ?after=<id>` for cursor pagination.
+
+Native archives of custom datasets contain `schema-records.jsonl`. Its header
+carries the definition and spelling mapping. Records carry stable UUIDs, including
+references to other records. Import into a dataset with the matching definition
+and terms. Source updates and fork merges compare typed field values and let
+the editor resolve competing changes before publication. Public word responses
+use the lexical projection. The admin record API returns the full field set.
+
+For typed schemas using the standard sense fields (`meanings-word`, `meanings-title`,
+`meanings-definition` and `meanings-sort_order`), a sense has the same portable
+UUID in the record API’s storage and the native embedding file. The semantic
+endpoint ranks matching imported vectors and filters stale input after edits.

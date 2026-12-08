@@ -14,6 +14,7 @@ export enum EnEntryTypesE {
 }
 
 export enum EnPartOfSpeechE {
+  unclassified = 'unclassified',
   noun = 'noun',
   verb = 'verb',
   modal_verb = 'modal_verb',
@@ -40,6 +41,7 @@ export enum EnAreaVariantsE {
 }
 
 export enum EnWordFormsE {
+  inflected_form = 'inflected_form',
   base_form = 'base_form',
   plural_form = 'plural_form',
   possessive_singular_form = 'possessive_singular_form',

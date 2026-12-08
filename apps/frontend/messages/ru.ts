@@ -236,6 +236,12 @@ export default {
     [ErrorCodes.dataset_license_invalid]:
       'Выберите лицензию из списка или укажите название, ссылку и текст своей',
     [ErrorCodes.datasets_not_supported]: 'Для работы с несколькими датасетами нужен PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Откройте карточку датасета, чтобы отредактировать записи этого словаря.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'Определение схемы и поля написания должны совпадать с целевым датасетом.',
+    [ErrorCodes.dataset_schema_invalid]: 'Выберите существующую ревизию или проверьте определение схемы.',
+    [ErrorCodes.dataset_record_invalid]: 'Запись не соответствует схеме датасета.',
     [ErrorCodes.dataset_not_found]: 'Датасет не найден',
     [ErrorCodes.dataset_name_invalid]: 'Экземпляр не знает датасета с таким именем',
     [ErrorCodes.dataset_source_invalid]:
@@ -312,6 +318,12 @@ export default {
     admin_panel_sign_in: 'Вход в панель администратора',
   },
   schema_editor: {
+    new_record: 'Новая запись',
+    save_record: 'Сохранить запись',
+    choose_record: 'Выберите запись',
+    load_more: 'Загрузить ещё',
+    delete_record: 'Удалить эту запись?',
+
     templates: 'Встроенные схемы для английского',
     custom: 'Свои схемы',
     use_template: 'Взять за основу',
@@ -523,6 +535,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Схема',
+    schema_legacy: 'Стандартный английский словарь',
+    schema_language: 'Язык заглавных слов',
+    schema_language_invalid: 'Введите код языка длиной до 8 символов.',
+    schema_headword: 'Поле слова или фразы',
+    schema_form: 'Поле написания формы (необязательно)',
+
     status_public: 'Публичный',
     status_closed: 'Закрытый',
     visibility_open: 'Открыть датасет',

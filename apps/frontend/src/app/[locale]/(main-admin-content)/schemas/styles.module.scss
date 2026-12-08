@@ -37,12 +37,12 @@
   margin-block-start: auto;
   padding-block-start: 4px;
 }
-.templateSelect {
+.schemaSelect {
   display: grid;
   gap: 4px;
   margin-block-end: 12px;
 }
-.templateSelect select {
+.schemaSelect select {
   max-width: 100%;
   padding: 6px;
   background: var(--ant-color-bg-container, Canvas);

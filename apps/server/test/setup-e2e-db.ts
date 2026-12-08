@@ -22,7 +22,13 @@ if (adminUrl?.startsWith('postgres')) {
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'migrations'`,
     )) as Array<{ tablename: string }>;
     if (tables.length === 0) return;
-    const list = tables.map((t) => `"${t.tablename}"`).join(', ');
+    const local = tables.filter(({ tablename }) => /^vbh_ds_\d+_/.test(tablename));
+    if (local.length)
+      await dataSource.query('DROP TABLE ' + local.map(({ tablename }) => '"' + tablename + '"').join(', '));
+    const list = tables
+      .filter((t) => !local.includes(t))
+      .map((t) => `"${t.tablename}"`)
+      .join(', ');
     await dataSource.query(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
   };
 

@@ -46,6 +46,8 @@ jest.mock('@/core/api/EnApi', () => ({
   },
 }));
 
+jest.mock('@/core/api/SchemasApi', () => ({ SchemasApi: { list: jest.fn(), read: jest.fn() } }));
+import { SchemasApi } from '@/core/api/SchemasApi';
 import { EnApi } from '@/core/api/EnApi';
 import { DatasetsSection } from '../index';
 
@@ -117,6 +119,7 @@ const mockInstall = (chunks: ImportDictionaryChunkT[], result: unknown = { succe
 describe('DatasetsSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(SchemasApi.list).mockResolvedValue([]);
     (EnApi.getDatasets as jest.Mock).mockResolvedValue(listOf());
     (EnApi.getDatasetUpdates as jest.Mock).mockResolvedValue({ enabled: true, datasets: [] });
   });
@@ -847,6 +850,56 @@ describe('DatasetsSection', () => {
         }),
       );
       await waitFor(() => expect(EnApi.getDatasets).toHaveBeenCalled());
+    });
+
+    it('keeps entered terms while switching between an inline draft and a pinned revision', async () => {
+      jest
+        .mocked(SchemasApi.list)
+        .mockResolvedValue([{ id: 4, name: 'Tal grammar', revision: 2, datasets: [] }]);
+      jest.mocked(SchemasApi.read).mockResolvedValue({
+        schema_id: 4,
+        revision: 2,
+        definition: {
+          name: 'Tal grammar',
+          entities: [
+            {
+              id: 'lexeme',
+              label: 'Word',
+              fields: [
+                { id: 'lemma', label: 'Lemma', type: 'text', required: true, searchable: true, many: false },
+              ],
+            },
+          ],
+        },
+      });
+      jest.mocked(EnApi.createDataset).mockResolvedValue(MINE);
+      renderSection(withOwn());
+      fireEvent.click(screen.getByTestId('own-dataset-create'));
+      type('own-dataset-name', 'tal_words');
+      type('own-dataset-title', 'Tal words');
+      type('own-dataset-attribution', 'Tal author');
+      const choose = async (label: string) => {
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'schema_label' }));
+        fireEvent.click(await screen.findByTitle(label));
+      };
+      await choose('create');
+      fireEvent.change(screen.getByLabelText('name', { selector: 'input' }), { target: { value: 'My draft' } });
+      await choose('Tal grammar');
+      await waitFor(() => expect(SchemasApi.read).toHaveBeenCalledWith(4, 2));
+      await choose('create');
+      expect(screen.getByLabelText('name', { selector: 'input' })).toHaveValue('My draft');
+      await choose('Tal grammar');
+      fireEvent.click(screen.getByRole('button', { name: 'own_create' }));
+      await waitFor(() =>
+        expect(EnApi.createDataset).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'tal_words',
+            title: 'Tal words',
+            attribution: 'Tal author',
+            schema: { id: 4, revision: 2 },
+          }),
+        ),
+      );
     });
 
     it.each([' 2.0.0 ', ''])(

@@ -1,3 +1,5 @@
+import { SchemaRecords } from '../../../SchemasModule/record-transfer';
+import { isDeepStrictEqual } from 'node:util';
 import { transactionDictionaries } from '../../../../db/shared-dictionary/connection';
 import { stageEmbeddings, publishEmbeddings } from './embeddings';
 import { captureCurrent, commonAncestor, copyRevisionGraph } from './ancestry';
@@ -225,7 +227,9 @@ export class ReconciliationService {
     return this.on(name, async (store, em, dataset) => {
       const item = await store.decide(id, headword, version, decisions);
       if (!item.remaining && item.result.present) {
-        validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
+        const schema = await SchemaRecords.on(em, dataset.id);
+        if (schema) await schema.validate(item.result.value, dataset.license);
+        else validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
         await this.validateOrigins(em, item);
       }
       return item;
@@ -241,7 +245,9 @@ export class ReconciliationService {
     return this.on(name, async (store, em, dataset) => {
       const item = await store.override(id, headword, version, result);
       if (item.result.present) {
-        validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
+        const schema = await SchemaRecords.on(em, dataset.id);
+        if (schema) await schema.validate(item.result.value, dataset.license);
+        else validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
         await this.validateOrigins(em, item);
       }
       return item;
@@ -354,6 +360,10 @@ export class ReconciliationService {
       // The SQLite fixtures use independent databases for the two participating
       // dictionaries. PostgreSQL can capture and prepare both in one transaction.
       const prepare = async (sourceManager: EntityManager, em: EntityManager) => {
+        const localSchema = await SchemaRecords.on(em, destination.id);
+        const remoteSchema = await SchemaRecords.on(sourceManager, source.id);
+        if (!isDeepStrictEqual(localSchema?.header, remoteSchema?.header))
+          throw new ConflictException('dataset_schema_incompatible');
         const store = new ReconciliationStore(em);
         const lineage = await persistentLineage(sourceManager, source);
         if (lineage === (await persistentLineage(em, dataset)))
@@ -415,6 +425,19 @@ export class ReconciliationService {
 
   private validateOriginRecords(item: ReconciliationItem, records: ReconciliationRecord[]) {
     if (!item.result.present) return;
+    const result = object(item.result.value);
+    if ('entity' in result && 'values' in result) {
+      if (
+        !records.some(
+          (row) =>
+            row.content &&
+            object(row.content).entity === result.entity &&
+            isDeepStrictEqual(object(row.content).origins, result.origins),
+        )
+      )
+        throw new ConflictException('reconciliation_origins_immutable');
+      return;
+    }
     const allowed = new Map<string, import('../../../../../types/reconciliation').ReconciliationValueT[]>();
     for (const row of records) {
       if (!row?.content) continue;
@@ -436,7 +459,8 @@ export class ReconciliationService {
     id: string,
     progress?: ReconciliationCounterT,
   ) {
-    const graph = await ReconciliationDependencies.read(store.results(id));
+    const schema = await SchemaRecords.on(em);
+    const graph = await ReconciliationDependencies.read(store.results(id), schema);
     const total = progress ? await em.countBy(ReconciliationItem, { plan: id }) : undefined;
     let processed = 0;
     progress?.(processed, total);
@@ -464,7 +488,8 @@ export class ReconciliationService {
     const total = await em.countBy(ReconciliationItem, { plan: id });
     let processed = 0;
     advance?.(processed, total);
-    const graph = await ReconciliationDependencies.read(store.results(id));
+    const schema = await SchemaRecords.on(em);
+    const graph = await ReconciliationDependencies.read(store.results(id), schema);
     for await (const page of batches(store.items(id))) {
       const records = await store.recordsFor(
         [plan.local, plan.incoming],
@@ -479,7 +504,8 @@ export class ReconciliationService {
       for (const item of page) {
         advance?.(++processed, total);
         if (!item.result.present) continue;
-        validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
+        if (schema) await schema.validate(item.result.value, dataset.license);
+        else validateDocument(em, item.result.value, dataset.license, !isHumanAuthoredDataset(dataset));
         this.validateOriginRecords(item, byHeadword.get(item.headword) ?? []);
         const targets = graph.problems(item);
         if (targets.length)

@@ -228,6 +228,11 @@ export default {
     [ErrorCodes.dataset_terms_fixed]: 'شروط مجموعة البيانات من الفهرس هي شروط مصدرها',
     [ErrorCodes.dataset_license_invalid]: 'اختر رخصة من القائمة، أو أدخل اسم رخصتك ورابطها ونصّها',
     [ErrorCodes.datasets_not_supported]: 'تتطلب إدارة مجموعات بيانات متعددة PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]: 'افتح بطاقة مجموعة البيانات لتحرير سجلات هذا القاموس.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'يجب أن يتطابق تعريف المخطط وحقول التهجئة مع مجموعة البيانات المستهدفة.',
+    [ErrorCodes.dataset_schema_invalid]: 'اختر مراجعة صالحة أو تحقّق من تعريف المخطط.',
+    [ErrorCodes.dataset_record_invalid]: 'لا يتطابق السجل مع مخطط مجموعة البيانات.',
     [ErrorCodes.dataset_not_found]: 'لم يُعثر على مجموعة البيانات',
     [ErrorCodes.dataset_name_invalid]: 'لا يعرف هذا المثيل مجموعة بيانات بهذا الاسم',
     [ErrorCodes.dataset_source_invalid]: 'الملف ليس ما يوزّعه مصدر هذه المجموعة: نزّله من جديد كما في التعليمات',
@@ -302,6 +307,12 @@ export default {
     admin_panel_sign_in: 'تسجيل الدخول إلى لوحة الإدارة',
   },
   schema_editor: {
+    new_record: 'سجل جديد',
+    save_record: 'حفظ السجل',
+    choose_record: 'اختر سجلًا',
+    load_more: 'تحميل المزيد',
+    delete_record: 'هل تريد حذف هذا السجل؟',
+
     templates: 'مخططات مدمجة للإنجليزية',
     custom: 'مخططات مخصصة',
     use_template: 'استخدام كقالب',
@@ -512,6 +523,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'المخطط',
+    schema_legacy: 'القاموس الإنجليزي القياسي',
+    schema_language: 'لغة المداخل',
+    schema_language_invalid: 'أدخل رمز لغة لا يتجاوز 8 أحرف.',
+    schema_headword: 'حقل المدخل',
+    schema_form: 'حقل كتابة الصيغة (اختياري)',
+
     status_public: 'عام',
     status_closed: 'مغلق',
     visibility_open: 'فتح مجموعة البيانات',

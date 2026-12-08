@@ -1,52 +1,25 @@
+import { dictionarySql } from '../dataset-storage/relations';
 import { DataSource, type QueryRunner } from 'typeorm';
 import { currentDataset } from '../../core/utils/dataset-scope';
 
-/** The view predicate, its insert default and its write check use this same transaction-local ID. */
+const owners = new WeakMap<QueryRunner, number>();
+
+/** Pin the logical repository names of this runner to a physical table set. */
 export async function selectDictionary(runner: QueryRunner, datasetId: number): Promise<void> {
   if (!Number.isSafeInteger(datasetId) || datasetId < 1) throw new Error('Invalid dictionary owner');
-  await runner.query("SELECT set_config('vbh.dataset_id', $1, true)", [String(datasetId)]);
+  owners.set(runner, datasetId);
 }
 
-/** Repositories and raw SQL share the pool. A runner captures its owner once. Outside
- * an application transaction each statement gets a short transaction of its own.
- * The parameter disappears on commit/rollback, including with transaction pooling.
- */
+export function selectedDictionary(runner?: QueryRunner) {
+  return runner ? (owners.get(runner) ?? currentDataset().id) : currentDataset().id;
+}
+
 function scopeRunner(runner: QueryRunner, id: number): QueryRunner {
-  if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid dictionary owner');
+  owners.set(runner, id);
   const raw = runner.query.bind(runner);
-  const query = (sql: string, params?: unknown[], structured?: boolean) =>
-    structured ? raw(sql, params, true) : raw(sql, params);
-  const start = runner.startTransaction.bind(runner);
-  const pin = () => query("SELECT set_config('vbh.dataset_id', $1, true)", [String(id)]);
-  runner.startTransaction = async (level) => {
-    await idle;
-    const nested = runner.isTransactionActive;
-    await start(level);
-    if (!nested) await pin();
-  };
-  // A runner can be reused for several reads, including Promise.all. Each
-  // standalone transaction must finish before the next starts on this client.
-  let idle = Promise.resolve();
   runner.query = (sql: string, params?: unknown[], structured?: boolean) => {
-    const transactional = runner.isTransactionActive;
-    const work = idle.then(async () => {
-      if (transactional) return query(sql, params, structured);
-      await query('START TRANSACTION');
-      try {
-        await pin();
-        const result = await query(sql, params, structured);
-        await query('COMMIT');
-        return result;
-      } catch (error) {
-        await query('ROLLBACK');
-        throw error;
-      }
-    });
-    idle = work.then(
-      () => undefined,
-      () => undefined,
-    );
-    return work;
+    const statement = dictionarySql(sql, owners.get(runner)!);
+    return structured ? raw(statement, params, true) : raw(statement, params);
   };
   return runner;
 }
@@ -75,7 +48,7 @@ export function dictionaryConnection(pool: DataSource, id: number): DataSource {
 
 /** Two owners in one atomic operation (merge, staged import). Interleaved queries
  * share a single transaction, including when the configured pool has one slot.
- * Set the view predicate and issue its query together before releasing the queue.
+ * Serialize each owner selection and its query on the borrowed connection.
  */
 export function transactionDictionaries(runner: QueryRunner) {
   if (!runner.isTransactionActive) throw new Error('Dictionary transfer requires a transaction');
@@ -105,6 +78,7 @@ export function transactionDictionaries(runner: QueryRunner) {
       await runner.rollbackTransaction();
       owner = undefined;
     };
+    owners.set(borrowed, id);
     const manager = runner.connection.createEntityManager(borrowed);
     Object.assign(borrowed, { manager });
     return manager;

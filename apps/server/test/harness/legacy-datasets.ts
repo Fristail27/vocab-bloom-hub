@@ -6,7 +6,7 @@ import {
 import { ReconciliationStore } from '../../src/modules/EnModule/modules/EnReconciliation/store';
 import { stageEmbeddings } from '../../src/modules/EnModule/modules/EnReconciliation/embeddings';
 import type { DataSource, QueryRunner } from 'typeorm';
-import { migrations } from '../../src/db/migrations';
+import { migrations } from '../../src/db/migrations/v1';
 import { datasetMigrations } from '../../src/db/dataset-migrations';
 import { embeddingInputHash, embeddingProfileId } from '../../src/core/embeddings/profile';
 

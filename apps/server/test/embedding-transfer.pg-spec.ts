@@ -1,3 +1,5 @@
+import { bindTemplate } from '../src/modules/SchemasModule/dataset-storage';
+import { selectedDictionary } from '../src/db/shared-dictionary/connection';
 import { dictionaryConnection, enableDictionaryScope } from '../src/db/shared-dictionary/connection';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -35,9 +37,14 @@ describe('embedding file publication on PostgreSQL', () => {
       entities: DB_ENTITIES,
     }).initialize();
     enableDictionaryScope(source);
+    const [{ id: defaultId }] = await source.query(
+      "INSERT INTO datasets(name,source,license,license_url,attribution) VALUES ('default','default','CC0-1.0','','fixture') RETURNING id",
+    );
+    await source.transaction((em) => bindTemplate(em, defaultId, 'default'));
     const [{ id }] = await source.query(
       `INSERT INTO datasets (name,source,license,license_url,attribution) VALUES ('transfer','transfer','CC0-1.0','','fixture') RETURNING id`,
     );
+    await source.transaction((em) => bindTemplate(em, id, 'default'));
     target = dictionaryConnection(source, id);
     process.env.DATABASE_URL = configured;
     dir = await mkdtemp(join(tmpdir(), 'vbh-transfer-pg-'));
@@ -106,7 +113,7 @@ describe('embedding file publication on PostgreSQL', () => {
       await runner.connect();
       await runner.startTransaction();
       try {
-        await runner.query('SELECT pg_advisory_xact_lock_shared(691, public.dictionary_dataset_id())');
+        await runner.query('SELECT pg_advisory_xact_lock_shared(691,$1)', [selectedDictionary(runner)]);
         await writeFile(file, JSON.stringify(line) + '\n');
         let finished = false;
         const pending = importMeaningEmbeddings(target.manager, file, manifest, 1).then(() => {

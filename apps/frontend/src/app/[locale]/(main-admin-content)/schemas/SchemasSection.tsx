@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App, ConfigProvider, Button, Card, Modal, Popconfirm, Select, Space } from 'antd';
+import { Alert, App, ConfigProvider, Button, Card, Modal, Popconfirm, Space } from 'antd';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import type { SchemaDefinitionT, SchemaSummaryT, SchemaTemplateSummaryT } from 'server/types/dictionary-schema';
@@ -94,7 +94,8 @@ export function SchemasSection({
     if ('error' in res) return report(res);
     router.refresh();
   }
-  const readOnly = draft?.viewingTemplate || draft?.revision !== draft?.source?.revision;
+  const source = draft?.source;
+  const readOnly = draft?.viewingTemplate || draft?.revision !== source?.revision;
   return (
     <section>
       <Title level={2}>{t('title')}</Title>
@@ -206,7 +207,7 @@ export function SchemasSection({
         {draft && (
           <>
             {!draft.source && !draft.viewingTemplate && Array.isArray(templates) && (
-              <label className={styles.templateSelect}>
+              <label className={styles.schemaSelect}>
                 {t('template')}
                 <select
                   disabled={busy || draft.dirty}
@@ -222,17 +223,21 @@ export function SchemasSection({
                 </select>
               </label>
             )}
-            {draft.source && (
-              <Select
-                aria-label={t('versions')}
-                disabled={busy || draft.dirty}
-                value={draft.revision}
-                options={Array.from({ length: draft.source.revision }, (_, i) => ({
-                  value: i + 1,
-                  label: t('revision', { revision: i + 1 }),
-                })).reverse()}
-                onChange={(revision) => void open(draft.source!, revision)}
-              />
+            {source && (
+              <label className={styles.schemaSelect}>
+                {t('versions')}
+                <select
+                  disabled={busy || draft.dirty}
+                  value={draft.revision}
+                  onChange={(e) => void open(source, Number(e.target.value))}
+                >
+                  {Array.from({ length: source.revision }, (_, i) => source.revision - i).map((revision) => (
+                    <option key={revision} value={revision}>
+                      {t('revision', { revision })}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
             <ConfigProvider componentDisabled={busy || readOnly}>

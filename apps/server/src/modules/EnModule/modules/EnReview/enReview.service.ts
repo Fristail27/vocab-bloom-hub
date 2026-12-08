@@ -122,10 +122,7 @@ export class EnReviewService {
         .insert()
         .into(EnContentReview)
         .values({ scope, identity, content: row.content, checked_at })
-        .orUpdate(
-          ['content', 'checked_at'],
-          [...(em.connection.options.type === 'postgres' ? ['dataset_id'] : []), 'scope', 'identity'],
-        )
+        .orUpdate(['content', 'checked_at'], ['scope', 'identity'])
         .execute();
       return { ...value, status: ReviewStatusE.checked, checked_at: checked_at.toISOString() };
     });
