@@ -30,13 +30,59 @@ DATABASE_URL=... yarn workspace server db:reset                                 
 
 ## Upgrading a database with dataset schemas
 
-Startup inspects the PostgreSQL catalog before applying migrations, enabling
-extensions or importing data. A v1 dictionary in `public`, a legacy dataset
-registry, or the interim shared dictionary storage stops startup. The database
-stays available to the matching old server. Keep that version and take a full
-backup before planning the cutover. The standalone conversion command and
-operator procedure are tracked in [#702](https://github.com/Fristail27/vocab-bloom-hub/issues/702).
-Until the command ships, use a separate empty database to try v2.
+Run `db:migrate-v1-to-v2` explicitly to copy an existing PostgreSQL instance into a separate, empty database.
+The command reads one repeatable, read-only snapshot of a v1 registry with dataset namespaces
+or of the intermediate shared tables from #691. It keeps local IDs, terms, visibility, settings,
+audit and edit history, saved reconciliation decisions, embeddings and sequence positions.
+Each catalog dataset receives its built-in schema revision. Own dictionaries and existing forks
+receive the built-in English revision for their legacy fields. Saved reusable schema definitions
+are copied as well. A database predating the dataset registry must first be upgraded to a
+registry-based v1 release. Experimental schema bindings from an unpublished storage format
+are reported as unsupported.
+
+1. For the final cutover, stop the v1 application and any other writers. You can rehearse
+   the copy on a live instance, but edits made after the snapshot belong to the old database.
+   Take a full backup, or restore a backup into a scratch database and use that as the source.
+   Keep the source and backup until you have checked the new instance.
+2. Create an empty PostgreSQL database for v2. The source login needs to read application
+   tables and sequences. The destination login needs the usual v2 provisioning privileges,
+   including creating the `pg_trgm` extension. Allow disk space for the new tables, indexes
+   and PostgreSQL's write-ahead log. Both databases can use the same PostgreSQL server.
+3. Set both connection URLs explicitly. For example, with passwords provided by your
+   PostgreSQL credential configuration:
+
+   ```bash
+   export V1_DATABASE_URL='postgresql://vbh@db/vbh_v1'
+   export V2_DATABASE_URL='postgresql://vbh@db/vbh_v2'
+   pg_dump --format=custom --file=vbh-v1.dump "$V1_DATABASE_URL"
+   yarn workspace server db:migrate-v1-to-v2 > conversion.json
+   ```
+
+   From the v2 Compose installation, the equivalent command uses the compiled CLI in
+   the server image. Use database hostnames reachable from the container:
+
+   ```bash
+   docker compose run --rm --no-deps -T -e V1_DATABASE_URL -e V2_DATABASE_URL server \
+     node dist/src/db/legacy-conversion/cli.js > conversion.json
+   ```
+
+4. Progress and diagnostics go to stderr. After commit, the JSON report lists the source
+   layout, active dataset, registry counts, pinned revisions and verified row counts per
+   dataset and table. The command checks field values, validates foreign keys and refreshes
+   planner statistics on populated dictionary tables before commit. Open the v2 application
+   against the destination, confirm the active dictionary and look up a known word and
+   inflected form. Check a fork with local edits,
+   its history and any saved conflict decisions. Set the deployment's `DATABASE_URL` to
+   the verified destination when ready.
+
+A failure or disconnection before commit rolls back the destination. Fix the reported problem
+and run the same command against that empty database again. A destination that already contains
+application tables is refused, including after a successful conversion. If the connection was
+lost during commit, inspect the destination before retrying. To return to v1, stop v2 and point
+the matching v1 server at its original database. Edits subsequently made in v2 are separate.
+
+A fresh v2 installation only needs its normal startup. Startup on legacy storage reports
+the manual command before it changes the database.
 
 ## Dictionary migrations
 

@@ -90,7 +90,7 @@ DATABASE_URL=postgres://... yarn workspace server migration:generate src/db/migr
 yarn workspace server migration:run / migration:revert / migration:show   # need DATABASE_URL too
 ```
 
-v2 starts on an empty or existing v2 PostgreSQL database. The legacy format requires the standalone conversion tracked in #702. See `docs/migrations.md`.
+v2 starts on an empty or existing v2 PostgreSQL database. The standalone `yarn workspace server db:migrate-v1-to-v2` command (#702) copies a legacy registry from `V1_DATABASE_URL` to an empty `V2_DATABASE_URL` in one destination transaction. See `docs/migrations.md`.
 
 ## Architecture
 
