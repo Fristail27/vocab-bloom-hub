@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 
 export const manualUpgradeMessage =
-  'Legacy dictionary storage detected. Stop v2 and use the standalone v1-to-v2 conversion command tracked in #702 (docs/migrations.md).';
+  'Legacy dictionary storage detected. Run yarn workspace server db:migrate-v1-to-v2 with a separate empty destination (docs/migrations.md, #702).';
 
 /** Inspect the catalog before extensions, migrations, bootstrap imports or registry writes. */
 export async function assertV2Storage(em: EntityManager): Promise<void> {

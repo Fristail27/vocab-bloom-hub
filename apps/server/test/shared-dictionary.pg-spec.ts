@@ -56,8 +56,8 @@ describe('PostgreSQL v2 physical storage', () => {
       });
       const before = await snapshot();
       expect(before.rows.length).toBeGreaterThan(0);
-      await expect(assertV2Storage(db.manager)).rejects.toThrow('#702');
-      await expect(db.runMigrations()).rejects.toThrow('#702');
+      await expect(assertV2Storage(db.manager)).rejects.toThrow('db:migrate-v1-to-v2');
+      await expect(db.runMigrations()).rejects.toThrow('db:migrate-v1-to-v2');
       expect(await snapshot()).toEqual(before);
     }, true);
   });

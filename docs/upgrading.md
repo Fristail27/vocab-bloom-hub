@@ -135,10 +135,10 @@ a failed migration leaves behind: [`operations.md`](./operations.md#upgrading-th
 
 ## Upgrading to v2 storage
 
-Use a fresh PostgreSQL database for a new v2 instance. Existing v1 databases require
-the standalone conversion tracked in [#702](https://github.com/Fristail27/vocab-bloom-hub/issues/702).
-Startup detects the old format and exits before changing its data. Keep using the matching
-server until the conversion is available. See [database migrations](./migrations.md#upgrading-a-database-with-dataset-schemas).
+Use an empty PostgreSQL database for a fresh v2 installation. To keep existing v1 dictionaries,
+run `yarn workspace server db:migrate-v1-to-v2` with the old database as the source and a
+separate empty destination. Verify the copy before pointing the v2 server at it.
+See the [backup, conversion and recovery procedure](./migrations.md#upgrading-a-database-with-dataset-schemas).
 
 ## Upgrading to a version with datasets
 
