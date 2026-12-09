@@ -155,7 +155,7 @@ describe('dictionary schemas (#690)', () => {
     const endpoint = url + '/' + id;
     const em = app.get(DataSource).manager;
     const dataset = await em.findOneByOrFail(Dataset, { name: 'default' });
-    await em.insert(DatasetSchemaBinding, { dataset_id: dataset.id, schema_id: id, revision: 1 });
+    await em.save(DatasetSchemaBinding, { dataset_id: dataset.id, schema_id: id, revision: 1 });
 
     const invalid = structuredClone(definition);
     invalid.entities[0].fields[2].target = 'missing';

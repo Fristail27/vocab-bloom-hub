@@ -539,10 +539,7 @@ export class ReconciliationStore {
       .insert()
       .into(ReconciliationBaseline)
       .values({ lineage: plan.lineage, revision: integrated })
-      .orUpdate(
-        ['revision'],
-        [...(this.em.connection.options.type === 'postgres' ? ['dataset_id'] : []), 'lineage'],
-      )
+      .orUpdate(['revision'], ['lineage'])
       .execute();
     await this.em.update(
       ReconciliationPlan,

@@ -1,3 +1,4 @@
+import { SchemaRecords } from '../../../SchemasModule/record-transfer';
 import { randomUUID } from 'node:crypto';
 import { EntityManager, EntityTarget, In, MoreThan, ObjectLiteral } from 'typeorm';
 import { EnWordFormsE } from '../../../../../types';
@@ -211,6 +212,24 @@ export async function* dictionaryRecords(
   em: EntityManager,
   dataset?: Dataset,
 ): AsyncGenerator<SnapshotRecordT> {
+  const schema = await SchemaRecords.on(em, dataset?.id);
+  if (schema) {
+    const changes = await em.find(EnChange, { order: { id: 'ASC' } });
+    const history = new Map<string, NonNullable<SnapshotRecordT['history']>>();
+    for (const change of changes) {
+      const id = change.diff.schema_record_id?.after;
+      if (typeof id !== 'string') continue;
+      const lines = history.get(id) ?? [];
+      lines.push(portableChange(change));
+      history.set(id, lines);
+    }
+    for await (const row of schema.records(dataset && defaultOrigins(dataset))) {
+      yield { ...row, history: history.get(row.headword) ?? [] };
+      history.delete(row.headword);
+    }
+    for (const [headword, lines] of history) yield { headword, content: null, history: lines };
+    return;
+  }
   let cursor: string | undefined;
   for (;;) {
     const entries = await em.find(EnEntry, {
@@ -288,26 +307,30 @@ export async function* dictionaryRecords(
   }
 }
 
+function portableChange(row: EnChange) {
+  return {
+    created_at: row.created_at.toISOString(),
+    headword: row.headword,
+    part_of_speech: row.part_of_speech,
+    entity: row.entity,
+    action: row.action,
+    origin: row.origin,
+    record: row.record,
+    diff: row.diff,
+    inherited_from: row.inherited_from,
+    contribution: row.contribution,
+    reason: row.reason,
+    operation: row.operation ?? null,
+    author: row.author,
+    superseded_at: row.superseded_at?.toISOString() ?? null,
+  };
+}
+
 async function historiesOf(em: EntityManager, headwords: string[]) {
   const histories = new Map<string, NonNullable<SnapshotRecordT['history']>>();
   for (const row of await em.find(EnChange, { where: { headword: In(headwords) }, order: { id: 'ASC' } })) {
     const history = histories.get(row.headword) ?? [];
-    history.push({
-      created_at: row.created_at.toISOString(),
-      headword: row.headword,
-      part_of_speech: row.part_of_speech,
-      entity: row.entity,
-      action: row.action,
-      origin: row.origin,
-      record: row.record,
-      diff: row.diff,
-      inherited_from: row.inherited_from,
-      contribution: row.contribution,
-      reason: row.reason,
-      operation: row.operation ?? null,
-      author: row.author,
-      superseded_at: row.superseded_at?.toISOString() ?? null,
-    });
+    history.push(portableChange(row));
     histories.set(row.headword, history);
   }
   return histories;

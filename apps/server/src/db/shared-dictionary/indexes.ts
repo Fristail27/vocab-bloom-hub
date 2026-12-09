@@ -4,7 +4,7 @@ import { type DictionaryTable, sharedTable } from './tables';
 // These are the access paths from the lexical reader, word-row loader,
 // editorial queues and reconciliation. Leading dataset_id also serves
 // deletion and counts by owner. The GIN indexes can be bitmap-combined.
-const indexes: Partial<Record<DictionaryTable, string[]>> = {
+export const indexes: Partial<Record<DictionaryTable, string[]>> = {
   en_entries: ['type', 'lower(word) COLLATE "C"'],
   en_words: [
     'word, part_of_speech, form_of_word',

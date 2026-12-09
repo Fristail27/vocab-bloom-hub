@@ -48,7 +48,7 @@ export const findSeqScans = (
     if (
       node['Node Type'] === 'Seq Scan' &&
       node['Relation Name'] &&
-      tables.includes(node['Relation Name'].replace(/^dictionary_/, ''))
+      tables.includes(node['Relation Name'].replace(/^vbh_ds_\d+_/, 'en_').replace(/^dictionary_/, ''))
     ) {
       found.push({ relation: node['Relation Name'], sql });
     }

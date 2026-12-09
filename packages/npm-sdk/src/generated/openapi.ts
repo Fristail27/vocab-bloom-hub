@@ -708,6 +708,7 @@ export interface components {
     };
     /** @enum {string} */
     EnPartOfSpeechE:
+      | 'unclassified'
       | 'noun'
       | 'verb'
       | 'modal_verb'
@@ -726,6 +727,7 @@ export interface components {
       | 'grammar_pattern';
     /** @enum {string} */
     EnWordFormsE:
+      | 'inflected_form'
       | 'base_form'
       | 'plural_form'
       | 'possessive_singular_form'
@@ -2378,6 +2380,7 @@ export interface operations {
         /** @description true: obsolete entries only, false: current ones only */
         is_obsolete?: boolean;
         part_of_speech?: (
+          | 'unclassified'
           | 'noun'
           | 'verb'
           | 'modal_verb'
@@ -2413,6 +2416,7 @@ export interface operations {
         area_variant?: ('common' | 'british' | 'american' | 'australian')[];
         /** @description Defaults to base forms only */
         form_of_word?: (
+          | 'inflected_form'
           | 'base_form'
           | 'plural_form'
           | 'possessive_singular_form'
@@ -2925,6 +2929,7 @@ export interface operations {
         /** @description true: obsolete entries only, false: current ones only */
         is_obsolete?: boolean;
         part_of_speech?: (
+          | 'unclassified'
           | 'noun'
           | 'verb'
           | 'modal_verb'
@@ -2960,6 +2965,7 @@ export interface operations {
         area_variant?: ('common' | 'british' | 'american' | 'australian')[];
         /** @description Defaults to base forms only */
         form_of_word?: (
+          | 'inflected_form'
           | 'base_form'
           | 'plural_form'
           | 'possessive_singular_form'

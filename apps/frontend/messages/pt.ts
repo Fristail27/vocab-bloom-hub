@@ -239,6 +239,12 @@ export default {
     [ErrorCodes.dataset_license_invalid]:
       'Escolha uma licença da lista, ou informe o nome, o link e o texto da sua própria',
     [ErrorCodes.datasets_not_supported]: 'O gerenciamento de vários conjuntos de dados requer PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Abra o cartão do conjunto de dados para editar as entradas deste dicionário.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'A definição do esquema e os campos de grafia devem corresponder aos do conjunto de dados de destino.',
+    [ErrorCodes.dataset_schema_invalid]: 'Selecione uma revisão válida ou verifique o esquema.',
+    [ErrorCodes.dataset_record_invalid]: 'O registo não corresponde ao esquema do conjunto de dados.',
     [ErrorCodes.dataset_not_found]: 'Conjunto de dados não encontrado',
     [ErrorCodes.dataset_name_invalid]: 'Esta instância não conhece nenhum conjunto de dados com esse nome',
     [ErrorCodes.dataset_source_invalid]:
@@ -316,6 +322,12 @@ export default {
     admin_panel_sign_in: 'Acesso ao painel de administração',
   },
   schema_editor: {
+    new_record: 'Novo registro',
+    save_record: 'Salvar registro',
+    choose_record: 'Selecionar um registro',
+    load_more: 'Carregar mais',
+    delete_record: 'Excluir este registro?',
+
     templates: 'Esquemas incluídos para inglês',
     custom: 'Esquemas personalizados',
     use_template: 'Usar como modelo',
@@ -526,6 +538,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Esquema',
+    schema_legacy: 'Dicionário padrão de inglês',
+    schema_language: 'Idioma dos lemas',
+    schema_language_invalid: 'Introduza um código de idioma com até 8 caracteres.',
+    schema_headword: 'Campo do lema',
+    schema_form: 'Campo da forma flexionada (opcional)',
+
     status_public: 'Público',
     status_closed: 'Fechado',
     visibility_open: 'Abrir dataset',

@@ -12,13 +12,16 @@ import {
 import { choice, entity, keyText, list, object, searchableText, type Fields } from './fields';
 
 // The English collection format uses the same natural word/phrase keys in all sources.
-const entryKey = { word: keyText, part_of_speech: choice(Object.values(EnPartOfSpeechE)) };
+const entryKey = {
+  word: keyText,
+  part_of_speech: choice(Object.values(EnPartOfSpeechE).filter((pos) => pos !== EnPartOfSpeechE.unclassified)),
+};
 const wordKey = {
   ...entryKey,
   part_of_speech: choice(
-    Object.values(EnPartOfSpeechE).filter(
-      (pos) => pos !== EnPartOfSpeechE.phrase && pos !== EnPartOfSpeechE.grammar_pattern,
-    ),
+    Object.values(EnPartOfSpeechE)
+      .filter((pos) => pos !== EnPartOfSpeechE.unclassified)
+      .filter((pos) => pos !== EnPartOfSpeechE.phrase && pos !== EnPartOfSpeechE.grammar_pattern),
   ),
 };
 const level = choice(Object.values(WordLevelE));
@@ -46,7 +49,11 @@ export const grammar = {
 } satisfies Fields;
 const form = {
   word: keyText,
-  form_of_word: choice(Object.values(EnWordFormsE).filter((type) => type !== EnWordFormsE.base_form)),
+  form_of_word: choice(
+    Object.values(EnWordFormsE).filter(
+      (type) => type !== EnWordFormsE.base_form && type !== EnWordFormsE.inflected_form,
+    ),
+  ),
 };
 export const formDetails = {
   transcription: 'text',

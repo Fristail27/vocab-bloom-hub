@@ -35,3 +35,16 @@ export type SchemaTemplateSummaryT = {
   name: string;
   entities: string[];
 };
+
+export type SchemaSpellingsT = { headword: string; form?: string };
+export type DatasetSchemaSelectionT = ({ id: number; revision: number } | { definition: SchemaDefinitionT }) & {
+  spellings?: SchemaSpellingsT;
+};
+
+export type DatasetSchemaInfoT = {
+  template?: string;
+  id: number;
+  revision: number;
+  name: string;
+  spellings?: SchemaSpellingsT;
+};

@@ -246,6 +246,12 @@ export default {
     [ErrorCodes.dataset_license_invalid]:
       'Wählen Sie eine Lizenz aus der Liste oder geben Sie Name, Link und Text Ihrer eigenen an',
     [ErrorCodes.datasets_not_supported]: 'Für mehrere Datensätze ist PostgreSQL erforderlich.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Öffne die Datensatzkarte dieses Wörterbuchs, um seine Einträge zu bearbeiten.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'Schemadefinition und Schreibweisenfelder müssen mit dem Zieldatensatz übereinstimmen.',
+    [ErrorCodes.dataset_schema_invalid]: 'Wähle eine gültige Revision oder prüfe das Schema.',
+    [ErrorCodes.dataset_record_invalid]: 'Der Datensatz entspricht nicht dem Schema.',
     [ErrorCodes.dataset_not_found]: 'Der Datensatz wurde nicht gefunden',
     [ErrorCodes.dataset_name_invalid]: 'Diese Instanz kennt keinen Datensatz mit diesem Namen',
     [ErrorCodes.dataset_source_invalid]:
@@ -323,6 +329,12 @@ export default {
     admin_panel_sign_in: 'Anmeldung am Admin-Panel',
   },
   schema_editor: {
+    new_record: 'Neuer Eintrag',
+    save_record: 'Eintrag speichern',
+    choose_record: 'Eintrag auswählen',
+    load_more: 'Mehr laden',
+    delete_record: 'Diesen Eintrag löschen?',
+
     templates: 'Integrierte Schemata für Englisch',
     custom: 'Eigene Schemata',
     use_template: 'Als Vorlage verwenden',
@@ -534,6 +546,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schema',
+    schema_legacy: 'Englisches Standardwörterbuch',
+    schema_language: 'Sprache der Stichwörter',
+    schema_language_invalid: 'Gib einen Sprachcode mit bis zu 8 Zeichen ein.',
+    schema_headword: 'Feld für das Stichwort',
+    schema_form: 'Feld für die Wortform (optional)',
+
     status_public: 'Öffentlich',
     status_closed: 'Geschlossen',
     visibility_open: 'Dataset öffnen',

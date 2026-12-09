@@ -29,6 +29,10 @@ export enum ErrorCodes {
   // several datasets per instance (issue #527)
   // the database driver has no schemas (SQLite): one dataset, no switching
   datasets_not_supported = 'datasets_not_supported',
+  dataset_schema_records_required = 'dataset_schema_records_required',
+  dataset_schema_incompatible = 'dataset_schema_incompatible',
+  dataset_schema_invalid = 'dataset_schema_invalid',
+  dataset_record_invalid = 'dataset_record_invalid',
   dataset_not_found = 'dataset_not_found',
   // the name is not one of the catalog of datasets
   dataset_name_invalid = 'dataset_name_invalid',

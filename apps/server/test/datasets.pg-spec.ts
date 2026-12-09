@@ -57,7 +57,7 @@ const DICTIONARY_TABLES = [
   'reconciliation_items',
 ];
 
-describe('shared dictionary tables (Postgres, issue #527)', () => {
+describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
   let app: INestApplication<App>;
   let dataSource: DataSource;
   const auth = { Authorization: '' };
@@ -124,10 +124,10 @@ describe('shared dictionary tables (Postgres, issue #527)', () => {
     const journal = (await dataSource.query(`SELECT "name" FROM "public"."migrations"`)) as Array<{
       name: string;
     }>;
-    expect(journal.map((row) => row.name)).toContain('ShareDictionaryTables1795600000000');
+    expect(journal.map((row) => row.name)).toContain('CreateV2Registry1796000000000');
   });
 
-  it('installs a dataset as an empty partition of the shared dictionary tables', async () => {
+  it('installs a dataset as an independent set of empty dictionary tables', async () => {
     const created = await app.get(DatasetsService).install(NAME);
     expect(created.is_public).toBe(false);
     await app.get(DatasetsService).setVisibility(NAME, true);
@@ -147,9 +147,12 @@ describe('shared dictionary tables (Postgres, issue #527)', () => {
     );
 
     const tables: { tablename: string }[] = await dataSource.query(
-      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND starts_with(tablename,'dictionary_')",
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND starts_with(tablename,$1)",
+      ['vbh_ds_' + created.id + '_'],
     );
-    expect(tables.map((row) => row.tablename.slice(11)).sort()).toEqual([...DICTIONARY_TABLES].sort());
+    expect(tables.map((row) => row.tablename.slice(('vbh_ds_' + created.id + '_').length)).sort()).toEqual(
+      DICTIONARY_TABLES.map((t) => t.replace(/^en_/, '')).sort(),
+    );
     expect(await (await reader(NAME)).query('SELECT * FROM en_entries')).toEqual([]);
 
     // installed twice is installed once; a name the catalog does not have is no dataset
@@ -188,8 +191,10 @@ describe('shared dictionary tables (Postgres, issue #527)', () => {
     const activated = await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
     expect(activated.body).toEqual(expect.objectContaining({ name: NAME, active: true }));
     expect((await list()).active).toBe(NAME);
-    expect(await dataSource.query('SELECT dictionary_dataset_id() AS id')).toEqual([
-      { id: (await app.get(DatasetsService).find(NAME)).id },
+    const owner = await app.get(DatasetsService).find(NAME);
+    const physical = 'vbh_ds_' + owner.id + '_words';
+    expect(await dataSource.query('SELECT to_regclass($1)::text AS name', ['public.' + physical])).toEqual([
+      { name: physical },
     ]);
 
     // an empty dataset: nothing of the default one shows through

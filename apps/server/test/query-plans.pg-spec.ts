@@ -54,7 +54,7 @@ describe('query plans of the public reads (Postgres, issue #279)', () => {
         sql: `SELECT "updateAt" FROM "${table}" ORDER BY "updateAt" DESC LIMIT 1`,
         parameters: [],
       });
-      expect(JSON.stringify(plan)).toContain(`dictionary_${table}_updated_at_idx`);
+      expect(JSON.stringify(plan)).toContain(table.replace(/^en_/, '') + '_updateAt_idx');
     }
   });
   let scenarios: ScenarioT[] = [];

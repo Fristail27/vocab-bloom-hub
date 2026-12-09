@@ -27,7 +27,7 @@ Swagger is served at `/api`. See [environment](../../docs/environment.md),
 ## Datasets and sources
 
 The catalog contains the project's dataset, English Wiktionary, Open English WordNet,
-Princeton WordNet 3.1 and OpenGloss 2.4. PostgreSQL stores dictionary records in shared tables keyed by dataset ID.
+Princeton WordNet 3.1 and OpenGloss 2.4. Each PostgreSQL dataset pins a schema revision and owns its physical tables in `public`.
 One dataset is active, and the all-datasets word read returns a group for each open dataset. Admin requests can edit another dataset using `?dataset=<name>`.
 
 Source installation downloads catalog URLs on the server or accepts manual uploads, then

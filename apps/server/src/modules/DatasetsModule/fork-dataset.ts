@@ -1,3 +1,5 @@
+import { datasetRelation } from '../../db/dataset-storage/relations';
+import { copyDatasetTables } from '../SchemasModule/dataset-storage';
 import { EnContentReview } from '../EnModule/entities/en_content_review.entity';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -5,7 +7,7 @@ import { datasetOrigin, defaultOrigins } from '../../../core/utils/provenance';
 import { inheritOrigin } from '../../../core/utils/origin_acquisitions';
 import { assertCompatibleOrigins, assertOrigins } from '../../core/utils/provenance';
 import { selectDictionary } from '../../db/shared-dictionary/connection';
-import { serialTables, sharedTable, type DictionaryTable } from '../../db/shared-dictionary/tables';
+import { serialTables, type DictionaryTable } from '../../db/shared-dictionary/tables';
 import { DICTIONARY_ENTITIES, EMBEDDING_ENTITIES } from '../EnModule/entities/dictionary-entities';
 import { Dataset } from './entities/dataset.entity';
 import type { ForkProgressT, OriginT, OriginAcquisitionT } from '../../../types';
@@ -77,21 +79,20 @@ export const forkDataset = async (
     }
 
     const saved = await runner.manager.save(Dataset, target);
+    await copyDatasetTables(runner.manager, parent.id, saved.id);
     await selectDictionary(runner, saved.id);
     for (const meta of copying) {
       const columns = meta.columns.map((column) => quote(column.databaseName)).join(', ');
-      const physical = sharedTable(meta.tableName as DictionaryTable);
+      const logical = meta.tableName as DictionaryTable;
+      const targetTable = datasetRelation(saved.id, logical);
       await runner.query(
-        `INSERT INTO ${physical} (dataset_id, ${columns}) SELECT $1, ${columns} FROM ${physical} WHERE dataset_id=$2`,
-        [saved.id, parent.id],
+        `INSERT INTO ${targetTable} (${columns}) SELECT ${columns} FROM ${datasetRelation(parent.id, logical)}`,
       );
-      if (serialTables.has(meta.tableName as DictionaryTable)) {
+      if (serialTables.has(logical))
         await runner.query(
-          `INSERT INTO public.dataset_counters (dataset_id, table_name, last_id)
-          SELECT $1, $2, COALESCE(max(id), 0) FROM ${physical} WHERE dataset_id=$1`,
-          [saved.id, meta.tableName],
+          `SELECT setval(pg_get_serial_sequence($1,'id'),COALESCE(max(id),1),max(id) IS NOT NULL) FROM ${targetTable}`,
+          [targetTable],
         );
-      }
       progress.completed_tables++;
     }
     await copyForkEmbeddings(runner.manager, parent.id);
@@ -104,17 +105,16 @@ export const forkDataset = async (
       ['reconciliation_plans', "status = 'applied'"],
       [
         'reconciliation_items',
-        "plan IN (SELECT id FROM public.dictionary_reconciliation_plans WHERE dataset_id=$2 AND status='applied')",
+        `plan IN (SELECT id FROM ${datasetRelation(parent.id, 'reconciliation_plans')} WHERE status='applied')`,
       ],
     ] as const) {
-      const physical = sharedTable(table);
+      const physical = datasetRelation(saved.id, table);
       const columns = connection
         .getMetadata(table)
         .columns.map((column) => quote(column.databaseName))
         .join(', ');
       await runner.query(
-        `INSERT INTO ${physical} (dataset_id, ${columns}) SELECT $1, ${columns} FROM ${physical} WHERE dataset_id=$2 AND ${condition}`,
-        [saved.id, parent.id],
+        `INSERT INTO ${physical} (${columns}) SELECT ${columns} FROM ${datasetRelation(parent.id, table)} WHERE ${condition}`,
       );
     }
     await new ReconciliationStore(runner.manager).establish(ancestor.lineage, ancestor.id);

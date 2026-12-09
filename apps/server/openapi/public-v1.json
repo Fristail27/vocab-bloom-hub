@@ -1374,6 +1374,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "unclassified",
                   "noun",
                   "verb",
                   "modal_verb",
@@ -1483,6 +1484,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "inflected_form",
                   "base_form",
                   "plural_form",
                   "possessive_singular_form",
@@ -2199,6 +2201,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "unclassified",
                   "noun",
                   "verb",
                   "modal_verb",
@@ -2308,6 +2311,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "inflected_form",
                   "base_form",
                   "plural_form",
                   "possessive_singular_form",
@@ -2981,6 +2985,7 @@
       "EnPartOfSpeechE": {
         "type": "string",
         "enum": [
+          "unclassified",
           "noun",
           "verb",
           "modal_verb",
@@ -3002,6 +3007,7 @@
       "EnWordFormsE": {
         "type": "string",
         "enum": [
+          "inflected_form",
           "base_form",
           "plural_form",
           "possessive_singular_form",

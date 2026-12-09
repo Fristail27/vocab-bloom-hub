@@ -169,7 +169,13 @@ export const toPublicWord = (row: EnWord, options: PublicWordOptionsT = {}): Pub
 });
 
 // the editorial state of the instance stays on the admin API, in the history too
-const EDITORIAL_FIELDS = new Set(['generated', 'generated_by_model', 'version']);
+const EDITORIAL_FIELDS = new Set([
+  'generated',
+  'generated_by_model',
+  'version',
+  'schema_record',
+  'schema_record_id',
+]);
 
 /**
  * One edit as a reader is shown it (issue #531): no ids — they differ

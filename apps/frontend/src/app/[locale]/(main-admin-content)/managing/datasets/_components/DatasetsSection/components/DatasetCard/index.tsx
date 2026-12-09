@@ -69,6 +69,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
 }) => {
   const locale = useLocale();
   const t = useTranslations('datasets');
+  const schemaText = useTranslations('schema_editor');
   const p = useTranslations('provenance');
 
   const name = dataset?.name ?? entry?.name ?? '';
@@ -212,6 +213,15 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
           </Paragraph>
         ))}
       <dl className={styles.summary}>
+        {dataset?.schema && (
+          <div>
+            <dt>{t('schema_label')}</dt>
+            <dd>
+              {dataset.schema.name} · {schemaText('revision', { revision: dataset.schema.revision })}
+            </dd>
+          </div>
+        )}
+
         <div className={styles.license}>
           <dt>{t('label_license')}</dt>
           <dd data-testid={`dataset-license-${name}`}>

@@ -2,7 +2,7 @@ import { DB_ENTITIES } from '../src/db/typeorm-options';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { datasetMigrations } from '../src/db/dataset-migrations';
-import { migrations } from '../src/db/migrations';
+import { migrations } from '../src/db/migrations/v1';
 
 const SCHEMA = 'ds_legacy';
 const HEADWORD = 'legacy';

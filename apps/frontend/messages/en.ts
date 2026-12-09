@@ -237,6 +237,11 @@ export default {
     [ErrorCodes.dataset_license_invalid]:
       'Choose a license of the list, or give the name, the link and the text of your own',
     [ErrorCodes.datasets_not_supported]: 'Managing multiple datasets requires PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]: 'Open this dictionary’s dataset card to edit its records.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'The schema revision and spelling fields must match the target dataset.',
+    [ErrorCodes.dataset_schema_invalid]: 'Select a valid schema revision or check the definition.',
+    [ErrorCodes.dataset_record_invalid]: 'The record does not match this dataset’s schema.',
     [ErrorCodes.dataset_not_found]: 'The dataset was not found',
     [ErrorCodes.dataset_name_invalid]: 'This instance knows no dataset of that name',
     [ErrorCodes.dataset_source_invalid]:
@@ -313,6 +318,12 @@ export default {
     admin_panel_sign_in: 'Admin Panel Sign In',
   },
   schema_editor: {
+    new_record: 'New record',
+    save_record: 'Save record',
+    choose_record: 'Choose a record',
+    load_more: 'Load more',
+    delete_record: 'Delete this record?',
+
     templates: 'Built-in English schemas',
     custom: 'Custom schemas',
     use_template: 'Use as template',
@@ -523,6 +534,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schema',
+    schema_legacy: 'Standard English dictionary',
+    schema_language: 'Headword language',
+    schema_language_invalid: 'Use a language code of up to 8 characters.',
+    schema_headword: 'Headword field',
+    schema_form: 'Form spelling field (optional)',
+
     status_public: 'Public',
     status_closed: 'Closed',
     visibility_open: 'Open dataset',

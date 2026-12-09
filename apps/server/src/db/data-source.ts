@@ -20,7 +20,7 @@ import { migrations } from './migrations';
 export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
-  // Dictionary entities map views. Generate diffs only for ordinary registry tables.
+  // Dataset-local dictionary tables are provisioned per revision. Generate diffs only for registry tables.
   entities: REGISTRY_ENTITIES,
   migrations,
 });

@@ -157,6 +157,7 @@ class WordLicenseT(BaseModel):
 
 
 class EnPartOfSpeechE(Enum):
+    unclassified = "unclassified"
     noun = "noun"
     verb = "verb"
     modal_verb = "modal_verb"
@@ -176,6 +177,7 @@ class EnPartOfSpeechE(Enum):
 
 
 class EnWordFormsE(Enum):
+    inflected_form = "inflected_form"
     base_form = "base_form"
     plural_form = "plural_form"
     possessive_singular_form = "possessive_singular_form"

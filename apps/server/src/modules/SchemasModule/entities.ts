@@ -1,10 +1,11 @@
 import { Column, Entity, ForeignKey, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 import { Dataset } from '../DatasetsModule/entities/dataset.entity';
-import type { SchemaDefinitionT } from '../../../types/dictionary-schema';
+import type { SchemaDefinitionT, SchemaSpellingsT } from '../../../types/dictionary-schema';
 import { checkIsPostgres } from '../../../configuration';
 
 @Entity('dataset_schemas')
 export class DictionarySchema {
+  @Column({ type: 'text', nullable: true, unique: true }) template_key!: string | null;
   @PrimaryGeneratedColumn() id!: number;
   @Column('text') name!: string;
   @Column('integer') revision!: number;
@@ -32,4 +33,6 @@ export class DatasetSchemaBinding {
 
   @Column('integer') schema_id!: number;
   @Column('integer') revision!: number;
+  @Column({ type: checkIsPostgres() ? 'jsonb' : 'simple-json', nullable: true })
+  spellings!: SchemaSpellingsT | null;
 }

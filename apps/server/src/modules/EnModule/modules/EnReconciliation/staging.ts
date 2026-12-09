@@ -1,3 +1,5 @@
+import { bindSchema, dropDatasetTables } from '../../../SchemasModule/dataset-storage';
+import { DatasetSchemaBinding } from '../../../SchemasModule/entities';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +28,12 @@ export async function stageDictionary(
         VALUES ($1, 'import', true, '', '', '', false) RETURNING id`,
         ['stage_' + randomUUID().replaceAll('-', '')],
       );
+      const binding = await runner.manager.findOneByOrFail(DatasetSchemaBinding, { dataset_id: destination });
+      await bindSchema(runner.manager, id, {
+        id: binding.schema_id,
+        revision: binding.revision,
+        ...(binding.spellings && { spellings: binding.spellings }),
+      });
       const managerFor = transactionDictionaries(runner);
       return {
         manager: managerFor(id),
@@ -33,6 +41,8 @@ export async function stageDictionary(
         publish: async () => {
           // The same commit publishes the prepared plan and removes the entire
           // private import. No other session can ever observe the registry row.
+          await runner.query('SET CONSTRAINTS ALL IMMEDIATE');
+          await dropDatasetTables(runner.manager, id);
           await runner.query('DELETE FROM public.datasets WHERE id=$1', [id]);
           await runner.commitTransaction();
         },

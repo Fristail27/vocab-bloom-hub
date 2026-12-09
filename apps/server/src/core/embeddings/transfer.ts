@@ -1,3 +1,4 @@
+import { selectedDictionary } from '../../db/shared-dictionary/connection';
 import { EnPartOfSpeechE, EnWordFormsE } from '../../../types';
 import { BadRequestException } from '@nestjs/common';
 import { createReadStream } from 'node:fs';
@@ -82,7 +83,7 @@ export function supportedEmbeddingProfile(profile: EnEmbeddingProfile): boolean 
 /** Lock the input columns and vector tables in a stable order through publication. */
 export async function lockEmbeddingImport(em: EntityManager): Promise<void> {
   if (em.connection.options.type === 'postgres')
-    await em.query('SELECT pg_advisory_xact_lock(691, public.dictionary_dataset_id())');
+    await em.query('SELECT pg_advisory_xact_lock(691, $1)', [selectedDictionary(em.queryRunner)]);
 }
 
 async function meaningsByIdentity(em: EntityManager, ids: string[]): Promise<Map<string, EnMeaning>> {
@@ -216,10 +217,7 @@ export async function writeEmbeddingLines(
       .insert()
       .into(EnMeaningEmbedding)
       .values(rows)
-      .orUpdate(
-        ['dimensions', 'input_hash', 'embedding'],
-        [...(em.connection.options.type === 'postgres' ? ['dataset_id'] : []), 'profile_id', 'meaning_id'],
-      )
+      .orUpdate(['dimensions', 'input_hash', 'embedding'], ['profile_id', 'meaning_id'])
       .execute();
 }
 

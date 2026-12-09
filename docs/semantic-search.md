@@ -180,8 +180,8 @@ checks array size/shape, nulls, NaN/infinity and hash syntax. Application valida
 checks L2 normalization. SQLite enforces shape/size, hashes and foreign keys; the same
 application validation is required for vector values and normalization.
 
-The shared tables store vectors and profiles under each dataset ID, **without
-installing or requiring pgvector**. This keeps startup and vector import/export
+Each dataset stores vectors and model profiles in its own tables. Provisioning these
+tables works on a PostgreSQL installation without pgvector. This keeps startup and vector import/export
 usable when semantic search is disabled. It also avoids recording a skipped optional
 migration as completed: adding the extension later does not require recreating data.
 
@@ -190,10 +190,10 @@ to `vector(n)`. This is an expression index, without a second copy of the payloa
 An approximate index implementation would need the same cast and profile filter, for example:
 
 ```sql
--- Example for one verified 768-dimensional profile, not automatic startup DDL.
+-- Example for dataset ID 17 and a verified 768-dimensional profile.
 -- Qualify vector and its operator class with the actual extension schema.
 CREATE INDEX example_meaning_vectors
-ON public.dictionary_en_meaning_embeddings USING hnsw
+ON public.vbh_ds_17_meaning_embeddings USING hnsw
   ((embedding::public.vector(768)) public.vector_cosine_ops)
 WHERE profile_id = '<verified profile ID>';
 ```
@@ -208,7 +208,7 @@ See [pgvector's array storage and expression-index guidance](https://github.com/
 
 The `meaning-embeddings.pg-spec.ts` suite creates and drops its own database using the
 provided PostgreSQL connection's database-creation privileges. It checks migrations without
-the extension and the historical embedding migrations. The shared-table upgrade suite verifies
+the extension and the historical embedding migrations. The PostgreSQL storage and transfer suites verify
 vectors for overlapping meaning IDs, owner constraints and cascade deletion.
 With `TEST_PGVECTOR=true`, it additionally installs pgvector in that temporary database,
 checks cosine search over `real[]`, and verifies HNSW index selection. No model is needed.

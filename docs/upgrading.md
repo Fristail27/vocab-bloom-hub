@@ -133,11 +133,12 @@ the old number, or `git checkout` of the old tag and a rebuild. A release withou
 rolls back by starting the previous build alone. Why a plain downgrade is not enough, and what
 a failed migration leaves behind: [`operations.md`](./operations.md#upgrading-the-code).
 
-## Upgrading to shared dictionary storage
+## Upgrading to v2 storage
 
-Stop writes and rehearse the migration on a restored backup. Check disk space for the copy,
-indexes and WAL before starting the upgraded instance. Existing local word IDs, registry
-terms and visibility survive the move. [Upgrade and recovery procedure](./migrations.md#upgrading-a-database-with-dataset-schemas).
+Use a fresh PostgreSQL database for a new v2 instance. Existing v1 databases require
+the standalone conversion tracked in [#702](https://github.com/Fristail27/vocab-bloom-hub/issues/702).
+Startup detects the old format and exits before changing its data. Keep using the matching
+server until the conversion is available. See [database migrations](./migrations.md#upgrading-a-database-with-dataset-schemas).
 
 ## Upgrading to a version with datasets
 

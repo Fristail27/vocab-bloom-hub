@@ -227,6 +227,10 @@ export default {
     [ErrorCodes.dataset_terms_fixed]: '目录中数据集的条款就是其来源的条款',
     [ErrorCodes.dataset_license_invalid]: '请从列表中选择一个许可，或填写您自己许可的名称、链接和文本',
     [ErrorCodes.datasets_not_supported]: '管理多个数据集需要 PostgreSQL。',
+    [ErrorCodes.dataset_schema_records_required]: '打开此词典的数据集卡片以编辑记录。',
+    [ErrorCodes.dataset_schema_incompatible]: '结构定义和拼写字段必须与目标数据集一致。',
+    [ErrorCodes.dataset_schema_invalid]: '请选择有效的版本或检查结构定义。',
+    [ErrorCodes.dataset_record_invalid]: '记录与数据集的结构不匹配。',
     [ErrorCodes.dataset_not_found]: '未找到该数据集',
     [ErrorCodes.dataset_name_invalid]: '此实例没有这个名称的数据集',
     [ErrorCodes.dataset_source_invalid]: '该文件不是此数据集的来源所发布的文件：请按说明重新下载',
@@ -296,6 +300,12 @@ export default {
     admin_panel_sign_in: '登录管理面板',
   },
   schema_editor: {
+    new_record: '新建记录',
+    save_record: '保存记录',
+    choose_record: '选择记录',
+    load_more: '加载更多',
+    delete_record: '删除此记录？',
+
     templates: '内置英语模式',
     custom: '自定义模式',
     use_template: '用作模板',
@@ -506,6 +516,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: '结构',
+    schema_legacy: '标准英语词典',
+    schema_language: '词头语言',
+    schema_language_invalid: '请输入不超过 8 个字符的语言代码。',
+    schema_headword: '词头字段',
+    schema_form: '词形拼写字段（可选）',
+
     status_public: '公开',
     status_closed: '已关闭',
     visibility_open: '开放数据集',

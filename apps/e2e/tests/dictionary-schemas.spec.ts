@@ -42,11 +42,15 @@ test('create and reopen a schema with custom options and a list of objects', asy
   await click('Save revision');
   await expect(schema.getByText('Revision 2', { exact: true })).toBeVisible();
   await schema.getByRole('button', { name: 'Open schema' }).click();
-  await dialog.getByRole('combobox', { name: 'Schema revisions' }).click();
-  await page.getByText('Revision 1', { exact: true }).click();
+  const revisions = dialog.getByRole('combobox', { name: 'Schema revisions' });
+  await revisions.selectOption({ label: 'Revision 1' });
   await node(/^Class/).click();
   await expect(field).toHaveValue('Class');
   await expect(field).toBeDisabled();
+  await revisions.selectOption({ label: 'Revision 2' });
+  await node(/^Category/).click();
+  await expect(field).toHaveValue('Category');
+  await expect(field).toBeEditable();
 });
 
 test('inspect a built-in schema and save an editable copy', async ({ page }, testInfo) => {
