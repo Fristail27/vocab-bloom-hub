@@ -26,6 +26,7 @@ const METHOD_BY_OPERATION: Record<string, keyof VocabBloomClient> = {
   PublicWordsController_antonyms: 'antonyms',
   PublicWordsController_history: 'history',
   PublicWordDatasetsController_byHeadword: 'wordDatasets',
+  PublicWordDatasetsController_fields: 'wordFields',
   PublicWordDatasetsController_history: 'datasetHistory',
   PublicDictionaryController_random: 'random',
   PublicDictionaryController_meta: 'meta',

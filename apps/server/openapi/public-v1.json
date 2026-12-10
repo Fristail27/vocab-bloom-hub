@@ -1266,6 +1266,81 @@
         ]
       }
     },
+    "/api/v1/words/{word}/datasets/{dataset}/fields": {
+      "get": {
+        "description": "Resolves a headword or an inflected spelling. Values are keyed by field ID and described by the pinned schema in meta. Closed or unknown datasets and missing words return 404.",
+        "operationId": "PublicWordDatasetsController_fields",
+        "parameters": [
+          {
+            "name": "word",
+            "required": true,
+            "in": "path",
+            "description": "Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "path",
+            "description": "The name of a dataset of the instance, as `dataset` of a group of `GET /words/{word}/datasets` says it",
+            "schema": {
+              "type": "string",
+              "pattern": "^(default|[a-z][a-z0-9_]{1,39})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicWordFieldsV1ResT"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorT"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorT"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit of the public prefix exceeded (PUBLIC_API_RATE_LIMIT); retry after the window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorT"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read schema-defined word and form fields from one public dataset",
+        "tags": [
+          "Public API v1"
+        ]
+      }
+    },
     "/api/v1/words/{word}/datasets/{dataset}/history": {
       "get": {
         "description": "The answer of `GET /words/{word}/history` for a dataset named by its `dataset`: the edits behind `modified: true` of the entries of that group. 404 for a closed dataset or a dataset the instance does not hold.",
@@ -4428,6 +4503,276 @@
           "attribution_url",
           "notice",
           "license_text"
+        ]
+      },
+      "PublicSchemaFieldV1T": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "integer",
+              "number",
+              "boolean",
+              "choice",
+              "object",
+              "relation"
+            ]
+          },
+          "many": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSchemaFieldV1T"
+            }
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "many"
+        ],
+        "description": "Public descriptors use stable IDs from the dataset's immutable revision."
+      },
+      "PublicWordSchemaEntityV1T": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "headword_field": {
+            "type": "string"
+          },
+          "form_field": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSchemaFieldV1T"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "headword_field",
+          "fields"
+        ]
+      },
+      "PublicSchemaEntryV1T": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "description": "Null for a lexical entry without a corresponding schema record.",
+            "nullable": true
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Typed values keyed by field ID, recursively for objects and ordered lists."
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OriginT"
+            }
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OriginT"
+            }
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WordLicenseT"
+            }
+          },
+          "word_id": {
+            "type": "integer"
+          },
+          "part_of_speech": {
+            "$ref": "#/components/schemas/EnPartOfSpeechE"
+          },
+          "source": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entity",
+          "part_of_speech",
+          "values",
+          "word",
+          "word_id"
+        ]
+      },
+      "PublicWordSchemaV1T": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "SQLite's built-in development dictionary has no pinned revision.",
+            "nullable": true
+          },
+          "revision": {
+            "type": "integer",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicWordSchemaEntityV1T"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "entities"
+        ]
+      },
+      "PublicWordFieldsMetaV1T": {
+        "type": "object",
+        "properties": {
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schema": {
+            "$ref": "#/components/schemas/PublicWordSchemaV1T"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OriginT"
+            }
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WordLicenseT"
+            }
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "dataset_version": {
+            "type": "string",
+            "nullable": true
+          },
+          "license": {
+            "type": "string"
+          },
+          "license_url": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string"
+          },
+          "attribution_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "notice": {
+            "type": "string"
+          },
+          "license_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "attribution",
+          "attribution_url",
+          "dataset",
+          "dataset_version",
+          "license",
+          "license_text",
+          "license_url",
+          "notice",
+          "schema",
+          "source",
+          "variants"
+        ]
+      },
+      "PublicWordFieldsV1ResT": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSchemaEntryV1T"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PublicWordFieldsMetaV1T"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
         ]
       },
       "PublicWordDatasetV1T": {

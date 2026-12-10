@@ -1,8 +1,9 @@
+import { PublicSchemaFieldsService } from './public-schema-fields.service';
 import { Controller, Get, Param, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { DATASET_TARGET_PATTERN } from '../../../core/constants/datasets';
-import { PublicHeadwordHistoryV1ResT, PublicWordDatasetsV1ResT } from '../../../types';
+import { PublicHeadwordHistoryV1ResT, PublicWordDatasetsV1ResT, PublicWordFieldsV1ResT } from '../../../types';
 import { PublicApiThrottlerGuard } from '../../core/guards/public-api-throttler.guard';
 import { PUBLIC_API_PREFIX, PUBLIC_API_THROTTLE } from '../../core/utils/public-api';
 import { PublicDatasetsCacheInterceptor } from './public-cache.interceptor';
@@ -29,7 +30,10 @@ const DATASET_PARAM = {
 @Throttle(PUBLIC_API_THROTTLE)
 @UseInterceptors(PublicDatasetsCacheInterceptor)
 export class PublicWordDatasetsController {
-  constructor(private readonly publicWordDatasetsService: PublicWordDatasetsService) {}
+  constructor(
+    private readonly publicWordDatasetsService: PublicWordDatasetsService,
+    private readonly schemaFields: PublicSchemaFieldsService,
+  ) {}
 
   @ApiOperation({
     summary: 'A headword as every open dataset of the instance has it, grouped by dataset',
@@ -44,6 +48,21 @@ export class PublicWordDatasetsController {
   @Get(':word/datasets')
   async byHeadword(@Param('word', HeadwordParamPipe) word: string): Promise<PublicWordDatasetsV1ResT> {
     return this.publicWordDatasetsService.getByHeadword(word);
+  }
+
+  @ApiOperation({
+    summary: 'Read schema-defined word and form fields from one public dataset',
+    description:
+      'Resolves a headword or an inflected spelling. Values are keyed by field ID and described by the pinned schema in meta. Closed or unknown datasets and missing words return 404.',
+  })
+  @ApiParam(HEADWORD_PARAM)
+  @ApiParam(DATASET_PARAM)
+  @Get(':word/datasets/:dataset/fields')
+  fields(
+    @Param('word', HeadwordParamPipe) word: string,
+    @Param('dataset', DatasetParamPipe) dataset: string,
+  ): Promise<PublicWordFieldsV1ResT> {
+    return this.schemaFields.read(word, dataset);
   }
 
   @ApiOperation({

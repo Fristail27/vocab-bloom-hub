@@ -161,6 +161,15 @@ const BY_SLUG: Record<string, (request: SnippetRequestT) => string> = {
       '    print(group.dataset, group.license, group.attribution, len(group.entries))',
     ].join('\n');
   },
+  'get-words-word-datasets-dataset-fields': (request) => {
+    const [word, dataset] = pathArguments(request, '/api/v1/words/{word}/datasets/{dataset}/fields');
+    return [
+      ...client(request.origin),
+      `answer = client.word_fields(${pythonLiteral(word)}, ${pythonLiteral(dataset)})`,
+      'for entry in answer.data:',
+      '    print(entry.word, entry.values)',
+    ].join('\n');
+  },
   'get-words-word-datasets-dataset-history': (request) => {
     const [word, dataset] = pathArguments(request, '/api/v1/words/{word}/datasets/{dataset}/history');
 

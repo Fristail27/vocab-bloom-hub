@@ -1202,6 +1202,9 @@ export default {
     endpoint_word_datasets: 'Verbete em todos os conjuntos de dados',
     desc_word_datasets:
       'O verbete como cada conjunto de dados da instância o tem, um grupo por conjunto e nunca misturados: as condições do conjunto (license, attribution, license_text) e suas entradas. A grafia é resolvida dentro de cada conjunto, por isso cada grupo tem seus próprios word e variants; um conjunto sem o verbete responde com entries vazio, e a resposta é 404 quando nenhum conjunto o contém. As entradas tiradas de vários grupos ficam sujeitas às condições de cada um.',
+    endpoint_word_fields: 'Campos de uma palavra e suas formas',
+    desc_word_fields:
+      'Busque uma palavra ou forma flexionada em um conjunto de dados público. A resposta inclui os valores e os rótulos dos campos da versão do esquema associada.',
     endpoint_word_dataset_history: 'Histórico de um verbete em um conjunto de dados',
     desc_word_dataset_history:
       'O que foi alterado ou adicionado na instância nas entradas do verbete dentro do conjunto de dados indicado: a resposta do histórico de um verbete, lida desse conjunto. 404 para um conjunto que a instância não contém.',

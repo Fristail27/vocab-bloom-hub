@@ -348,6 +348,131 @@ import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
     await http.get(first).set(auth).expect(200);
   });
 
+  it('serves typed public fields from the selected dictionary and its pinned revision (#705)', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: authorization };
+    const full = 'fields_full',
+      brief = 'fields_brief';
+    const route = (dataset: string, word = 'tara') =>
+      '/api/v1/words/' + word + '/datasets/' + dataset + '/fields';
+    const visibility = (dataset: string, is_public: boolean) =>
+      http
+        .patch(base + '/' + dataset + '/visibility')
+        .set(auth)
+        .send({ is_public })
+        .expect(200);
+    const created = await http
+      .post(base)
+      .set(auth)
+      .send({ ...terms(full), schema: { definition, spellings } })
+      .expect(201);
+    const { id } = created.body.schema;
+    const cases = [
+      { written: 'taras', case: 'gen' },
+      { written: 'tarai', case: 'dat' },
+    ];
+    const record = { ...values, count: 0, cases };
+    await http
+      .post(base + '/' + full + '/records/lexeme')
+      .set(auth)
+      .send({ values: record })
+      .expect(201);
+    await http.get(route(full)).expect(404);
+    await http.get(route('missing_fields')).expect(404);
+    await visibility(full, true);
+    const revisionTwo = {
+      ...definition,
+      name: 'Short grammar',
+      entities: [{ ...definition.entities[0], fields: [field('lemma', 'text', { label: 'Citation form' })] }],
+    };
+    await http
+      .put('/api/schemas/' + id)
+      .set(auth)
+      .send({ revision: 1, definition: revisionTwo })
+      .expect(200);
+    await http
+      .post(base)
+      .set(auth)
+      .send({ ...terms(brief), schema: { id, revision: 2 } })
+      .expect(201);
+    await http
+      .post(base + '/' + brief + '/records/lexeme')
+      .set(auth)
+      .send({ values: { lemma: 'tara' } })
+      .expect(201);
+    await visibility(brief, true);
+    const original = await http.get(route(full)).expect(200);
+    const inflected = await http.get(route(full, 'taras')).expect(200);
+    expect(inflected.body).toEqual(original.body);
+    expect(original.body.data).toHaveLength(1);
+    expect(original.body.data[0]).toMatchObject({
+      source: full,
+      modified: true,
+      word: 'tara',
+      entity: 'lexeme',
+      values: record,
+      contributions: expect.any(Array),
+      licenses: expect.any(Array),
+    });
+    expect(original.body.meta).toMatchObject({
+      dataset: full,
+      license: 'CC0-1.0',
+      attribution: 'Tal author',
+      schema: {
+        id,
+        revision: 1,
+        name: definition.name,
+        entities: [
+          {
+            id: 'lexeme',
+            headword_field: 'lemma',
+            form_field: 'written',
+            fields: expect.arrayContaining([
+              {
+                id: 'cases',
+                label: 'cases',
+                type: 'object',
+                many: true,
+                fields: [
+                  { id: 'written', label: 'written', type: 'text', many: false },
+                  {
+                    id: 'case',
+                    label: 'case',
+                    type: 'choice',
+                    many: false,
+                    options: [
+                      { id: 'dat', label: 'Dative' },
+                      { id: 'gen', label: 'Genitive' },
+                    ],
+                  },
+                ],
+              },
+            ]),
+          },
+        ],
+      },
+    });
+    const short = await http.get(route(brief)).expect(200);
+    expect(short.body.data[0].values).toEqual({ lemma: 'tara' });
+    expect(short.body.meta.schema).toEqual({
+      id,
+      revision: 2,
+      name: revisionTwo.name,
+      entities: [
+        {
+          id: 'lexeme',
+          label: 'Word',
+          headword_field: 'lemma',
+          fields: [{ id: 'lemma', label: 'Citation form', type: 'text', many: false }],
+        },
+      ],
+    });
+    await http.get(route(brief, 'taras')).expect(404);
+    await http.get(route(full)).set('If-None-Match', original.headers.etag!).expect(304);
+    await visibility(full, false);
+    await http.get(route(full)).set('If-None-Match', original.headers.etag!).expect(404);
+  });
+
   it('stores repeated scalars and forward relationships with dataset-local foreign keys', async () => {
     const http = request(app.getHttpServer());
     const auth = { Authorization: authorization };

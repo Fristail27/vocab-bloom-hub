@@ -272,6 +272,13 @@ class VocabBloomClient:
         """
         return self._get(headword_path(headword, "/datasets"), None, m.WordDatasetsResponse, options)
 
+    def word_fields(
+        self, headword: str, dataset: str, *, options: RequestOptions | None = None
+    ) -> m.WordFieldsResponse:
+        """Read a public dictionary's typed word and form fields and their labels."""
+        path = headword_path(headword, f"/datasets/{quote(dataset, safe='')}/fields")
+        return self._get(path, None, m.WordFieldsResponse, options)
+
     def dataset_history(
         self, headword: str, dataset: str, *, options: RequestOptions | None = None
     ) -> m.HistoryResponse:

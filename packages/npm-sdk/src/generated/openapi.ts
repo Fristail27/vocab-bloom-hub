@@ -301,6 +301,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/words/{word}/datasets/{dataset}/fields': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read schema-defined word and form fields from one public dataset
+     * @description Resolves a headword or an inflected spelling. Values are keyed by field ID and described by the pinned schema in meta. Closed or unknown datasets and missing words return 404.
+     */
+    get: operations['PublicWordDatasetsController_fields'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/words/{word}/datasets/{dataset}/history': {
     parameters: {
       query?: never;
@@ -1076,6 +1096,72 @@ export interface components {
       attribution_url: string | null;
       notice: string;
       license_text: string;
+    };
+    /** @description Public descriptors use stable IDs from the dataset's immutable revision. */
+    PublicSchemaFieldV1T: {
+      id: string;
+      label: string;
+      /** @enum {string} */
+      type: 'text' | 'integer' | 'number' | 'boolean' | 'choice' | 'object' | 'relation';
+      many: boolean;
+      options?: {
+        id: string;
+        label: string;
+      }[];
+      fields?: components['schemas']['PublicSchemaFieldV1T'][];
+      target?: string;
+    };
+    PublicWordSchemaEntityV1T: {
+      id: string;
+      label: string;
+      headword_field: string;
+      form_field?: string;
+      fields: components['schemas']['PublicSchemaFieldV1T'][];
+    };
+    PublicSchemaEntryV1T: {
+      word: string;
+      /** @description Null for a lexical entry without a corresponding schema record. */
+      entity: string | null;
+      /** @description Typed values keyed by field ID, recursively for objects and ordered lists. */
+      values: {
+        [key: string]: unknown;
+      };
+      origins?: components['schemas']['OriginT'][];
+      contributions?: components['schemas']['OriginT'][];
+      licenses?: components['schemas']['WordLicenseT'][];
+      word_id: number;
+      part_of_speech: components['schemas']['EnPartOfSpeechE'];
+      source?: string;
+      modified?: boolean;
+    };
+    PublicWordSchemaV1T: {
+      /** @description SQLite's built-in development dictionary has no pinned revision. */
+      id: number | null;
+      revision: number | null;
+      name: string;
+      entities: components['schemas']['PublicWordSchemaEntityV1T'][];
+    };
+    PublicWordFieldsMetaV1T: {
+      variants: string[];
+      schema: components['schemas']['PublicWordSchemaV1T'];
+      origins?: components['schemas']['OriginT'][];
+      licenses?: components['schemas']['WordLicenseT'][];
+      description?: string | null;
+      dataset: string;
+      title?: string;
+      active: boolean;
+      source: string;
+      dataset_version: string | null;
+      license: string;
+      license_url: string;
+      attribution: string;
+      attribution_url: string | null;
+      notice: string;
+      license_text: string;
+    };
+    PublicWordFieldsV1ResT: {
+      data: components['schemas']['PublicSchemaEntryV1T'][];
+      meta: components['schemas']['PublicWordFieldsMetaV1T'];
     };
     PublicWordDatasetV1T: {
       word: string;
@@ -2289,6 +2375,58 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublicWordDatasetsV1ResT'];
+        };
+      };
+      /** @description Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Nothing matches */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Rate limit of the public prefix exceeded (PUBLIC_API_RATE_LIMIT); retry after the window */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+    };
+  };
+  PublicWordDatasetsController_fields: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
+        word: string;
+        /** @description The name of a dataset of the instance, as `dataset` of a group of `GET /words/{word}/datasets` says it */
+        dataset: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicWordFieldsV1ResT'];
         };
       };
       /** @description Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor */

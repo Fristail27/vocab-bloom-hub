@@ -1082,7 +1082,7 @@ carries the definition and spelling mapping. Records carry stable UUIDs, includi
 references to other records. Import into a dataset with the matching definition
 and terms. Source updates and fork merges compare typed field values and let
 the editor resolve competing changes before publication. Public word responses
-use the lexical projection. The admin record API returns the full field set.
+use the lexical projection. Readers can also request [public word and form fields](./api.md#schema-defined-word-and-form-fields) from a selected public dataset. The admin record API returns the full field set.
 
 For typed schemas using the standard sense fields (`meanings-word`, `meanings-title`,
 `meanings-definition` and `meanings-sort_order`), a sense has the same portable

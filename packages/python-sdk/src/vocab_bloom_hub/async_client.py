@@ -223,6 +223,13 @@ class AsyncVocabBloomClient:
     ) -> m.WordDatasetsResponse:
         return await self._get(headword_path(headword, "/datasets"), None, m.WordDatasetsResponse, options)
 
+    async def word_fields(
+        self, headword: str, dataset: str, *, options: RequestOptions | None = None
+    ) -> m.WordFieldsResponse:
+        """Read a public dictionary's typed word and form fields and their labels."""
+        path = headword_path(headword, f"/datasets/{quote(dataset, safe='')}/fields")
+        return await self._get(path, None, m.WordFieldsResponse, options)
+
     async def dataset_history(
         self, headword: str, dataset: str, *, options: RequestOptions | None = None
     ) -> m.HistoryResponse:

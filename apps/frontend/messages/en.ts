@@ -1190,6 +1190,9 @@ export default {
     endpoint_word_datasets: 'Headword in every dataset',
     desc_word_datasets:
       'The headword as every dataset of the instance has it, one group per dataset and never merged: the terms of the dataset (license, attribution, license_text) and its entries. The spelling is matched inside each dataset, so a group has its own word and variants; a dataset without the headword answers empty entries, and 404 is answered when no dataset holds it. Entries taken from several groups are bound by the terms of each.',
+    endpoint_word_fields: 'Word and form fields',
+    desc_word_fields:
+      'Look up a word or an inflected form in a public dataset. The response includes field values and labels from its pinned schema revision.',
     endpoint_word_dataset_history: 'History of a headword in a dataset',
     desc_word_dataset_history:
       'What was changed or added on the instance in the entries of the headword in the dataset that is named: the answer of the history of a headword, read from that dataset. 404 for a dataset the instance does not hold.',

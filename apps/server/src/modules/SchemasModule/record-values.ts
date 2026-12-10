@@ -42,37 +42,57 @@ function scalar(field: SchemaFieldT, value: unknown): unknown {
 }
 
 export async function readRecord(em: EntityManager, table: PhysicalTable, id: number): Promise<RecordValues> {
-  const [row] = await em.query('SELECT * FROM ' + table.name + ' WHERE id=$1', [id]);
+  const [row] = await readTableRecords(em, table, 'id', [id]);
   if (!row) throw new NotFoundException();
-  return loadChildren(em, table, row);
+  return row.values;
 }
 
-async function loadChildren(em: EntityManager, table: PhysicalTable, row: RecordValues): Promise<RecordValues> {
-  const [word] = table.spelling
-    ? await em.query('SELECT word,description,transcription FROM en_words WHERE id=$1', [row.word_id])
-    : [];
-  const meaning = table.meaning ? await readMeaning(em, row) : undefined;
-  const values: RecordValues = Object.fromEntries(
-    table.columns.map(({ name, field }) => {
-      const source = lexicalColumn(table, field);
-      const semantic = meaningColumn(table, field);
-      return [field.id, semantic && meaning ? meaning[semantic] : source ? word[source] : row[name]];
-    }),
+type StoredRecord = { id: number; parent_id?: number; word_id?: number; values: RecordValues };
+
+/** Fetch all selected records and forms in one query per table of the revision.
+ * Only schema columns enter values. Link keys are used to assemble the tree. */
+export async function readTableRecords(
+  em: EntityManager,
+  table: PhysicalTable,
+  key: 'id' | 'word_id' | 'parent_id',
+  ids: number[],
+): Promise<StoredRecord[]> {
+  const join = table.spelling ? ' JOIN en_words w ON w.id=t.word_id' : '';
+  const lexical = table.spelling ? ',w.word,w.description,w.transcription' : '';
+  const order = table.parent ? ' ORDER BY t.parent_id,t.position' : '';
+  const rows = await em.query(
+    `SELECT t.*${lexical} FROM ${table.name} t${join} WHERE t.${key}=ANY($1::int[])${order}`,
+    [ids],
   );
-  for (const child of table.children) {
-    const rows: { id: number; value?: unknown }[] = await em.query(
-      'SELECT * FROM ' + child.name + ' WHERE parent_id=$1 ORDER BY position',
-      [row.id],
+  if (!rows.length) return [];
+  const records = new Map<number, StoredRecord>();
+  for (const row of rows) {
+    const meaning = table.meaning ? await readMeaning(em, row) : undefined;
+    const values = Object.fromEntries(
+      table.columns.map(({ name, field }) => {
+        const semantic = meaningColumn(table, field);
+        return [field.id, semantic && meaning ? meaning[semantic] : row[lexicalColumn(table, field) ?? name]];
+      }),
     );
-    const items = [];
-    for (const nested of rows)
-      items.push(child.container!.type === 'object' ? await loadChildren(em, child, nested) : nested.value);
-    Object.defineProperty(values, child.key, {
-      value: child.container!.many ? items : (items[0] ?? null),
-      enumerable: true,
-    });
+    records.set(row.id, { id: row.id, parent_id: row.parent_id, word_id: row.word_id, values });
   }
-  return values;
+  for (const child of table.children) {
+    const field = child.container!;
+    for (const record of records.values())
+      Object.defineProperty(record.values, field.id, {
+        value: field.many ? [] : null,
+        enumerable: true,
+        writable: true,
+      });
+    const nested = await readTableRecords(em, child, 'parent_id', [...records.keys()]);
+    for (const item of nested) {
+      const parent = records.get(item.parent_id!)!.values;
+      const value = field.type === 'object' ? item.values : item.values[field.id];
+      if (field.many) (parent[field.id] as unknown[]).push(value);
+      else parent[field.id] = value;
+    }
+  }
+  return [...records.values()];
 }
 
 export function normalizeRecord(table: PhysicalTable, input: unknown): RecordValues {

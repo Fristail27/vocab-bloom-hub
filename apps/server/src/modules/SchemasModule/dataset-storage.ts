@@ -7,6 +7,7 @@ import type {
   DatasetSchemaInfoT,
   DatasetSchemaSelectionT,
   SchemaRevisionT,
+  SchemaSpellingsT,
 } from '../../../types/dictionary-schema';
 import { DatasetSchemaBinding, DictionarySchemaRevision, DictionarySchema } from './entities';
 import { publishRevision } from './schemas.service';
@@ -85,6 +86,19 @@ export async function bindSchema(
     spellings,
     ...(registry.template_key && { template: registry.template_key }),
   };
+}
+
+/** Read the definition and spelling mapping from the same pinned revision. */
+export async function pinnedRecordSchema(em: EntityManager, datasetId: number, customOnly = false) {
+  const [row]: (SchemaRevisionT & { spellings: SchemaSpellingsT; template_key: string | null })[] =
+    await em.query(
+      `SELECT b.schema_id,b.revision,r.definition,b.spellings,s.template_key FROM public.dataset_schema_bindings b
+      JOIN public.dataset_schema_revisions r ON r.schema_id=b.schema_id AND r.revision=b.revision
+      JOIN public.dataset_schemas s ON s.id=b.schema_id WHERE b.dataset_id=$1` +
+        (customOnly ? ' AND s.template_key IS NULL' : ''),
+      [datasetId],
+    );
+  return row;
 }
 
 export async function boundRevision(em: EntityManager, datasetId: number) {

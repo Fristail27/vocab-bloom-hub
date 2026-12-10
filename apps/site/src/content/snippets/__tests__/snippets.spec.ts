@@ -936,6 +936,9 @@ describe('the SDK snippets of the reads of every dataset (issue #528)', () => {
     expect(render('sdk-node', 'get-words-word-datasets-dataset-history')).toContain(
       "await client.datasetHistory('run', 'default');",
     );
+    expect(render('sdk-node', 'get-words-word-datasets-dataset-fields')).toContain(
+      "await client.wordFields('run', 'default');",
+    );
   });
 
   it('Python: the same reads', () => {
@@ -953,6 +956,9 @@ describe('the SDK snippets of the reads of every dataset (issue #528)', () => {
     );
     expect(render('sdk-python', 'get-words-word-datasets-dataset-history')).toContain(
       'client.dataset_history("run", "default")',
+    );
+    expect(render('sdk-python', 'get-words-word-datasets-dataset-fields')).toContain(
+      'client.word_fields("run", "default")',
     );
   });
 

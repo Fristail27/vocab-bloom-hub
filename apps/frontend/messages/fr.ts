@@ -1217,6 +1217,9 @@ export default {
     endpoint_word_datasets: 'Entrée dans tous les jeux de données',
     desc_word_datasets:
       'L’entrée telle que chaque jeu de données de l’instance la contient, un groupe par jeu et jamais fusionnés : les conditions du jeu (license, attribution, license_text) et ses mots. La graphie est résolue à l’intérieur de chaque jeu, chaque groupe a donc ses propres word et variants ; un jeu sans cette entrée répond par un entries vide, et la réponse est 404 lorsqu’aucun jeu ne la contient. Les mots pris dans plusieurs groupes sont soumis aux conditions de chacun.',
+    endpoint_word_fields: 'Champs d’un mot et de ses formes',
+    desc_word_fields:
+      'Recherchez un mot ou une forme fléchie dans un jeu de données public. La réponse contient les valeurs et les libellés des champs de la version du schéma associée.',
     endpoint_word_dataset_history: 'Historique d’une entrée dans un jeu de données',
     desc_word_dataset_history:
       'Ce qui a été modifié ou ajouté sur l’instance dans les mots de l’entrée au sein du jeu de données nommé : la réponse de l’historique d’une entrée, lue dans ce jeu. 404 pour un jeu que l’instance ne contient pas.',
