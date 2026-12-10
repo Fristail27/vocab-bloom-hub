@@ -41,9 +41,9 @@ export class HeadwordReader {
   ) {}
 
   /** A reader of the dataset a connection is on */
-  static on(dataSource: DataSource, source: string): HeadwordReader {
+  static on(dataSource: DataSource, source: string, manager = dataSource.manager): HeadwordReader {
     return new HeadwordReader(
-      dataSource.getRepository(EnWord),
+      manager.getRepository(EnWord),
       new WordRowsService(dataSource),
       new EnChangesService(dataSource),
       source,

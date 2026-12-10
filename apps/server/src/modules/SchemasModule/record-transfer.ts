@@ -13,6 +13,7 @@ import { selectedDictionary } from '../../db/shared-dictionary/connection';
 import { assertCompatibleOrigins, assertOrigins } from '../../core/utils/provenance';
 import { datasetLayout, type PhysicalTable } from './dataset-layout';
 import { invalidRecord, normalizeRecord, readRecord, replaceRecord, type RecordValues } from './record-values';
+import { pinnedRecordSchema } from './dataset-storage';
 import { DatasetSchemaBinding } from './entities';
 
 type Header = { format: 1; definition: SchemaDefinitionT; spellings: SchemaSpellingsT };
@@ -72,12 +73,7 @@ export class SchemaRecords {
     if (em.connection.options.type !== 'postgres' || !em.connection.hasMetadata(DatasetSchemaBinding))
       return null;
     const id = em.queryRunner ? selectedDictionary(em.queryRunner) : (datasetId ?? selectedDictionary());
-    const [row] = await em.query(
-      `SELECT r.definition,b.spellings FROM public.dataset_schema_bindings b
-      JOIN public.dataset_schema_revisions r ON r.schema_id=b.schema_id AND r.revision=b.revision
-      JOIN public.dataset_schemas s ON s.id=b.schema_id WHERE b.dataset_id=$1 AND s.template_key IS NULL`,
-      [id],
-    );
+    const row = await pinnedRecordSchema(em, id, true);
     return row
       ? new SchemaRecords(em, { format: 1, definition: row.definition, spellings: row.spellings }, id)
       : null;

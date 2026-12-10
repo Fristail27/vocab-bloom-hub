@@ -215,6 +215,30 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
     }
   });
 
+  it('validates the public field descriptors and values of the built-in dictionary', async () => {
+    const url = '/api/v1/words/ran/datasets/default/fields';
+    const result = await request(server()).get(url).expect(200);
+    validate('PublicWordDatasetsController_fields', 200, result.body);
+    expect(result.body.data[0]).toMatchObject({
+      word: 'run',
+      entity: 'words',
+      values: {
+        'words-word': 'run',
+        'words-part_of_speech': 'words-part_of_speech-verb',
+        'words-forms': expect.arrayContaining([
+          expect.objectContaining({
+            'words-forms-word': 'ran',
+            'words-forms-form_of_word': 'words-forms-form_of_word-past_simple',
+          }),
+        ]),
+      },
+    });
+    expect(JSON.stringify(result.body)).not.toContain('words-generated');
+    expect(JSON.stringify(result.body)).not.toContain('words-version');
+    const absent = await request(server()).get('/api/v1/words/absent/datasets/default/fields').expect(404);
+    validate('PublicWordDatasetsController_fields', 404, absent.body);
+  });
+
   it('freedictionaryapi JSON and text error schemas', async () => {
     const result = await request(server())
       .get('/api/compat/freedictionaryapi/v1/entries/en/run?translations=true')

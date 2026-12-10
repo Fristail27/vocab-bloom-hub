@@ -326,6 +326,53 @@ export type PublicDatasetTermsV1T = {
   license_text: string;
 };
 
+/** Public descriptors use stable IDs from the dataset's immutable revision. */
+export type PublicSchemaFieldV1T = {
+  id: string;
+  label: string;
+  type: 'text' | 'integer' | 'number' | 'boolean' | 'choice' | 'object' | 'relation';
+  many: boolean;
+  options?: { id: string; label: string }[];
+  fields?: PublicSchemaFieldV1T[];
+  target?: string;
+};
+
+export type PublicWordSchemaEntityV1T = {
+  id: string;
+  label: string;
+  headword_field: string;
+  form_field?: string;
+  fields: PublicSchemaFieldV1T[];
+};
+
+export type PublicSchemaEntryV1T = PublicEntryRefV1T & {
+  word: string;
+  /** Null for a lexical entry without a corresponding schema record. */
+  entity: string | null;
+  /** Typed values keyed by field ID, recursively for objects and ordered lists. */
+  values: Record<string, unknown>;
+};
+
+export type PublicWordSchemaV1T = {
+  /** SQLite's built-in development dictionary has no pinned revision.
+   * @asType integer
+   * @nullable
+   */
+  id: number | null;
+  /** @asType integer
+   * @nullable
+   */
+  revision: number | null;
+  name: string;
+  entities: PublicWordSchemaEntityV1T[];
+};
+
+export type PublicWordFieldsMetaV1T = PublicDatasetTermsV1T & {
+  variants: string[];
+  schema: PublicWordSchemaV1T;
+};
+export type PublicWordFieldsV1ResT = PublicListResT<PublicSchemaEntryV1T, PublicWordFieldsMetaV1T>;
+
 // What one dataset says about a headword. The spelling is matched inside
 // the dataset, by the rule of a headword read: `word` is the headword the
 // entries belong to there and `variants` the other spellings that dataset

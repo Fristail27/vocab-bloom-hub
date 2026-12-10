@@ -17,6 +17,8 @@ import { Suggestion } from '../../SuggestionsModule/entities/suggestion.entity';
 import { DatasetsLastModifiedService } from '../datasets-last-modified.service';
 import { PublicMetaService } from '../public-meta.service';
 import { PublicWordDatasetsService } from '../public-word-datasets.service';
+import { PublicSchemaFieldsService } from '../public-schema-fields.service';
+import { withDatasetScope } from '../../../core/utils/dataset-scope';
 import { DatasetParamPipe } from '../utils/dataset-param.pipe';
 
 // A headword from every dataset (issue #528). Two databases stand for two
@@ -27,6 +29,7 @@ describe('a headword read from every dataset', () => {
   let own: DataSource;
   let wordnet: DataSource;
   let service: PublicWordDatasetsService;
+  let fields: PublicSchemaFieldsService;
   let lastModified: DatasetsLastModifiedService;
   let changedAt: Date | null = null;
   const listeners: Array<() => void> = [];
@@ -46,6 +49,7 @@ describe('a headword read from every dataset', () => {
     if (!entry) throw new Error(`no dataset "${name}" in the catalog`);
     return Object.assign(new Dataset(), {
       name,
+      id: name === 'default' ? 1 : 2,
       is_public: true,
       schema: name === 'default' ? 'public' : `ds_${name}`,
       source: entry.source,
@@ -77,6 +81,11 @@ describe('a headword read from every dataset', () => {
     wordnet = await connect();
 
     const registry = {
+      withPublicRead: async (name: string, work: (dataset: Dataset) => Promise<unknown>) => {
+        const dataset = datasets.find((d) => d.name === name)!;
+        const dataSource = dataset.name === 'default' ? own : wordnet;
+        return withDatasetScope({ dataset, dataSource, manager: dataSource.manager }, () => work(dataset));
+      },
       publiclyReadable: async () => datasets.filter((dataset) => dataset.is_public),
       getActive: () => datasets[0],
       reader: async (dataset: Dataset) => (dataset.name === 'default' ? own : wordnet),
@@ -88,6 +97,7 @@ describe('a headword read from every dataset', () => {
     const settings = { findOne: async () => '1.0.1', getVersion: () => '1.1.0' };
     const meta = new PublicMetaService({} as never, settings as never, registry);
     service = new PublicWordDatasetsService(registry, meta);
+    fields = new PublicSchemaFieldsService(registry, meta);
     lastModified = new DatasetsLastModifiedService(registry);
 
     await write(own, 'lamp', 'what the project says');
@@ -185,6 +195,31 @@ describe('a headword read from every dataset', () => {
 
     await expect(service.getByHeadword('candle')).rejects.toThrow(ErrorCodes.word_doesnt_found);
     await expect(service.getByHeadword('   ')).rejects.toThrow(ErrorCodes.word_doesnt_found);
+  });
+
+  it('resolves case variants and projects only public fields of the default schema', async () => {
+    const { meta, data } = await fields.read('lamp', 'default');
+    expect(meta.schema).toMatchObject({
+      id: null,
+      revision: null,
+      entities: [{ id: 'words', headword_field: 'words-word' }],
+    });
+    expect(data[0]).toMatchObject({
+      word: 'lamp',
+      source: 'vocab-bloom-hub',
+      modified: false,
+      values: {
+        'words-word': 'lamp',
+        'words-part_of_speech': 'words-part_of_speech-noun',
+        'words-description': 'what the project says',
+        'words-forms': [],
+      },
+    });
+    expect(data[0].values).not.toHaveProperty('words-version');
+    const exact = await fields.read('Lamp', 'wordnet_princeton');
+    expect(exact.meta.variants).toEqual(['lamp']);
+    expect(exact.data.map((entry) => entry.word)).toEqual(['Lamp']);
+    await expect(fields.read('absent', 'default')).rejects.toThrow(ErrorCodes.word_doesnt_found);
   });
 
   it('reads the history of a headword from the dataset that is named', async () => {

@@ -62,6 +62,7 @@ export type TranslationsResponse = Schemas['PublicHeadwordTranslationsV1ResT'];
 export type FormsResponse = Schemas['PublicHeadwordFormsV1ResT'];
 export type LinksResponse = Schemas['PublicHeadwordLinksV1ResT'];
 export type HistoryResponse = Schemas['PublicHeadwordHistoryV1ResT'];
+export type WordFieldsResponse = Schemas['PublicWordFieldsV1ResT'];
 export type WordDatasetsResponse = Schemas['PublicWordDatasetsV1ResT'];
 export type WordsResponse = Schemas['PublicWordsV1ResT'];
 export type WordsBatchResponse = Schemas['PublicWordsBatchV1ResT'];

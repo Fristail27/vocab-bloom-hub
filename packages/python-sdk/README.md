@@ -82,6 +82,7 @@ See the complete [lookup example](examples/lookup_word.py). Its output includes 
 | `antonyms(headword)`                        | `GET /words/{word}/antonyms`                   | `LinksResponse`                                                                                                |
 | `history(headword)`                         | `GET /words/{word}/history`                    | `HistoryResponse` — what was changed on the instance, with the values before and after                         |
 | `word_datasets(headword)`                   | `GET /words/{word}/datasets`                   | `WordDatasetsResponse` — the headword in every dataset of the instance, a group per dataset with its terms     |
+| `word_fields(headword, dataset)`            | `GET /words/{word}/datasets/{dataset}/fields`  | `WordFieldsResponse` — typed values and their labels from the selected dictionary's schema                     |
 | `dataset_history(headword, dataset)`        | `GET /words/{word}/datasets/{dataset}/history` | `HistoryResponse` — the edits of the headword in one dataset                                                   |
 | `words(**filters, cursor, limit, with_...)` | `GET /words`                                   | `WordsResponse` (one page)                                                                                     |
 | `iter_words(**filters, ...)`                | `GET /words`, following the cursor             | `Iterator[Word]`                                                                                               |

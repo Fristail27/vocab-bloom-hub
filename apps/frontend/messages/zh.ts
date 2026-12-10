@@ -1144,6 +1144,9 @@ export default {
     endpoint_word_datasets: '词目在所有数据集中的内容',
     desc_word_datasets:
       '该实例每个数据集中的词目，每个数据集一组，从不合并：数据集的条款（license、attribution、license_text）及其词条。拼写在每个数据集内部匹配，因此每组有自己的 word 和 variants；没有该词目的数据集返回空的 entries，所有数据集都没有时返回 404。取自多个分组的词条须分别遵守各组的条款。',
+    endpoint_word_fields: '词条及其词形的字段',
+    desc_word_fields:
+      '在公开数据集中按词条或屈折形式查询。响应包含字段值和该数据集所绑定的架构版本中的字段名称。',
     endpoint_word_dataset_history: '词目在某个数据集中的修改历史',
     desc_word_dataset_history:
       '该实例在指定数据集中对词目各词条所做的修改或新增：即词目修改历史的响应，读取自该数据集。实例没有该数据集时返回 404。',

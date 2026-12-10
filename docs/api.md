@@ -70,6 +70,7 @@ Every successful answer is an envelope: the payload under `data`, paging and cou
 | `GET`  | `/api/v1/words/{word}/history`                    | —                                                                                                                  | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
 | `GET`  | `/api/v1/words/{word}/datasets`                   | —                                                                                                                  | `{ data: PublicWordDatasetV1T[], meta: { word, datasets, found } }`                                                 |
 | `GET`  | `/api/v1/words/{word}/datasets/{dataset}/history` | —                                                                                                                  | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
+| `GET`  | `/api/v1/words/{word}/datasets/{dataset}/fields`  | —                                                                                                                  | `{ data: PublicSchemaEntryV1T[], meta: { dataset, schema, variants, … } }`                                          |
 | `GET`  | `/api/v1/words/id/{id}`                           | —                                                                                                                  | `{ data: PublicWordV1T }`                                                                                           |
 | `GET`  | `/api/v1/words`                                   | filters, `cursor?`, `limit?`, `with_meanings?`, `with_translations?`                                               | `{ data: PublicWordV1T[], meta: { limit, has_more, next_cursor } }`                                                 |
 | `GET`  | `/api/v1/random`                                  | filters                                                                                                            | `{ data: PublicWordV1T }`                                                                                           |
@@ -436,6 +437,83 @@ datasets were installed, and the groups are **never merged**:
   closing a dataset. See [reader reports](./datasets.md#reader-reports-in-a-viewed-dataset-651).
 
 An instance with one dataset — every instance on SQLite — answers one group.
+
+#### Schema-defined word and form fields
+
+`GET /api/v1/words/{word}/datasets/{dataset}/fields` reads one public dictionary.
+Pass either a headword, a phrase, or an inflected spelling. Each entry has its base
+`word`, dataset-local `word_id`, source, modification flag and provenance.
+A closed or unknown dictionary, or an absent word in that dictionary, returns 404.
+
+Look up a genitive form in the example dictionary `tal`.
+
+```bash
+curl 'http://localhost:3010/api/v1/words/taras/datasets/tal/fields'
+```
+
+This excerpt shows the values and the matching field descriptors. The full response
+also includes dataset terms in `meta` and the entry's licenses.
+
+```json
+{
+  "data": [
+    {
+      "word_id": 1,
+      "word": "tara",
+      "entity": "lexeme",
+      "source": "tal",
+      "modified": true,
+      "values": { "lemma": "tara", "cases": [{ "written": "taras", "case": "gen" }] }
+    }
+  ],
+  "meta": {
+    "dataset": "tal",
+    "variants": [],
+    "schema": {
+      "id": 7,
+      "revision": 1,
+      "name": "Tal grammar",
+      "entities": [
+        {
+          "id": "lexeme",
+          "label": "Word",
+          "headword_field": "lemma",
+          "form_field": "written",
+          "fields": [
+            { "id": "lemma", "label": "Headword", "type": "text", "many": false },
+            {
+              "id": "cases",
+              "label": "Forms",
+              "type": "object",
+              "many": true,
+              "fields": [
+                { "id": "written", "label": "Spelling", "type": "text", "many": false },
+                {
+                  "id": "case",
+                  "label": "Case",
+                  "type": "choice",
+                  "many": false,
+                  "options": [{ "id": "gen", "label": "Genitive" }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+Match an entry's `entity` and the keys in `values` to the IDs in `meta.schema.entities`.
+Choice values are option IDs. Objects use nested field IDs, lists retain their order,
+and relations are dataset-local record IDs in the declared target entity.
+A dictionary without a form mapping omits `form_field`. A lexical entry without a
+matching schema record has `entity: null` and an empty `values` object.
+PostgreSQL returns the revision pinned to the selected dataset. SQLite's development
+dictionary uses the built-in English definition and returns null for the schema ID and
+revision. Use `wordFields(headword, dataset)` in the JavaScript SDK or
+`word_fields(headword, dataset)` in the Python SDK.
 
 #### What a consumer does with it
 

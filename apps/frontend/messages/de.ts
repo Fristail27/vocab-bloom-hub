@@ -1216,6 +1216,9 @@ export default {
     endpoint_word_datasets: 'Stichwort in allen Datensätzen',
     desc_word_datasets:
       'Das Stichwort, wie es jeder Datensatz der Instanz führt, eine Gruppe je Datensatz und nie vermischt: die Bedingungen des Datensatzes (license, attribution, license_text) und seine Einträge. Die Schreibweise wird innerhalb jedes Datensatzes aufgelöst, daher hat jede Gruppe ihr eigenes word und variants; ein Datensatz ohne das Stichwort antwortet mit leerem entries, und 404 kommt, wenn kein Datensatz es führt. Für Einträge aus mehreren Gruppen gelten die Bedingungen jeder einzelnen.',
+    endpoint_word_fields: 'Felder eines Wortes und seiner Formen',
+    desc_word_fields:
+      'Suche nach einem Wort oder einer flektierten Form in einem öffentlichen Datensatz. Die Antwort enthält die Feldwerte und Bezeichnungen aus der zugewiesenen Schemaversion.',
     endpoint_word_dataset_history: 'Änderungsverlauf eines Stichworts in einem Datensatz',
     desc_word_dataset_history:
       'Was auf der Instanz in den Einträgen des Stichworts im genannten Datensatz geändert oder hinzugefügt wurde: die Antwort des Änderungsverlaufs eines Stichworts, aus diesem Datensatz gelesen. 404 für einen Datensatz, den die Instanz nicht hält.',

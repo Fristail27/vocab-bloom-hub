@@ -183,6 +183,9 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
       count: 1,
     });
     expect(datasets.data[0].entries).toEqual(headword.data);
+    const fields = await client.wordFields('ran', 'default');
+    expect(fields.data[0]?.values['words-word']).toBe('run');
+    expect(fields.meta.schema.entities[0]?.form_field).toBe('words-forms-word');
     expect(await client.datasetHistory('ran', 'default')).toEqual(history);
     await expect(client.datasetHistory('ran', 'wiktionary')).rejects.toMatchObject({ status: 404 });
 

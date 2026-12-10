@@ -1208,6 +1208,9 @@ export default {
     endpoint_word_datasets: 'Lema en todos los conjuntos de datos',
     desc_word_datasets:
       'El lema tal como lo tiene cada conjunto de datos de la instancia, un grupo por conjunto y nunca mezclados: las condiciones del conjunto (license, attribution, license_text) y sus entradas. La grafía se resuelve dentro de cada conjunto, por lo que cada grupo tiene sus propios word y variants; un conjunto sin el lema responde con entries vacío, y se responde 404 cuando ningún conjunto lo contiene. Las entradas tomadas de varios grupos quedan sujetas a las condiciones de cada uno.',
+    endpoint_word_fields: 'Campos de una palabra y sus formas',
+    desc_word_fields:
+      'Busca una palabra o una forma flexionada en un conjunto de datos público. La respuesta incluye los valores y las etiquetas de los campos de la versión del esquema asignada.',
     endpoint_word_dataset_history: 'Historial de un lema en un conjunto de datos',
     desc_word_dataset_history:
       'Lo que se cambió o añadió en la instancia en las entradas del lema dentro del conjunto de datos indicado: la respuesta del historial de un lema, leída de ese conjunto. 404 para un conjunto que la instancia no tiene.',
