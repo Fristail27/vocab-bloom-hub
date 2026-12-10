@@ -34,6 +34,7 @@ const REGION: Record<EnAreaVariantsE, string[]> = {
   australian: ['Australian'],
 };
 export const FORM_TAGS: Record<EnWordFormsE, string[]> = {
+  inflected_form: ['inflected'],
   base_form: ['canonical'],
   plural_form: ['plural'],
   possessive_singular_form: ['possessive', 'singular'],

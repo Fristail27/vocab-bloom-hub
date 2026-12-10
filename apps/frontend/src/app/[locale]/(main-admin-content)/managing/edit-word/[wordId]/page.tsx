@@ -1,3 +1,6 @@
+import { notFound } from 'next/navigation';
+import { ServerSchemasApi } from '@/core/api/SchemasApi/ServerSchemasApi';
+import { DatasetRecordsEditor } from '../../datasets/_components/DatasetsSection/components/DatasetRecordsEditor';
 import { EN_STATISTICS_ISSUE_KEYS, EnStatisticsIssueKeyT } from 'server/types';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -42,6 +45,18 @@ export default async function EditWordPage({
       ? undefined
       : datasets.datasets.find((item) => item.installed && item.name === namedDataset)
     : await getEditedDataset(datasets);
+  if (dataset?.schema && !dataset.schema.template) {
+    const record = await ServerSchemasApi.wordRecord(dataset.name, +wordId);
+    if ('error' in record) notFound();
+    return (
+      <DatasetRecordsEditor
+        dataset={dataset.name}
+        schema={dataset.schema}
+        title={dataset.title}
+        initialRecord={record}
+      />
+    );
+  }
   const statsT = await getTranslations('statistics');
   const backToIssues =
     category && (namedDataset || dataset)

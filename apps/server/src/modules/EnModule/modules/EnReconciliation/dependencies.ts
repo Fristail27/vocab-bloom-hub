@@ -1,3 +1,4 @@
+import type { SchemaRecords } from '../../../SchemasModule/record-transfer';
 import { EnPartOfSpeechE } from '../../../../../types';
 import { collection, object, strings } from './document';
 import { ReconciliationItem } from './entities';
@@ -11,14 +12,31 @@ export class ReconciliationDependencies {
   private readonly forms = new Map<string, Set<string>>();
   private readonly deleted = new Set<string>();
 
-  static async read(items: AsyncIterable<ResultT>): Promise<ReconciliationDependencies> {
-    const graph = new ReconciliationDependencies();
+  private readonly lexemeParts = new Map<string, string[]>();
+  private readonly entities = new Map<string, string>();
+  private constructor(private readonly schema?: SchemaRecords | null) {}
+
+  static async read(
+    items: AsyncIterable<ResultT>,
+    schema?: SchemaRecords | null,
+  ): Promise<ReconciliationDependencies> {
+    const graph = new ReconciliationDependencies(schema);
     for await (const item of items) {
       if (!item.result.present) {
         graph.deleted.add(item.headword);
         continue;
       }
       const article = object(item.result.value);
+      if (schema) {
+        graph.entities.set(item.headword, String(article.entity));
+        const lexeme = schema.lexeme(article);
+        if (lexeme?.kind === 'word') {
+          const parts = graph.lexemeParts.get(lexeme.word) ?? [];
+          parts.push(lexeme.part);
+          graph.lexemeParts.set(lexeme.word, parts);
+        }
+        continue;
+      }
       const parts = object(article.parts);
       const verb = parts[EnPartOfSpeechE.verb];
       const base = verb ? object(object(verb).common).base_phrasal : undefined;
@@ -45,6 +63,17 @@ export class ReconciliationDependencies {
     if (!item.result.present) return [];
     const article = object(item.result.value);
     const problems = new Set<string>();
+    if (this.schema) {
+      for (const ref of this.schema.references(article))
+        if (this.entities.get(ref.id) !== ref.entity) problems.add(ref.id);
+      const lexeme = this.schema.lexeme(article);
+      if (lexeme?.kind === 'meaning') {
+        const parts = this.lexemeParts.get(lexeme.word) ?? [];
+        if (parts.filter((part) => lexeme.part === null || part === lexeme.part).length !== 1)
+          problems.add(lexeme.word);
+      }
+      return [...problems];
+    }
     const requireTarget = (target: string, part?: string, reciprocal?: string) => {
       const entry = this.articles.get(target);
       if (entry) {

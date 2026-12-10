@@ -93,6 +93,8 @@ def test_headword_reads_and_by_id(client: VocabBloomClient) -> None:
     )
     assert (group.word, group.variants, group.count) == ("ran", [], 1)
     assert [entry.id for entry in group.entries] == [run_id]
+    fields = client.word_fields("ran", "default")
+    assert fields.data[0].values["words-word"] == "run"
     assert client.dataset_history("ran", "default") == history
     with pytest.raises(NotFoundError) as absent:
         client.dataset_history("ran", "wiktionary")

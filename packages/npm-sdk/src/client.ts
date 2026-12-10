@@ -27,6 +27,7 @@ import type {
   WordFilters,
   WordResponse,
   WordDatasetsResponse,
+  WordFieldsResponse,
   WordsBatchResponse,
   WordsResponse,
 } from './types';
@@ -291,6 +292,15 @@ export class VocabBloomClient {
   datasetHistory(headword: string, dataset: string, options?: RequestOptions): Promise<HistoryResponse> {
     return this.get(
       `/words/${encodeURIComponent(headword)}/datasets/${encodeURIComponent(dataset)}/history`,
+      undefined,
+      options,
+    );
+  }
+
+  /** Values and field labels from the selected public dictionary's schema. */
+  wordFields(headword: string, dataset: string, options?: RequestOptions): Promise<WordFieldsResponse> {
+    return this.get(
+      `/words/${encodeURIComponent(headword)}/datasets/${encodeURIComponent(dataset)}/fields`,
       undefined,
       options,
     );

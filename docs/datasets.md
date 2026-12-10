@@ -12,10 +12,10 @@ a word can retain [several sources and licenses](#multiple-origins-and-word-lice
 | Needs               | PostgreSQL. On SQLite (development) there is the default dataset only and the page says so                                                    |
 | Where               | Admin → **Managing → Datasets**; `/api/en/datasets` of the admin API                                                                          |
 | Which datasets      | the ones the code knows — a closed catalog, with the license and the attribution of each stated in it — and the owner's own                   |
-| A dataset is        | a Postgres schema with the dictionary tables in it, plus a row in the registry                                                                |
-| The default dataset | `default`, the tables in `public` an instance always had. It cannot be deleted                                                                |
-| Switching           | a click; the server re-opens its database connection on the other schema — no restart, no failed request                                      |
-| Upgrading to this   | nothing to do: the migration registers the existing dictionary as `default` and leaves it in place                                            |
+| A dataset is        | a pinned schema revision and its own PostgreSQL tables                                                                                        |
+| The default dataset | `default`, the original dictionary registered at installation. It cannot be deleted                                                           |
+| Switching           | a click changes the default for new requests                                                                                                  |
+| Upgrading to this   | [fresh v2 installs and standalone conversion of older databases](./migrations.md#upgrading-a-database-with-dataset-schemas)                   |
 | Editing             | every dataset, [served or not](#the-dataset-that-is-edited); what was changed is kept as [a history](#editing-a-dataset-the-history-of-edits) |
 
 ## The catalog
@@ -110,7 +110,7 @@ On the card of a dataset that is not installed, **How to install** opens its ins
 2. **Upload files manually** is the fallback for a server without internet access or a failed
    download. Download from the direct links or source pages, attach each file to its slot without
    unpacking it, then press _Start_. Both modes validate the same files and import the same data
-   into a separate schema. **The active dataset keeps serving meanwhile.**
+   into the selected dictionary. **The active dataset keeps serving meanwhile.**
 3. **Activate it** on its card when the installation is done to serve it through the main API.
    Installed datasets are already visible through the all-datasets read and word-page tabs;
    activation changes which dataset the ordinary reads and search serve.
@@ -186,7 +186,7 @@ curl -b cookies.txt -X DELETE http://localhost:3010/api/en/datasets/wordnet     
 | `POST /api/en/datasets/{name}/install`          | installs or updates from the file of the source. `400 dataset_source_invalid` for another file                                                                 |
 | `POST /api/en/datasets/{name}/install/download` | downloads the required catalog files and installs or updates them; optional JSON `pronunciations: true` includes CMUdict for WordNet. No custom URLs accepted. |
 | `POST /api/en/datasets/{name}/activate`         | makes it the one the instance serves                                                                                                                           |
-| `DELETE /api/en/datasets/{name}`                | drops the dataset with its schema. `409 dataset_is_active` / `dataset_is_default`                                                                              |
+| `DELETE /api/en/datasets/{name}`                | deletes the registry row and its owned data. `409 dataset_is_active` / `dataset_is_default`                                                                    |
 
 Downloads make up to three attempts for interrupted transfers and stop an attempt after 60 seconds
 without data. Temporary downloads are deleted on success or failure.
@@ -298,12 +298,10 @@ a public source, where they would be served under the name and the license of so
 }
 ```
 
-- `name` is lower-case latin, digits and `_`, 2 to 40 characters; it becomes the schema
-  `ds_<name>` and **the `source` of the data in the public API**. The names of the catalog — of
+- `name` is lower-case latin, digits and `_`, 2 to 40 characters; it becomes **the `source` of the data in the public API**. The names of the catalog — of
   its datasets and of its sources — are refused (`409 dataset_name_reserved`), and so is a name
   that is taken (`409 dataset_already_exists`).
-- The dataset is created **empty**: a schema with the dictionary tables and the dataset
-  migrations, a row in the registry. It is filled by choosing it as
+- The dataset is created **empty**: a registry row with its own ID. It is filled by choosing it as
   [the dataset that is edited](#the-dataset-that-is-edited), or by an import of an export of it.
 - Any number of them. Activating and deleting work as for a dataset of the catalog.
 
@@ -449,9 +447,7 @@ while the public API and the website go on serving the active one.
 
 **In the API.** The admin routes of the dictionary (`/api/en/*` but `/api/en/datasets`,
 `/api/en/dictionary/import` and `/api/en/audit`) take an optional `?dataset=<name>`. Without it
-they work on the active dataset, as before; with another dataset they work on it through a
-connection on its schema — the one the [read of every dataset](#reading-every-dataset-at-once)
-keeps — and no statement names two schemas. The search of the admin UI is
+they work on the active dataset, as before; the selector pins the named registry ID for the operation. The search of the admin UI is
 `GET /api/en/search`, the flat search of the public API on the dataset the request names; the
 public search defaults to the active dataset and accepts a public `dataset` selector (#652). A name that is no dataset answers
 `400 dataset_name_invalid`, a dataset the instance does not hold `404 dataset_not_found`.
@@ -497,13 +493,8 @@ The public API serves the active dataset. One read answers from all open dataset
 ([`api.md`](./api.md#a-headword-in-every-dataset)). Nothing is activated for it and nothing is
 merged: an entry stays in the group of its dataset, under the license of its source.
 
-- **A connection per dataset.** A dataset that is not the active one is read through a small
-  pool of its own (four connections at most, closed when idle like the ones of the application's
-  pool), opened by the first such read and kept until the dataset is deleted or becomes the
-  active one. With `N` datasets an instance may hold `DB_POOL_SIZE + 4 × (N − 1)` connections
-  for its reads; count them against the connection limit of a managed Postgres.
-- **No statement names two schemas**: each group is a read of one dataset, the ones the active
-  dataset is answered with.
+- **One connection pool serves every dataset.** Each group carries the source and terms
+  of its pinned registry row. Installing more dictionaries uses the same pool budget.
 - **The list and unselected search use the active dataset.** Selected and grouped search
   use named public datasets ([contract](./api.md#selected-and-grouped-search-652)). Reader
   reports can name the viewed dataset; omission targets the active one. IDs remain local.
@@ -541,13 +532,8 @@ merged: an entry stays in the group of its dataset, under the license of its sou
 - **Only open datasets are public.** New installations and forks stay closed while the admin
   prepares their data. Open them explicitly when ready for readers; closing hides their entries
   and history without removing them. See [opening and closing](#opening-and-closing-a-dataset).
-- **A connection that is not on its schema is refused.** A connection pooler that drops the
-  `search_path` startup option would leave the connection of a dataset on `public`, and the
-  default dataset would be answered under the terms of another. The server checks
-  `current_schema()` when it opens the connection: the read fails with `500` and the log names
-  the dataset ([`database.md`](./database.md#datasets-a-schema-each)).
-- **`Last-Modified` costs a lookup per dataset**: the newest change of five tables in every
-  schema, a sort without an index, at most once a minute and only while these routes are read
+- **`Last-Modified` costs a lookup per dataset**: the newest change of five tables for every
+  dataset, a sort without an index, at most once a minute and only while these routes are read
   ([`performance.md`](./performance.md)).
 
 ### Checking shared word links
@@ -582,12 +568,10 @@ own. The licenses allow it, and each asks for something in return:
 
 What the instance does about it:
 
-- **Every edit leaves a row in the history of its dataset** — the table `en_changes`, in the
-  schema of the dataset, next to the entries it is about. A row holds what was edited (the
-  entry, a form, a meaning, a translation), what was done (added, changed, deleted) and **the
+- **Each dataset keeps its own edit history.** A row holds what was edited (the entry, a form, a meaning, a translation), what was done (added, changed, deleted) and **the
   values before and after**, field by field; a record that was added or deleted is kept whole.
-  Rows name an entry by its spelling and part of speech, never by an id: ids change when a
-  dataset is updated and differ between instances.
+  Lexical edits identify the entry by spelling and part of speech. For a custom schema, the edit
+  also carries the portable UUID of the record and uses portable UUIDs for its relations.
 - **A reader is told.** A word of the public API carries `modified: true` while it has edits
   that show in what is served — in every answer that carries an entry or a part of one, the
   searches and the partial reads included — and `/api/v1/meta` counts such headwords
@@ -665,10 +649,9 @@ installation cannot mix at all: the file of a source goes into the dataset of th
 under the license it has now, and nothing else.
 
 > [!WARNING]
-> **One server process per database.** A switch re-opens the connection of the process that
-> handled the request; another server process on the same database keeps serving the dataset it
-> started with until it is restarted. Run one, as the deployment guide asks
-> ([`deployment/README.md`](./deployment/README.md)), or restart the others after a switch.
+> Run one serving API process per database. The active registry row, HTTP validators,
+> import slot and reconciliation gate are cached or coordinated in that process.
+> [Deployment](./deployment/README.md).
 
 ## Public sources
 
@@ -696,28 +679,16 @@ the folder they write is a dataset like an export.
 
 ## On SQLite
 
-SQLite has no schemas, and it is the database of development only: the instance holds the
+SQLite supports the development workflow: the instance holds the
 default dataset, the datasets page shows the catalog and every instruction, and nothing can be
 installed or created — the page says why, and the switch of the dataset that is edited lists the
 one dataset. A dataset of a public source, and one of the owner's, needs PostgreSQL.
 
 ## In the database
 
-```
-public                 settings, datasets, audit_log, migrations, dataset_migrations,
-                       the enum types — and the tables of the `default` dataset
-ds_wiktionary          en_entries, en_words, en_meanings, …, en_changes, suggestions,
-                       dataset_migrations
-ds_wordnet             the same tables, other rows
-ds_opengloss           the same tables, converted OpenGloss words and their origins
-ds_my_words            a dataset of the instance's own: the same tables
-```
-
-The connection of the server carries `search_path = ds_<name>, public`: the dictionary tables
-resolve to the active dataset, the shared tables to `public`. How the schemas are migrated,
-backed up and what a connection pooler has to pass through:
-[`database.md`](./database.md#datasets-a-schema-each) and
-[`migrations.md`](./migrations.md#shared-and-dataset-migrations).
+Each installed dataset owns a set of tables in `public`, selected by its registry ID.
+Each table set allocates its local IDs and has its own indexes and foreign keys.
+See [Dataset tables](./database.md#dataset-tables).
 
 ## Not there yet
 
@@ -811,9 +782,9 @@ On an installed dataset's card, **Create fork** makes a complete independent own
 PostgreSQL. Set a unique name, title, description, and terms for contributions. Content,
 relationships, origins, notices, and history are copied in one consistent database snapshot.
 Progress reports copied tables. The new dataset appears only after the transaction commits;
-a failed operation rolls back its schema and can be retried. It is not activated automatically.
+a failed operation rolls back the registry row and all copies and can be retried. It is not activated automatically.
 Progress is held in memory; after a server restart, consult the dataset list for a completed
-fork. An interrupted, uncommitted fork leaves no registered dataset or partial schema.
+fork. An interrupted, uncommitted fork leaves no registered dataset or partial copy.
 
 A fork states its immediate parent and retains earlier origins. Parent updates, renames, and
 deletion do not alter the saved chain. A fork can be updated from its parent through the comparison workflow below; synchronization
@@ -949,18 +920,17 @@ completeness is treated as partial. Conversion warnings remain separate from con
 
 ### Storage and operation
 
-Synchronization tables are per dataset and managed by a dataset migration. Preparation stores
+Each dataset owns its synchronization tables. Preparation stores
 serialized baseline/local/incoming records and a plan, walking articles in batches. Plan pages
 contain 25 articles. Snapshot reads, identity assignment, snapshot copies and comparison writes
 use batches of 100, rather than separate database round trips per article. Reference validation
 indexes headwords, forms and phrasal links once; it retains only the endpoint metadata in memory.
 Preparation still reads the complete datasets and their reachable snapshot history, so its time
-depends on their size and database performance. Provision additional space for incoming conversion files, a staging
-schema/database, retained snapshots, the result transaction, and PostgreSQL WAL. Snapshots and
+depends on their size and database performance. Provision additional space for incoming conversion files, private
+staging rows or a staging database, retained snapshots, the result transaction, and PostgreSQL WAL. Snapshots and
 saved operation decisions are retained conservatively; they are not expired automatically.
 
-On PostgreSQL, source files import into an uncommitted private schema that is rolled back
-when preparation finishes or fails. Apply drains this instance's requests through `SwitchGate`
+On PostgreSQL, source files import into an uncommitted private dataset. The preparation transaction deletes those rows before committing the plan. Failure rolls back the private import and the plan together. Apply drains this instance's requests through `SwitchGate`
 and takes database write locks before checking the current revision. Keep the existing
 single-serving-process deployment rule for coherent multi-query reads. SQLite uses a temporary
 database file for source updates. Parent updates and cross-dataset merges require PostgreSQL.
@@ -986,3 +956,135 @@ The Wiktionary converter reads `forms` tagged `alternative` and senses with `alt
 Alternative-only records keep their source definition, rather than copying the target's
 meanings. Import resolves links after loading all words, phrases and forms. Reconvert
 and reinstall the source to recover alternatives discarded by older converters.
+
+## Authoring dictionary schemas
+
+The admin **Schemas** page has separate sections for built-in English schemas and
+the instance’s custom schemas. Built-ins are available on a fresh instance, including
+SQLite. Open one to inspect its fields, or choose **Use as template** to edit a copy.
+**Create schema** also offers a starting schema or a blank form. Saving a copy creates
+revision 1 under **Custom schemas**. Later edits to the copy and application upgrades
+are independent.
+
+Every built-in English schema starts with `words.word` and `phrases.phrase`.
+All five share `words.forms[].word`, `words.forms[].form_of_word` and the
+`meanings` collection keyed by `word` and `part_of_speech`. Shared fields have
+the same identifiers, types and list structure in each template. The standard
+search model resolves a matching form to its base entry. Multiword lemmas keep
+their lexical part of speech when supplied by the source.
+
+| Built-in schema                                | Dictionary content                                                                                                                                                                                                    |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vocab Bloom Hub English dataset                | Full English model, including CEFR levels, grammar patterns, both translation collections and meaning embeddings.                                                                                                     |
+| English Wiktionary                             | Forms, pronunciations, etymologies, quotations, usage labels and translations in the corresponding dictionary fields.                                                                                                 |
+| Open English WordNet and Princeton WordNet 3.1 | Each lemma is a word. Each of its synsets contributes a meaning, with a definition, examples and synonym or antonym links. The exception files provide inflections. The optional CMUdict file supplies transcription. |
+| OpenGloss                                      | Headwords and inflections from the lexicon become words and forms. Senses supply definitions, examples and word links. Generation metadata is retained.                                                               |
+
+These templates describe dictionary content after the source mapping. Current
+installations and search use the existing dictionary tables and converters.
+The admin API lists the built-ins at
+`GET /api/schemas/templates` and returns a definition at `GET /api/schemas/templates/{key}`.
+A saved copy uses the same `POST /api/schemas` as a schema authored from scratch.
+
+Open **Schemas** in the admin menu and select **Create schema**. Name the schema,
+then select an entity or a field under **Schema structure**. Its **Properties**
+appear alongside the outline. For example, name the first entity _Word_ and
+its first field _Part of speech_. Select **Choice** to enter the allowed values.
+Use **Add field at this level** to add another field to _Word_.
+
+For repeated examples, add an _Examples_ field, select **Object** and enable
+**List of values**. Name its first nested field _Text_ and add a sibling for
+_Source_. Use **Entry preview** to try filling in a word with multiple examples.
+Preview values are temporary. Relationship fields show the entity they refer to.
+
+**Save revision** publishes a reusable definition. Open a saved schema to edit
+it or inspect an earlier revision. Renaming a field or option preserves its ID.
+Each dataset reference pins one revision; the list shows its dataset and revision.
+Publishing an edit leaves previous revisions available. Deleting an unused schema
+removes its revisions. The database prevents deletion while any dataset uses one.
+
+Schemas can be authored independently on PostgreSQL and on development SQLite.
+Creating a dataset from a revision requires PostgreSQL.
+
+The admin API lists schemas and dataset references at `GET /api/schemas`.
+`POST /api/schemas` accepts a `definition` containing a name and an ordered
+list of entities. Each entity defines its fields. Entities, fields and choice
+options have stable IDs and editable labels. A field defines its type and the
+flags `required`, `many` and `searchable`. Object fields carry child `fields`,
+choices carry `options`, and relationships carry a target entity ID in `target`.
+
+Read a saved definition with `GET /api/schemas/{id}/revisions/{revision}`.
+Publish with `PUT /api/schemas/{id}`, sending the new definition and the
+revision that was opened. Delete an unused schema with
+`DELETE /api/schemas/{id}?revision={revision}`. A concurrent edit returns
+`409 schema_stale`; deleting a referenced schema returns `409 schema_in_use`.
+
+### Creating a dataset from a revision
+
+In **Managing → Datasets → Create dataset**, enter the name, language and license.
+Under **Schema**, choose a saved schema and revision, or choose **Create schema**
+to define entities, fields and choice values in the same form. Select the text field
+that holds the word or phrase. If the language uses inflected forms, select their
+spelling field inside a repeated object. Save the dataset. Its card shows the
+pinned name and revision. An inline schema is now available in **Schemas** and
+can be reused for another dataset. Publishing another revision leaves existing
+datasets pinned to the revision they were created with.
+
+The admin endpoint `POST /api/en/datasets` takes the usual terms, an optional
+`language` code (up to eight characters), and one of these `schema` values:
+
+```json
+{ "id": 7, "revision": 2, "spellings": { "headword": "lemma", "form": "written" } }
+```
+
+For an inline definition, replace `id` and `revision` with `definition` containing
+the same document accepted by `POST /api/schemas`. The identifiers in `spellings`
+are field IDs. Built-in word/phrase schemas have default spelling fields. The
+**Standard English dictionary** option and API requests omitting `schema` use the
+existing English editor, imports and exports.
+
+PostgreSQL creates the registry row, an inline revision if requested, its binding
+and all dictionary tables in one transaction on the existing pool. Each root
+entity gets a table in `public`. Single scalars are text, integer, double precision
+or boolean columns. Choice columns accept only the revision’s stable option IDs.
+An object or repeated field gets a child table with a parent foreign key and an
+ordered position. A relationship refers to a root row in the same dataset.
+Searchable scalar fields have indexes. SQL names come from the dataset ID and
+positions within the immutable definition, independently of editable labels.
+Forking copies typed rows and the binding in the fork transaction. Removing a
+dataset drops its own tables and releases its reference to the schema.
+
+To write a record, use the authenticated admin endpoint
+`POST /api/en/datasets/{dataset}/records/{entityId}`. Use field and option IDs
+from the pinned revision, including inside nested objects. For example, a schema
+with a text lemma and a list of case-bearing forms can accept:
+
+```json
+{ "values": { "lemma": "tara", "forms": [{ "written": "taras", "case": "genitive" }] } }
+```
+
+The response includes the dataset-local record ID. Use `GET`, `PUT` (full
+replacement) or `DELETE` at the same path with `/{id}` appended. Relationship
+values are integer IDs in their target entity. Missing optional scalar fields
+read back as null, and missing lists as empty arrays. The transaction updates
+the indexed headword and form spellings used by lexical search and public word
+lookup. A custom grammatical category stays in its typed column. The English
+v1 projection uses `unclassified` and `inflected_form` for categories it cannot
+represent. Read the typed record for its full schema-specific values.
+
+Choose **Edit its words** on a custom dataset card to edit typed records. Choose
+the entity and an existing record, or create a record with its declared fields.
+The standard option opens the English editor. The records collection also supports
+`GET ?after=<id>` for cursor pagination.
+
+Native archives of custom datasets contain `schema-records.jsonl`. Its header
+carries the definition and spelling mapping. Records carry stable UUIDs, including
+references to other records. Import into a dataset with the matching definition
+and terms. Source updates and fork merges compare typed field values and let
+the editor resolve competing changes before publication. Public word responses
+use the lexical projection. Readers can also request [public word and form fields](./api.md#schema-defined-word-and-form-fields) from a selected public dataset. The admin record API returns the full field set.
+
+For typed schemas using the standard sense fields (`meanings-word`, `meanings-title`,
+`meanings-definition` and `meanings-sort_order`), a sense has the same portable
+UUID in the record API’s storage and the native embedding file. The semantic
+endpoint ranks matching imported vectors and filters stale input after edits.

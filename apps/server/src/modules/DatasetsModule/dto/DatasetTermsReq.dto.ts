@@ -1,8 +1,10 @@
+import type { DatasetSchemaSelectionT } from '../../../../types/dictionary-schema';
 import { IsOrigins } from '../../../core/utils/provenance';
 import type { OriginT } from '../../../../types';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsObject,
   IsNotEmpty,
   IsNotEmptyObject,
   IsOptional,
@@ -116,6 +118,17 @@ export class UpdateDatasetReqDTO implements UpdateDatasetReqT {
 // rules of a class with the ones of its parent, and the optional fields of
 // an update would make the ones of a creation optional too
 export class CreateDatasetReqDTO implements CreateDatasetReqT {
+  @ApiPropertyOptional({ type: Object, description: 'A saved {id, revision} or a new {definition}.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  schema?: DatasetSchemaSelectionT;
+
+  @ApiPropertyOptional({ description: 'Language identifier, including private-use codes.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(/^[a-z]{1,8}(?:-[a-z0-9]+)*$/i)
+  @MaxLength(8)
+  language?: string;
+
   @ApiPropertyOptional({
     nullable: true,
     maxLength: DATASET_VERSION_MAX_LENGTH,
@@ -144,7 +157,8 @@ export class CreateDatasetReqDTO implements CreateDatasetReqT {
   origins?: OriginT[];
 
   @ApiProperty({
-    description: 'Lower-case latin, digits and `_`; the tail of the schema and the `source` of the data',
+    description:
+      'Lowercase Latin letters, digits and underscores. This name identifies the dataset and its public source.',
   })
   @IsString()
   @Matches(DATASET_NAME_PATTERN, { message: 'dataset_name_invalid' })

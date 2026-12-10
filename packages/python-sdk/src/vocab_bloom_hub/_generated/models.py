@@ -157,6 +157,7 @@ class WordLicenseT(BaseModel):
 
 
 class EnPartOfSpeechE(Enum):
+    unclassified = "unclassified"
     noun = "noun"
     verb = "verb"
     modal_verb = "modal_verb"
@@ -176,6 +177,7 @@ class EnPartOfSpeechE(Enum):
 
 
 class EnWordFormsE(Enum):
+    inflected_form = "inflected_form"
     base_form = "base_form"
     plural_form = "plural_form"
     possessive_singular_form = "possessive_singular_form"
@@ -366,6 +368,52 @@ class PublicHeadwordHistoryV1MetaT(BaseModel):
     variants: list[str] | None = None
 
 
+class Type1(Enum):
+    text = "text"
+    integer = "integer"
+    number = "number"
+    boolean = "boolean"
+    choice = "choice"
+    object = "object"
+    relation = "relation"
+
+
+class Option(BaseModel):
+    id: str
+    label: str
+
+
+class PublicSchemaFieldV1T(BaseModel):
+    """
+    Public descriptors use stable IDs from the dataset's immutable revision.
+    """
+
+    id: str
+    label: str
+    type: Type1
+    many: bool
+    options: list[Option] | None = None
+    fields: list[PublicSchemaFieldV1T] | None = None
+    target: str | None = None
+
+
+class PublicWordSchemaEntityV1T(BaseModel):
+    id: str
+    label: str
+    headword_field: str
+    form_field: str | None = None
+    fields: list[PublicSchemaFieldV1T]
+
+
+class PublicWordSchemaV1T(BaseModel):
+    id: int | None = Field(
+        ..., description="SQLite's built-in development dictionary has no pinned revision."
+    )
+    revision: int | None = Field(...)
+    name: str
+    entities: list[PublicWordSchemaEntityV1T]
+
+
 class PublicWordDatasetsV1MetaT(BaseModel):
     word: str
     datasets: int
@@ -484,8 +532,13 @@ class Source(BaseModel):
     license: DictionaryApiLicenseT
 
 
+class Type2(Enum):
+    ipa = "ipa"
+    enpr = "enpr"
+
+
 class Pronunciation(BaseModel):
-    type: Type
+    type: Type2
     text: str
     tags: list[str]
 
@@ -743,6 +796,47 @@ class PublicDatasetTermsV1T(BaseModel):
     attribution_url: str | None = Field(...)
     notice: str
     license_text: str
+
+
+class PublicSchemaEntryV1T(BaseModel):
+    word: str
+    entity: str | None = Field(
+        ..., description="Null for a lexical entry without a corresponding schema record."
+    )
+    values: dict[str, Any] = Field(
+        ..., description="Typed values keyed by field ID, recursively for objects and ordered lists."
+    )
+    origins: list[OriginT] | None = None
+    contributions: list[OriginT] | None = None
+    licenses: list[WordLicenseT] | None = None
+    word_id: int
+    part_of_speech: EnPartOfSpeechE
+    source: str | None = None
+    modified: bool | None = None
+
+
+class PublicWordFieldsMetaV1T(BaseModel):
+    variants: list[str]
+    schema_: PublicWordSchemaV1T = Field(..., alias="schema")
+    origins: list[OriginT] | None = None
+    licenses: list[WordLicenseT] | None = None
+    description: str | None = None
+    dataset: str
+    title: str | None = None
+    active: bool
+    source: str
+    dataset_version: str | None = Field(...)
+    license: str
+    license_url: str
+    attribution: str
+    attribution_url: str | None = Field(...)
+    notice: str
+    license_text: str
+
+
+class PublicWordFieldsV1ResT(BaseModel):
+    data: list[PublicSchemaEntryV1T]
+    meta: PublicWordFieldsMetaV1T
 
 
 class PublicHeadwordTranslationsV1T(BaseModel):
@@ -1301,4 +1395,5 @@ class PublicSearchDetailedV1ResT(BaseModel):
     meta: PublicSearchDetailedV1MetaT
 
 
+PublicSchemaFieldV1T.model_rebuild()
 FreeDictionarySenseT.model_rebuild()

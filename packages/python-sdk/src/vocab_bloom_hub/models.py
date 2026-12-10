@@ -48,6 +48,7 @@ TranslationsResponse = _g.PublicHeadwordTranslationsV1ResT
 FormsResponse = _g.PublicHeadwordFormsV1ResT
 LinksResponse = _g.PublicHeadwordLinksV1ResT
 HistoryResponse = _g.PublicHeadwordHistoryV1ResT
+WordFieldsResponse = _g.PublicWordFieldsV1ResT
 WordDatasetsResponse = _g.PublicWordDatasetsV1ResT
 WordsResponse = _g.PublicWordsV1ResT
 WordsBatchResponse = _g.PublicWordsBatchV1ResT
@@ -103,6 +104,7 @@ __all__ = [
     "Word",
     "WordDataset",
     "WordDatasetsResponse",
+    "WordFieldsResponse",
     "WordForm",
     "WordFormKind",
     "WordLevel",

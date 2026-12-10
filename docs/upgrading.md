@@ -133,6 +133,13 @@ the old number, or `git checkout` of the old tag and a rebuild. A release withou
 rolls back by starting the previous build alone. Why a plain downgrade is not enough, and what
 a failed migration leaves behind: [`operations.md`](./operations.md#upgrading-the-code).
 
+## Upgrading to v2 storage
+
+Use an empty PostgreSQL database for a fresh v2 installation. To keep existing v1 dictionaries,
+run `yarn workspace server db:migrate-v1-to-v2` with the old database as the source and a
+separate empty destination. Verify the copy before pointing the v2 server at it.
+See the [backup, conversion and recovery procedure](./migrations.md#upgrading-a-database-with-dataset-schemas).
+
 ## Upgrading to a version with datasets
 
 The first version that keeps several datasets ([`datasets.md`](./datasets.md)) migrates the

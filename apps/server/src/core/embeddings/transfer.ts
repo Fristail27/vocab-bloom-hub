@@ -1,3 +1,4 @@
+import { selectedDictionary } from '../../db/shared-dictionary/connection';
 import { EnPartOfSpeechE, EnWordFormsE } from '../../../types';
 import { BadRequestException } from '@nestjs/common';
 import { createReadStream } from 'node:fs';
@@ -82,9 +83,7 @@ export function supportedEmbeddingProfile(profile: EnEmbeddingProfile): boolean 
 /** Lock the input columns and vector tables in a stable order through publication. */
 export async function lockEmbeddingImport(em: EntityManager): Promise<void> {
   if (em.connection.options.type === 'postgres')
-    await em.query(
-      'LOCK TABLE en_entries, en_words, en_meanings, en_embedding_profiles, en_meaning_embeddings IN SHARE ROW EXCLUSIVE MODE',
-    );
+    await em.query('SELECT pg_advisory_xact_lock(691, $1)', [selectedDictionary(em.queryRunner)]);
 }
 
 async function meaningsByIdentity(em: EntityManager, ids: string[]): Promise<Map<string, EnMeaning>> {
@@ -212,7 +211,14 @@ export async function writeEmbeddingLines(
       embedding,
     });
   }
-  if (rows.length) await em.upsert(EnMeaningEmbedding, rows, ['profile_id', 'meaning_id']);
+  if (rows.length)
+    await em
+      .createQueryBuilder()
+      .insert()
+      .into(EnMeaningEmbedding)
+      .values(rows)
+      .orUpdate(['dimensions', 'input_hash', 'embedding'], ['profile_id', 'meaning_id'])
+      .execute();
 }
 
 /** All chunks belong to one transaction: a malformed last line rolls back the entire file. */

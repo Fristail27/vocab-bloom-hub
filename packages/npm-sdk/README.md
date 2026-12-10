@@ -107,6 +107,7 @@ display and error handling around it. Running both loops reads the same entries 
 | `antonyms(headword)`                | `GET /words/{word}/antonyms`                   | `LinksResponse`                                                                                                |
 | `history(headword)`                 | `GET /words/{word}/history`                    | `HistoryResponse` — what was changed on the instance, with the values before and after                         |
 | `wordDatasets(headword)`            | `GET /words/{word}/datasets`                   | `WordDatasetsResponse` — the headword in every dataset of the instance, a group per dataset with its terms     |
+| `wordFields(headword, dataset)`     | `GET /words/{word}/datasets/{dataset}/fields`  | `WordFieldsResponse` — typed values and their labels from the selected dictionary's schema                     |
 | `datasetHistory(headword, dataset)` | `GET /words/{word}/datasets/{dataset}/history` | `HistoryResponse` — the edits of the headword in one dataset                                                   |
 | `words(query?)`                     | `GET /words`                                   | `WordsResponse` (one page)                                                                                     |
 | `iterateWords(query?)`              | `GET /words`, following the cursor             | `AsyncGenerator<Word>`                                                                                         |

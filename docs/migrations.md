@@ -1,22 +1,9 @@
 # Database migrations
 
-TypeORM migrations manage the **Postgres** schema. The SQLite dev fallback does not use
-migrations at all — it stays on `synchronize`, so entity changes reshape `dev.sqlite`
-automatically.
-
-| Mode                                           | Schema management                                 | `synchronize` |
-| ---------------------------------------------- | ------------------------------------------------- | ------------- |
-| Postgres (`DATABASE_URL` set)                  | Migrations, applied automatically on server start | off           |
-| SQLite (no `DATABASE_URL`, or a `sqlite:` one) | Auto-DDL from entities, dev only                  | on            |
-
-All the relevant code lives in `apps/server/src/db/`:
-
-- `typeorm-options.ts` — the runtime TypeORM configuration used by `AppModule`;
-- `data-source.ts` — a CLI-only DataSource for the `typeorm` commands (requires `DATABASE_URL`);
-- `migrations/` — the **shared** migrations plus `index.ts`, the **explicit list** of them;
-- `dataset-migrations/` — the migrations of the dictionary tables, run in every dataset schema,
-  with a list of their own ([below](#shared-and-dataset-migrations));
-- `datasets.ts` — runs both lists before the server's connection exists.
+PostgreSQL v2 stores registry tables and per-dataset content tables in `public`.
+On an empty database the server applies the v2 baseline. Bootstrap creates the
+default dictionary and pins its built-in schema revision. SQLite development
+databases continue to use TypeORM synchronization.
 
 ## Commands
 
@@ -41,82 +28,78 @@ DATABASE_URL=... yarn workspace server db:reset                                 
 > `DATABASE_URL` may also come from the root `.env` — the CLI DataSource loads it the same way
 > the server does. A variable already set in the shell wins over the `.env` value.
 
-## Shared and dataset migrations
+## Upgrading a database with dataset schemas
 
-An instance holds several datasets, each in a Postgres schema of its own
-([`database.md`](./database.md#datasets-a-schema-each)). The dictionary tables exist once per
-dataset, so their migrations run once per dataset:
+Run `db:migrate-v1-to-v2` explicitly to copy an existing PostgreSQL instance into a separate, empty database.
+The command reads one repeatable, read-only snapshot of a v1 registry with dataset namespaces
+or of the intermediate shared tables from #691. It keeps local IDs, terms, visibility, settings,
+audit and edit history, saved reconciliation decisions, embeddings and sequence positions.
+Each catalog dataset receives its built-in schema revision. Own dictionaries and existing forks
+receive the built-in English revision for their legacy fields. Saved reusable schema definitions
+are copied as well. A database predating the dataset registry must first be upgraded to a
+registry-based v1 release. Experimental schema bindings from an unpublished storage format
+are reported as unsupported.
 
-|                  | Shared                                                          | Dataset                                                                                           |
-| ---------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Folder           | `src/db/migrations/`                                            | `src/db/dataset-migrations/`                                                                      |
-| Tables           | `settings`, `datasets`, `audit_log`; the enum types; extensions | `en_entries`, `en_words`, `en_meanings`, the translations, the links, `en_changes`, `suggestions` |
-| Runs in          | `public`, once                                                  | every registered schema — `public` for the `default` dataset, every `ds_<name>`                   |
-| Journal          | `public.migrations`                                             | `dataset_migrations` of each schema                                                               |
-| Names the schema | yes: `"public"."settings"`                                      | **never**: `"en_words"` — the `search_path` of the connection decides where it lands              |
-| Runs             | at server start, first                                          | at server start, after the shared ones; and when a dataset is created                             |
-
-Everything up to `AddDatasets` is history: those migrations built the dictionary tables in
-`public` before datasets existed and stay in the shared list. `DatasetBaseline` builds the same
-tables in a new schema and is recorded as applied in `public` by `AddDatasets`. **From here on a
-change to a dictionary table is a dataset migration**; `test:postgres` compares the structure of
-a new schema with `public` (columns, indexes, foreign keys) and fails when the two lists drift
-apart.
-
-The first dataset migrations after the baseline are the ones of the history of edits
-([`datasets.md`](./datasets.md#editing-a-dataset-the-history-of-edits)): `AddChanges` creates
-`en_changes` in every schema, empty; `AddSuggestionAuthor` adds the name a reader asked to be
-credited by to `suggestions`; `ChangesCarryValues` makes the values of an edit mandatory and
-removes the rows without them that the builds before it wrote. `part_of_speech` of `en_changes` is text, not the enum of `en_words`: an enum
-type lives in `public` and is shared by every schema, a column of it would tie a dataset
-migration to a shared one.
-
-Sources and contribution licenses follow the same split. `AddDatasetOrigins` and
-`AddDatasetTermsUpdatedAt` change the shared registry; `AddWordOrigins`, `NormalizeWordOrigins`
-and `AddChangeContribution` run in every dictionary schema. They preserve known terms without
-inventing earlier sources or edits. A new converter such as OpenGloss needs no separate schema
-layout: installation creates the ordinary dictionary tables through the same migration list.
-
-Reverting `AddDatasets` (`migration:revert` while it is the newest shared migration) takes the
-registry away and leaves the journal of the dataset migrations of `public` with the rows of the
-migrations that ran since: what they built in `public` is still there, and running the
-migration again finds them applied.
-
-Writing a dataset migration:
-
-1. Edit the entity and generate the migration as usual — the generator diffs against `public`:
+1. For the final cutover, stop the v1 application and any other writers. You can rehearse
+   the copy on a live instance, but edits made after the snapshot belong to the old database.
+   Take a full backup, or restore a backup into a scratch database and use that as the source.
+   Keep the source and backup until you have checked the new instance.
+2. Create an empty PostgreSQL database for v2. The source login needs to read application
+   tables and sequences. The destination login needs the usual v2 provisioning privileges,
+   including creating the `pg_trgm` extension. Allow disk space for the new tables, indexes
+   and PostgreSQL's write-ahead log. Both databases can use the same PostgreSQL server.
+3. Set both connection URLs explicitly. For example, with passwords provided by your
+   PostgreSQL credential configuration:
 
    ```bash
-   DATABASE_URL=... yarn workspace server migration:generate src/db/dataset-migrations/AddFrequencyRank
+   export V1_DATABASE_URL='postgresql://vbh@db/vbh_v1'
+   export V2_DATABASE_URL='postgresql://vbh@db/vbh_v2'
+   pg_dump --format=custom --file=vbh-v1.dump "$V1_DATABASE_URL"
+   yarn workspace server db:migrate-v1-to-v2 > conversion.json
    ```
 
-2. Remove every `"public".` in front of a **table or an index** in the generated SQL — the
-   generator leaves the tables unqualified and writes the schema into `DROP INDEX
-"public"."IDX_…"`. A statement that names `public` would change the `default` dataset again
-   and again and never the others.
-3. **Enum types are shared.** A new enum type or a new value of one goes into a shared migration
-   (`CREATE TYPE "public"."…"`, `ALTER TYPE "public"."…" ADD VALUE`), which runs before the
-   dataset migrations; the dataset migration only uses the type, by its qualified name.
-4. Register the class in `src/db/dataset-migrations/index.ts`.
-5. Run `yarn workspace server test:postgres`.
+   From the v2 Compose installation, the equivalent command uses the compiled CLI in
+   the server image. Use database hostnames reachable from the container:
 
-The `migration:*` commands work on the shared list and on `public`. The dataset migrations have
-no command of their own: they are applied by the server at start (the log names every schema
-and what ran there), and that is also the way to apply them by hand — start the server.
+   ```bash
+   docker compose run --rm --no-deps -T -e V1_DATABASE_URL -e V2_DATABASE_URL server \
+     node dist/src/db/legacy-conversion/cli.js > conversion.json
+   ```
 
-> [!CAUTION]
-> `db:reset` drops `public` only. The schemas of the datasets stay behind without a registry
-> that knows them; drop them by hand (`DROP SCHEMA ds_<name> CASCADE`) before creating a dataset
-> of the same name.
+4. Progress and diagnostics go to stderr. After commit, the JSON report lists the source
+   layout, active dataset, registry counts, pinned revisions and verified row counts per
+   dataset and table. The command checks field values, validates foreign keys and refreshes
+   planner statistics on populated dictionary tables before commit. Open the v2 application
+   against the destination, confirm the active dictionary and look up a known word and
+   inflected form. Check a fork with local edits,
+   its history and any saved conflict decisions. Set the deployment's `DATABASE_URL` to
+   the verified destination when ready.
 
-## Changing the schema: the workflow
+A failure or disconnection before commit rolls back the destination. Fix the reported problem
+and run the same command against that empty database again. A destination that already contains
+application tables is refused, including after a successful conversion. If the connection was
+lost during commit, inspect the destination before retrying. To return to v1, stop v2 and point
+the matching v1 server at its original database. Edits subsequently made in v2 are separate.
+
+A fresh v2 installation only needs its normal startup. Startup on legacy storage reports
+the manual command before it changes the database.
+
+## Dictionary migrations
+
+Change the dataset provisioning code and add a migration for existing v2 datasets.
+Read their registry IDs and pinned revisions, apply the change to the matching
+physical tables in the same transaction, and exercise two dictionaries with
+overlapping local IDs. The runtime list is in `src/db/migrations/index.ts`.
+Generate registry-only diffs against a disposable migrated v2 database.
+
+## Generating migrations for registry tables
 
 1. Edit the entity (add a column, index, table, …).
 2. Generate a migration against a Postgres database that has the **current** (pre-change)
    schema:
 
    ```bash
-   DATABASE_URL=... yarn workspace server migration:generate src/db/migrations/AddFrequencyRank
+   DATABASE_URL=... yarn workspace server migration:generate src/db/migrations/AddRegistryField
    ```
 
    TypeORM diffs the entities against that database and writes
@@ -133,6 +116,10 @@ Once a migration has run, add later schema changes in a new migration with a new
 timestamp. TypeORM records the migration's name, not a checksum of its SQL: editing an
 applied file will not update existing databases. Test both a fresh schema and an upgrade
 from the earlier schema; a passing fresh-database test alone does not cover that upgrade.
+CI also runs `TEST_UPGRADE_BACKUP=true yarn workspace server test:postgres shared-dictionary.pg-spec.ts`
+with `DATABASE_URL` pointing to a disposable PostgreSQL instance with database-creation
+privileges. This test uses `pg_dump` and `pg_restore` to restore a populated v2 database and verify the restored
+local IDs and schema bindings. A separate test checks that startup refuses a populated legacy database.
 
 No local Postgres? Spin up a throwaway one, apply the already-committed migrations to bring
 it to the current schema, then generate:
@@ -177,10 +164,7 @@ On every start on Postgres, before its own connection is opened, the server
 1. reads the `migrations` table to see what has already been applied;
 2. executes every pending shared migration in order inside **one transaction** (TypeORM's
    default `migrationsTransactionMode: "all"`) and records each;
-3. does the same with the dataset migrations in every schema the registry names, a transaction
-   per schema;
-4. opens its connection on the schema of the active dataset and only then lets Nest accept
-   requests.
+3. opens the application pool, loads the active registry row and accepts requests.
 
 A failed migration rolls that transaction back — every migration of that start with it, so the
 database stays where the previous version left it — and **the server does not start**: better a
@@ -190,56 +174,9 @@ database, backups, and why the rollback is the pre-upgrade backup rather than `m
 — is in [`database.md`](./database.md#the-schema-migrations) and
 [`operations.md`](./operations.md#upgrading-the-code).
 
-## Adopting a pre-existing database
-
-Databases created by the old `synchronize` mode already have all the tables, but no
-`migrations` bookkeeping. Mark the baseline as applied **without executing it**, one time:
-
-```bash
-DATABASE_URL=... yarn workspace server migration:run --fake
-```
-
-After that, `migration:show` reports the baseline as applied and only future migrations will
-actually execute.
-
-> [!IMPORTANT]
-> Skipping this step would make the first `migration:run` (or server start) fail on
-> `CREATE TABLE` statements for tables that already exist.
-
-> [!WARNING]
-> `--fake` records **every** pending migration as applied, `AddDatasets` included — and the
-> registry of the datasets it would have created is then missing. The server says so at start
-> (`The "datasets" table is missing although every shared migration is recorded as applied`).
-> Take its row back and start the server, which runs the migration for real:
->
-> ```sql
-> DELETE FROM "migrations" WHERE "name" = 'AddDatasets1789600000000';
-> ```
-
 ## Troubleshooting
 
-- **`DATABASE_URL must be set to run migration commands`** — the CLI DataSource refuses to run
-  against SQLite. Export `DATABASE_URL` or put it in the root `.env`.
-- **Baseline fails with `type "..." already exists`** — the database holds orphaned enum types
-  (e.g. tables were dropped manually but Postgres types survived). The baseline drops such
-  orphans itself (`DROP TYPE IF EXISTS` before every `CREATE TYPE`), so update to a version
-  that includes it or run `db:reset` to start from a clean schema.
-- **Baseline fails with `cannot drop type ... because other objects depend on it`** — the
-  database has a real schema created by the old `synchronize` but no migrations bookkeeping;
-  adopt it with `migration:run --fake` (see above) instead of executing the baseline.
-- **`migration:generate` produces a huge diff or wants to drop everything** — the target
-  database is not at the current schema. Run `migration:run` first (or point at the right
-  database), then generate.
-- **A new migration never runs** — check it is exported from `src/db/migrations/index.ts`
-  (or `src/db/dataset-migrations/index.ts`); the array is the single source of truth for both
-  the CLI and the server.
-- **A dataset migration changed `default` and no other dataset**, or fails in the second schema
-  with `already exists` — it names `public` in front of a table, or creates an enum type. See
-  [Shared and dataset migrations](#shared-and-dataset-migrations).
-- **`The database connection is on schema "public", the active dataset lives in "ds_…"`** — a
-  connection pooler dropped the startup option that carries the `search_path`
-  ([`database.md`](./database.md#datasets-a-schema-each)).
-- **Driver mismatch errors** — entity column types are locked to a driver at import time
-  (`checkIsPostgres`, see [environment.md](./environment.md#database-driver-locking)). The CLI
-  DataSource loads `.env` before importing the entities for exactly this reason; always run
-  migrations through the workspace scripts, not by invoking `typeorm` on ad-hoc files.
+- If startup reports legacy dictionary storage, follow the upgrade procedure above.
+- If a new migration never runs, check its registration in `src/db/migrations/index.ts`.
+- Use the workspace migration commands with a PostgreSQL `DATABASE_URL`. Entity
+  column types depend on the driver selected when the modules are imported.

@@ -1,3 +1,4 @@
+import { DatasetRecordsEditor } from '../datasets/_components/DatasetsSection/components/DatasetRecordsEditor';
 import { getTranslations } from 'next-intl/server';
 import { Breadcrumb } from 'antd';
 import { Title } from '@/core/ui/Title';
@@ -16,6 +17,8 @@ export default async function AddWordPage({ params }: CommonPageP) {
   const manageT = await getTranslations('managing');
   // the dataset the word is added to, for the license it is published under (issues #531, #540)
   const dataset = await getEditedDataset(await ServerEnApi.getDatasets());
+  if (dataset?.schema && !dataset.schema.template)
+    return <DatasetRecordsEditor dataset={dataset.name} schema={dataset.schema} title={dataset.title} />;
   const breadCrumbs = [
     { href: `/${locale}`, title: <Icon name="home" size="medium" /> },
     { href: `/${locale}/managing`, title: <BreadcrumbSection icon="managing" name={t('managing')} /> },

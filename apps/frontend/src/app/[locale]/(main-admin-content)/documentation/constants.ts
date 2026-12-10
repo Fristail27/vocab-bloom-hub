@@ -30,6 +30,7 @@ export enum ApiEndpointKeyE {
   word_history = 'word_history',
   word_datasets = 'word_datasets',
   word_dataset_history = 'word_dataset_history',
+  word_fields = 'word_fields',
   word_by_id = 'word_by_id',
   words = 'words',
   random = 'random',
@@ -537,6 +538,15 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words/{word}/datasets',
     responseType: 'PublicWordDatasetsV1ResT',
     params: [HEADWORD_PARAM],
+  },
+  {
+    key: ApiEndpointKeyE.word_fields,
+    slug: 'word-fields',
+    method: 'GET',
+    path: '/api/v1/words/{word}/datasets/{dataset}/fields',
+    clientPath: '/v1/words/{word}/datasets/{dataset}/fields',
+    responseType: 'PublicWordFieldsV1ResT',
+    params: [HEADWORD_PARAM, DATASET_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_dataset_history,

@@ -50,6 +50,7 @@ export const DATASET_FILE_NAMES = {
   // line per edit, with its values. Absent in a dataset nobody edited
   changes: 'vocab-bloom-hub-en-changes.jsonl',
   meaningEmbeddings: 'meaning-embeddings.jsonl',
+  schemaRecords: 'schema-records.jsonl',
   synchronization: 'vocab-bloom-hub-en-synchronization.jsonl',
 } as const;
 
