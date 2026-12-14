@@ -2044,6 +2044,10 @@
   "PublicWordSchemaV1T": {
     "type": "object",
     "properties": {
+      "template": {
+        "type": "string",
+        "description": "Catalog key when the dataset uses a built-in schema directly."
+      },
       "id": {
         "type": "integer",
         "description": "SQLite's built-in development dictionary has no pinned revision.",

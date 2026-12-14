@@ -515,6 +515,12 @@ dictionary uses the built-in English definition and returns null for the schema 
 revision. Use `wordFields(headword, dataset)` in the JavaScript SDK or
 `word_fields(headword, dataset)` in the Python SDK.
 
+For a built-in schema, `meta.schema.template` holds its catalog key. The website
+uses the standard dictionary card for these templates. Author-defined revisions,
+including copies edited from a template, omit this key. The word page displays
+their fields and option labels for the selected dataset, with each form's
+grammatical values beside its spelling.
+
 #### What a consumer does with it
 
 The mark and the history exist because the licenses of the data ask that a change is indicated,

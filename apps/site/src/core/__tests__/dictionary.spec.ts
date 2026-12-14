@@ -7,6 +7,7 @@ import {
   fetchDatasetHistory,
   fetchHeadwordHistory,
   fetchDatasetTerms,
+  fetchWordFields,
 } from '../dictionary';
 
 describe('word page API diagnostics', () => {
@@ -70,6 +71,25 @@ describe('word page API diagnostics', () => {
       code: 'ECONNREFUSED',
     });
   });
+  it('reads the requested spelling in one dataset and tolerates servers without the fields route', async () => {
+    const result = { meta: { dataset: 'tal' }, data: [] };
+    fetchMock
+      .mockResolvedValueOnce(Response.json(result))
+      .mockResolvedValueOnce(new Response('', { status: 404 }));
+    expect(await fetchWordFields('tara vel', 'tal')).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api.test/api/v1/words/tara%20vel/datasets/tal/fields',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
+    expect(await fetchWordFields('tara', 'old')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects fields returned for another dataset even if local word IDs coincide', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ meta: { dataset: 'other' }, data: [{ word_id: 1 }] }));
+    expect(await fetchWordFields('tara', 'tal')).toBeNull();
+  });
+
   it('rechecks visibility on every server render, including history and terms', async () => {
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [] })));
     await fetchHeadword('look');

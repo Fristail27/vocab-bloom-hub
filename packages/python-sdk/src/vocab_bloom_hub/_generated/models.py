@@ -406,6 +406,9 @@ class PublicWordSchemaEntityV1T(BaseModel):
 
 
 class PublicWordSchemaV1T(BaseModel):
+    template: str | None = Field(
+        None, description="Catalog key when the dataset uses a built-in schema directly."
+    )
     id: int | None = Field(
         ..., description="SQLite's built-in development dictionary has no pinned revision."
     )

@@ -219,6 +219,7 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
     const url = '/api/v1/words/ran/datasets/default/fields';
     const result = await request(server()).get(url).expect(200);
     validate('PublicWordDatasetsController_fields', 200, result.body);
+    expect(result.body.meta.schema.template).toBe('default');
     expect(result.body.data[0]).toMatchObject({
       word: 'run',
       entity: 'words',

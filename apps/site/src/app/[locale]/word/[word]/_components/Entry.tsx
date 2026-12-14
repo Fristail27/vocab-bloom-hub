@@ -1,6 +1,12 @@
 import { Origins } from '@/components/Origins';
 import React from 'react';
-import type { PublicChangeV1T, PublicWordV1MeaningT, PublicWordV1T } from 'server/types';
+import type {
+  PublicChangeV1T,
+  PublicSchemaEntryV1T,
+  PublicWordSchemaV1T,
+  PublicWordV1MeaningT,
+  PublicWordV1T,
+} from 'server/types';
 
 import { Flag } from '@/components/Flag';
 import { Pronounce } from '@/components/Pronounce';
@@ -8,6 +14,7 @@ import { entryDescription, foldedMeanings, meaningTitle } from '@/core/wordPage'
 import { Link } from '@/i18n/navigation';
 
 import styles from '../../word.module.scss';
+import { formCollection, SchemaFields, SchemaForms } from './SchemaFields';
 import { ForLanguage } from './TranslationLanguage';
 import type { TranslateT } from './translate';
 import { WordHistory } from './WordHistory';
@@ -133,6 +140,8 @@ const Meaning = ({ meaning, t }: MeaningP) => {
 
 type EntryP = {
   entry: PublicWordV1T;
+  record?: PublicSchemaEntryV1T;
+  schema?: PublicWordSchemaV1T;
   // the spelling the page is about: an entry of another spelling says its own
   headword: string;
   // what was changed in this entry on the instance (issue #531)
@@ -147,9 +156,12 @@ type EntryP = {
  * meanings, each with its definition first — and what is looked up less
  * often below, the forms and the history folded or small.
  */
-export const Entry = ({ entry, headword, changes, locale, t }: EntryP) => {
+export const Entry = ({ entry, headword, record, schema, changes, locale, t }: EntryP) => {
+  const entity = schema?.entities.find((item) => item.id === record?.entity);
+  const forms = entity && formCollection(entity);
   const grammar = grammarOf(entry, t);
-  const description = entryDescription(entry);
+  const description =
+    entity && record?.values[`${entity.id}-description`] === entry.description ? null : entryDescription(entry);
   const { shown, folded } = foldedMeanings(entry.meanings);
   const tags = [
     entry.language_register,
@@ -163,8 +175,12 @@ export const Entry = ({ entry, headword, changes, locale, t }: EntryP) => {
   return (
     <section className={styles.entry} data-testid={`entry-${entry.id}`}>
       <header className={styles.entryHead}>
-        <h2>{humanize(entry.part_of_speech)}</h2>
-        {/* "ran" leads to the verb "run", "TEST" to "Test" and "test": the entry names the word it is */}
+        <h2>
+          <bdi>
+            {entity && entry.part_of_speech === 'unclassified' ? entity.label : humanize(entry.part_of_speech)}
+          </bdi>
+        </h2>
+        {/* Several headwords can share the same spelling or inflected form. */}
         {entry.word !== headword && (
           <span className={styles.entrySpelling} data-testid="entry-spelling">
             <WordLink word={entry.word} />
@@ -196,6 +212,12 @@ export const Entry = ({ entry, headword, changes, locale, t }: EntryP) => {
           </p>
         )}
         {grammar.length > 0 && <p className={styles.grammar}>{grammar.join(' · ')}</p>}
+        {entity && record && (
+          <SchemaFields
+            fields={entity.fields.filter((field) => field !== forms?.field)}
+            values={record.values}
+          />
+        )}
         {entry.pattern && entry.pattern.length > 0 && (
           <p className={styles.grammar}>
             <span className={styles.label}>{t('patterns')}</span>
@@ -220,7 +242,8 @@ export const Entry = ({ entry, headword, changes, locale, t }: EntryP) => {
             </ol>
           </details>
         )}
-        {entry.forms.length > 0 && (
+        {forms && record && <SchemaForms {...forms} values={record.values[forms.field.id]} />}
+        {!entity && entry.forms.length > 0 && (
           <div className={styles.formsBlock}>
             <span className={styles.label}>{t('forms')}</span>
             <ul className={styles.forms}>
