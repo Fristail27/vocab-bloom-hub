@@ -1135,6 +1135,8 @@ export interface components {
       modified?: boolean;
     };
     PublicWordSchemaV1T: {
+      /** @description Catalog key when the dataset uses a built-in schema directly. */
+      template?: string;
       /** @description SQLite's built-in development dictionary has no pinned revision. */
       id: number | null;
       revision: number | null;

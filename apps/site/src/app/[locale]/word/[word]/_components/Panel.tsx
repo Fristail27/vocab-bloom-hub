@@ -1,7 +1,7 @@
 import { Origins } from '@/components/Origins';
 import { useTranslations } from 'next-intl';
 import React from 'react';
-import type { PublicChangeV1T } from 'server/types';
+import type { PublicChangeV1T, PublicWordFieldsV1ResT } from 'server/types';
 
 import { ReportMistake } from '@/components/ReportMistake';
 import { WordGraph } from '@/components/WordGraph';
@@ -19,6 +19,8 @@ import type { TranslateT } from './translate';
 
 type PanelP = {
   panel: WordPanelT;
+  headword: string;
+  fields: PublicWordFieldsV1ResT | null;
   selectedDataset?: string;
   /** What was changed on the instance in the entries of the panel (issue #531) */
   history: PublicChangeV1T[];
@@ -33,9 +35,22 @@ type PanelP = {
  * A dataset's own account of the headword (issue #538): the terms it comes
  * under, its translations, spellings and entries. The server renders only the selected panel on each navigation.
  */
-export const Panel = ({ panel, selectedDataset, history, locale, t, termsNames, languageLabel }: PanelP) => {
+export const Panel = ({
+  panel,
+  headword,
+  fields,
+  selectedDataset,
+  history,
+  locale,
+  t,
+  termsNames,
+  languageLabel,
+}: PanelP) => {
   const p = useTranslations('provenance');
   const { entries, terms } = panel;
+  // Built-in templates already use the native grammar and form presentation.
+  const custom = fields?.meta.schema.template ? null : fields;
+  const records = new Map(custom?.data.map((record) => [record.word_id, record]));
   // the other spellings of the headword, but for the ones the panel itself shows the entries of
   const shown = new Set(entries.map((entry) => entry.word));
   const variants = panel.variants.filter((variant) => !shown.has(variant));
@@ -86,7 +101,7 @@ export const Panel = ({ panel, selectedDataset, history, locale, t, termsNames, 
             key={`${panel.dataset}:${panel.word}`}
             dataset={panel.dataset}
             datasetTitle={panel.title}
-            headword={panel.word}
+            headword={headword}
             license={license}
             entries={entries.map((entry) => ({
               id: entry.id,
@@ -113,7 +128,7 @@ export const Panel = ({ panel, selectedDataset, history, locale, t, termsNames, 
       </div>
       <WordGraph
         key={`${panel.dataset}:${panel.word}`}
-        word={panel.word}
+        word={headword}
         dataset={panel.dataset}
         entries={graphEntries(entries)}
       />
@@ -121,7 +136,9 @@ export const Panel = ({ panel, selectedDataset, history, locale, t, termsNames, 
         <Entry
           key={entry.id}
           entry={entry}
-          headword={panel.word}
+          headword={headword}
+          record={records.get(entry.id)}
+          schema={custom?.meta.schema}
           changes={changesOfEntry(history, entry)}
           locale={locale}
           t={t}

@@ -14,6 +14,8 @@ test.describe('word pages', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'run' })).toBeVisible();
     // one seeded entry: the verb, with its meaning and the synonym link
     await expect(page.getByRole('heading', { level: 2, name: 'verb' })).toBeVisible();
+    await expect(page.getByText('past simple', { exact: true })).toBeVisible();
+    await expect(page.getByText('form_of_word', { exact: true })).toHaveCount(0);
     await expect(page.getByText('to move fast').first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'sprint' })).toHaveAttribute('href', /\/en\/word\/sprint$/);
     // where the data comes from is a note over the entries (issue #538): the source,

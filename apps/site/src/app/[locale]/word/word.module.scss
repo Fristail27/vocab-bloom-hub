@@ -543,6 +543,78 @@
   }
 }
 
+.schemaFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 14px 0;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+
+  > div {
+    min-width: 0;
+  }
+
+  dt {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+
+  dd {
+    margin: 2px 0 0;
+  }
+
+  ol {
+    margin: 0;
+    padding-inline-start: 1.4em;
+  }
+
+  .schemaFields {
+    margin: 4px 0;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--border);
+  }
+}
+
+.schemaForms {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+
+  > ol {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: flex;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 6px 20px;
+      padding: 10px 0;
+
+      + li {
+        border-top: 1px solid var(--border);
+      }
+
+      > .schemaFields {
+        margin: 0;
+        &:first-child {
+          display: block;
+          flex: 0 1 9rem;
+        }
+      }
+    }
+  }
+
+  .formWord {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
 .formsBlock {
   display: flex;
   flex-wrap: wrap;

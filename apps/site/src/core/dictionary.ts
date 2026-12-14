@@ -7,6 +7,7 @@ import type {
   PublicMetaV1ResT,
   PublicWordDatasetV1T,
   PublicWordDatasetsV1ResT,
+  PublicWordFieldsV1ResT,
   PublicWordV1ResT,
 } from 'server/types';
 
@@ -121,6 +122,24 @@ export const fetchHeadwordDatasets = async (word: string): Promise<PublicWordDat
     return ((await res.json()) as PublicWordDatasetsV1ResT).data;
   } catch {
     return [];
+  }
+};
+
+/** A server without the fields endpoint can still serve the ordinary word card. */
+export const fetchWordFields = async (
+  word: string,
+  dataset: string,
+): Promise<PublicWordFieldsV1ResT | null> => {
+  const path = `/v1/words/${encodeURIComponent(word)}/datasets/${encodeURIComponent(dataset)}/fields`;
+  try {
+    const res = await getWithOneRetry((signal) =>
+      fetch(`${serverApiBase()}${path}`, { headers: internalApiHeaders(), cache: 'no-store', signal }),
+    );
+    if (!res.ok) return null;
+    const result = (await res.json()) as PublicWordFieldsV1ResT;
+    return result.meta.dataset === dataset ? result : null;
+  } catch {
+    return null;
   }
 };
 

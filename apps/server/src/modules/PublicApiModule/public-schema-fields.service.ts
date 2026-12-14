@@ -120,6 +120,7 @@ export class PublicSchemaFieldsService {
           ...(await this.meta.termsOf(dataset)),
           variants: resolved.variants,
           schema: {
+            ...(schema.template_key && { template: schema.template_key }),
             id: schema.schema_id,
             revision: schema.revision,
             name: schema.definition.name,

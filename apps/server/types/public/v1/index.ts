@@ -354,6 +354,8 @@ export type PublicSchemaEntryV1T = PublicEntryRefV1T & {
 };
 
 export type PublicWordSchemaV1T = {
+  /** Catalog key when the dataset uses a built-in schema directly. */
+  template?: string;
   /** SQLite's built-in development dictionary has no pinned revision.
    * @asType integer
    * @nullable
