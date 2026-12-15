@@ -93,7 +93,7 @@ test('selector bounds selection, and partial/closed targets never display fallba
   await page.locator('summary').filter({ hasText: 'Dictionaries' }).click();
   for (const name of ['aa', 'bb', 'cc']) await page.getByRole('checkbox', { name, exact: true }).check();
   await expect(page.getByRole('checkbox', { name: 'dd', exact: true })).toBeDisabled();
-  await page.getByRole('checkbox', { name: 'Active dictionary (default)', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'First dictionary', exact: true }).uncheck();
   await expect(page.getByRole('checkbox', { name: 'dd', exact: true })).toBeEnabled();
   await page.route('**/api/v1/search?**', (route) =>
     route.fulfill({ status: 404, json: { error: true, message: 'dataset_not_found' } }),

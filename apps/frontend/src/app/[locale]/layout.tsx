@@ -1,3 +1,4 @@
+import { EDITED_DATASET_COOKIE } from '@/components/EditedDataset/cookie';
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
@@ -72,7 +73,10 @@ export default async function RootLayout({ children, params }: RootLayoutP) {
             <Provider theme={theme} isAuth={isAuth}>
               <NextIntlClientProvider messages={messages}>
                 <Suspense fallback={null}>
-                  <EditedDatasetProvider initial={datasets && !('error' in datasets) ? datasets : undefined}>
+                  <EditedDatasetProvider
+                    initialChoice={cookieStore.get(EDITED_DATASET_COOKIE)?.value}
+                    initial={datasets && !('error' in datasets) ? datasets : undefined}
+                  >
                     <Header />
                     <main className={styles.mainContainer}>{children}</main>
                     <Footer settings={settings} update={update} />

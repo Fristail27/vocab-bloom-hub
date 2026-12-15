@@ -46,6 +46,7 @@ describe('embedding file publication on PostgreSQL', () => {
     );
     await source.transaction((em) => bindTemplate(em, id, 'default'));
     target = dictionaryConnection(source, id);
+    source = dictionaryConnection(source, defaultId);
     process.env.DATABASE_URL = configured;
     dir = await mkdtemp(join(tmpdir(), 'vbh-transfer-pg-'));
   });

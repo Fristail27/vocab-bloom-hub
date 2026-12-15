@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   PublicChangeV1T,
   PublicHeadwordHistoryV1ResT,
-  PublicHeadwordV1ResT,
+  PublicDatasetsV1ResT,
   PublicMetaV1ResT,
   PublicWordDatasetV1T,
   PublicWordDatasetsV1ResT,
@@ -12,11 +12,10 @@ import type {
 } from 'server/types';
 
 import { serverApiBase } from './apiBase';
-import { DatasetTermsT, OWN_DATASET_TERMS } from './datasetTerms';
+import { DatasetTermsT } from './datasetTerms';
 import { getWithOneRetry, internalApiHeaders } from './internalApi';
 
-// Recheck the API on every render: a dataset can be closed or the active
-// dataset switched. ISR/data-cache copies must not keep serving old tabs.
+// Recheck visibility on each render so cached pages do not expose closed dictionaries.
 // Keep enough detail to correlate a failed render with the API request log,
 // without logging the internal token, response body or connection URL.
 const logHeadwordFailure = (path: string, details: Record<string, unknown>): void => {
@@ -43,87 +42,45 @@ export class DictionaryUnavailableError extends Error {
   }
 }
 
-export type HeadwordResultT =
-  { kind: 'found'; result: PublicHeadwordV1ResT } | { kind: 'not_found' } | { kind: 'unavailable' };
-
-/** GET /api/v1/words/{word}: every entry of a headword, or why there is none */
-export const fetchHeadword = async (word: string): Promise<HeadwordResultT> => {
-  const path = `/v1/words/${encodeURIComponent(word)}`;
+export const fetchHeadwordDatasets = async (word: string): Promise<PublicWordDatasetV1T[] | null> => {
+  const path = `/v1/words/${encodeURIComponent(word)}/datasets`;
   try {
-    // the site's own traffic (internalApi.ts): not counted against the public
-    // budget with INTERNAL_API_TOKEN set; transient failures get one retry
     const res = await getWithOneRetry((signal) =>
-      fetch(`${serverApiBase()}${path}`, {
-        headers: internalApiHeaders(),
-        cache: 'no-store',
-        signal,
-      }),
+      fetch(`${serverApiBase()}${path}`, { headers: internalApiHeaders(), cache: 'no-store', signal }),
     );
-    if (res.status === 404) return { kind: 'not_found' };
+    if (res.status === 404) return [];
     if (!res.ok) {
       logHeadwordFailure(path, {
         status: res.status,
         request_id: res.headers.get('x-request-id'),
         retry_after: res.headers.get('retry-after'),
       });
-      return { kind: 'unavailable' };
+      return null;
     }
-
-    return { kind: 'found', result: (await res.json()) as PublicHeadwordV1ResT };
+    return ((await res.json()) as PublicWordDatasetsV1ResT).data;
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     logHeadwordFailure(path, {
       error: error instanceof Error ? error.name : 'UnknownError',
       code: cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined,
     });
-    return { kind: 'unavailable' };
+    return null;
   }
 };
 
-/**
- * GET /api/v1/words/{word}/history: what was changed on the instance in the
- * entries of a headword (issue #531). The page stands without it: no answer
- * is an empty history, the entries still say that they were changed.
- */
-export const fetchHeadwordHistory = async (word: string): Promise<PublicChangeV1T[]> => {
+export const fetchPublicDatasets = async (): Promise<PublicDatasetsV1ResT['data'] | null> => {
   try {
     const res = await getWithOneRetry((signal) =>
-      fetch(`${serverApiBase()}/v1/words/${encodeURIComponent(word)}/history`, {
-        headers: internalApiHeaders(),
-        cache: 'no-store',
-        signal,
-      }),
+      fetch(`${serverApiBase()}/v1/datasets`, { headers: internalApiHeaders(), cache: 'no-store', signal }),
     );
-    if (!res.ok) return [];
-
-    return ((await res.json()) as PublicHeadwordHistoryV1ResT).data;
+    return res.ok ? ((await res.json()) as PublicDatasetsV1ResT).data : null;
   } catch {
-    return [];
+    return null;
   }
 };
 
-/**
- * GET /api/v1/words/{word}/datasets: the headword as every dataset of the
- * instance has it, a group per dataset (issue #538). The page stands without
- * it: no answer — no dataset holds the word, the read failed, a server that
- * has no such route — is no group, and the page shows the served dataset.
- */
-export const fetchHeadwordDatasets = async (word: string): Promise<PublicWordDatasetV1T[]> => {
-  try {
-    const res = await getWithOneRetry((signal) =>
-      fetch(`${serverApiBase()}/v1/words/${encodeURIComponent(word)}/datasets`, {
-        headers: internalApiHeaders(),
-        cache: 'no-store',
-        signal,
-      }),
-    );
-    if (!res.ok) return [];
-
-    return ((await res.json()) as PublicWordDatasetsV1ResT).data;
-  } catch {
-    return [];
-  }
-};
+export const firstPublicDataset = async (): Promise<string | undefined> =>
+  (await fetchPublicDatasets())?.[0]?.dataset;
 
 /** A server without the fields endpoint can still serve the ordinary word card. */
 export const fetchWordFields = async (
@@ -161,9 +118,9 @@ export const fetchDatasetHistory = async (word: string, dataset: string): Promis
 };
 
 /** GET /api/v1/random: the headword of a random base-form entry, null when the API does not answer */
-export const fetchRandomWord = async (): Promise<string | null> => {
+export const fetchRandomWord = async (dataset: string): Promise<string | null> => {
   try {
-    const res = await fetch(`${serverApiBase()}/v1/random`, {
+    const res = await fetch(`${serverApiBase()}/v1/random?dataset=${encodeURIComponent(dataset)}`, {
       headers: internalApiHeaders(),
       cache: 'no-store',
     });
@@ -176,18 +133,18 @@ export const fetchRandomWord = async (): Promise<string | null> => {
 };
 
 /** GET /api/v1/meta, reduced to the terms of the data; the project's own when the API does not say */
-export const fetchDatasetTerms = async (): Promise<DatasetTermsT> => {
+export const fetchDatasetTerms = async (dataset: string): Promise<DatasetTermsT | null> => {
   try {
     const res = await getWithOneRetry((signal) =>
-      fetch(`${serverApiBase()}/v1/meta`, {
+      fetch(`${serverApiBase()}/v1/meta?dataset=${encodeURIComponent(dataset)}`, {
         headers: internalApiHeaders(),
         cache: 'no-store',
         signal,
       }),
     );
-    if (!res.ok) return OWN_DATASET_TERMS;
+    if (!res.ok) return null;
     const { data } = (await res.json()) as PublicMetaV1ResT;
-    if (!data.source) return OWN_DATASET_TERMS;
+    if (!data.source) return null;
     return {
       ...(data.title && { title: data.title }),
       source: data.source,
@@ -201,6 +158,6 @@ export const fetchDatasetTerms = async (): Promise<DatasetTermsT> => {
       description: data.description ?? null,
     };
   } catch {
-    return OWN_DATASET_TERMS;
+    return null;
   }
 };

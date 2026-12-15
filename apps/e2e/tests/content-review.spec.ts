@@ -38,10 +38,10 @@ test('checks a definition independently, finds it by review status, and detects 
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/en/managing/edit-word/${id}\\?dataset=default$`));
   await expect(definition.getByText('Checked', { exact: true })).toBeVisible();
-  const word = await (await request.get(`${API_URL}/en/${id}`)).json();
+  const word = await (await request.get(`${API_URL}/en/${id}?dataset=default`)).json();
   expect(
     (
-      await request.patch(`${API_URL}/en/word/meaning`, {
+      await request.patch(`${API_URL}/en/word/meaning?dataset=default`, {
         data: { id: word.meanings[0].id, definition: 'a changed definition' },
       })
     ).ok(),

@@ -59,7 +59,7 @@ describe('alternative spellings at headword level (#575)', () => {
     expect(JSON.parse(JSON.stringify(raw))).toEqual(JSON.parse(JSON.stringify(entities)));
     for (const word of raw) {
       expect(prepareWordFromDB(word).alternatives).toEqual(['Luma', 'lumah']);
-      expect(toPublicSearchWord(word).alternatives).toEqual(['Luma', 'lumah']);
+      expect(toPublicSearchWord(word, { source: 'vocab-bloom-hub' }).alternatives).toEqual(['Luma', 'lumah']);
       expect(prepareWordForDataSet(word).alternatives).toEqual(['Luma', 'lumah']);
       expect(fullWordSnapshot(word).alternatives).toEqual(['Luma', 'lumah']);
     }

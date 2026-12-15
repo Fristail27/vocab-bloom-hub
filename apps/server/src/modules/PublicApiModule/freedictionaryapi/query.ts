@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { Request } from 'express';
 
 export const freeDictionaryQuery = (req: Request): URLSearchParams =>
-  new URLSearchParams((req.originalUrl ?? req.url).split('?').slice(1).join('?'));
+  new URLSearchParams((req.url ?? req.originalUrl).split('?').slice(1).join('?'));
 export function freeDictionaryBoolean(query: URLSearchParams, name: string): boolean {
   const value = query.get(name); // The first occurrence wins, as in upstream Poem.
   if (value === null || value === 'false') return false;

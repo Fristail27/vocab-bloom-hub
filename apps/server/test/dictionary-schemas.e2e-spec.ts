@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import type { SchemaDefinitionT, SchemaFieldT, SchemaTemplateSummaryT } from '../types/dictionary-schema';
 import { DATASET_CATALOG } from '../core/constants/dataset_catalog';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -21,6 +22,7 @@ describe('dictionary schemas (#690)', () => {
     app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
   afterAll(async () => {
     await app?.close();

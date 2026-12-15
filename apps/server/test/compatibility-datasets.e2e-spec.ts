@@ -68,6 +68,7 @@ describe('compatibility responses from every dataset', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     for (const word of ['glimmer', 'Polish', 'polish', 'literal%20word']) await add(word);
     if (checkIsPostgres()) {
       await request(server())
@@ -109,11 +110,11 @@ describe('compatibility responses from every dataset', () => {
     for (const prefix of [dictionary, dictionary.replace('/v2/', '/v1/'), free]) {
       for (const word of ['glimmer', 'glimmered', 'Polish', 'literal%20word']) {
         const url = `${prefix}/${encodeURIComponent(word)}`;
-        const ordinary = await request(server()).get(url).expect(200);
+        const ordinary = await request(server()).get(url).query({ dataset: 'default' }).expect(200);
         const all = await request(server()).get(`${url}/datasets`).expect(200);
         expect(all.body.data.find((g: { dataset: string }) => g.dataset === 'default')).toMatchObject({
           dataset: 'default',
-          active: true,
+
           status: 200,
           response: ordinary.body,
         });
@@ -127,7 +128,7 @@ describe('compatibility responses from every dataset', () => {
   });
 
   it('retains groups on a miss in each adapter format and never borrows active terms', async () => {
-    const missing = await request(server()).get(`${dictionary}/not-a-fixture`).expect(404);
+    const missing = await request(server()).get(`${dictionary}/not-a-fixture?dataset=default`).expect(404);
     const all = await request(server()).get(`${dictionary}/not-a-fixture/datasets`).expect(200);
     expect(all.body.meta.found).toBe(0);
     for (const group of all.body.data) expect(group).toMatchObject({ status: 404, response: missing.body });
@@ -184,17 +185,17 @@ describe('compatibility responses from every dataset', () => {
     'reads inactive schemas, their own terms and their newest edits without activation',
     async () => {
       const registry = app.get(DatasetsService);
-      expect(registry.getActive().name).toBe('default');
+
       const before = await request(server()).get(`${dictionary}/glimmer/datasets`).expect(200);
       const groups = (before.body as DictionaryApiV2DatasetsResT).data;
       const own = groups.find((g) => g.dataset === INACTIVE)!;
-      expect(own).toMatchObject({ active: false, source: INACTIVE, license: 'CC0-1.0', status: 200 });
+      expect(own).toMatchObject({ source: INACTIVE, license: 'CC0-1.0', status: 200 });
       if (own.status !== 200) throw new Error('inactive dataset should hold the word');
       expect(own.response[0].meanings[0].definitions[0].definition).toBe('A definition from another dataset.');
       expect(own.response[0].vocabBloom).toMatchObject({ dataset: INACTIVE, source: INACTIVE, modified: true });
       const otherOnly = await request(server()).get(`${dictionary}/inactiveonly/datasets`).expect(200);
       expect(otherOnly.body.meta.found).toBe(1);
-      await request(server()).get(`${dictionary}/inactiveonly`).expect(404);
+      await request(server()).get(`${dictionary}/inactiveonly?dataset=default`).expect(404);
 
       const dataset = (await registry.installed()).find((d) => d.name === INACTIVE)!;
       const db = await registry.reader(dataset);
@@ -213,7 +214,6 @@ describe('compatibility responses from every dataset', () => {
         .expect(200);
       expect(changed.headers.etag).not.toBe(before.headers.etag);
       expect(changed.headers['last-modified']).toBe('Sun, 02 Jan 2050 03:04:05 GMT');
-      expect(registry.getActive().name).toBe('default');
 
       // The wrapper's nested object uses the same free-dictionary reader on the inactive schema.
       const comparison = await request(server()).get(`${free}/glimmer/datasets?translations=true`).expect(200);
@@ -221,7 +221,7 @@ describe('compatibility responses from every dataset', () => {
         (g) => g.dataset === INACTIVE,
       )!;
       expect(inactive.response.entries[0].senses[0].definition).toBe('A definition from another dataset.');
-      expect(inactive.response.vocabBloom.active).toBe(false);
+      expect(inactive.response.vocabBloom.dataset).toBe(INACTIVE);
     },
   );
 
@@ -274,17 +274,8 @@ describe('compatibility responses from every dataset', () => {
           .set(auth)
           .expect(200);
         expect((await registry.find(INACTIVE)).is_public).toBe(false);
-        const activate = await request(server())
-          .post(`/api/en/datasets/${INACTIVE}/activate`)
-          .set(auth)
-          .expect(409);
-        expect(activate.body.message).toBe('dataset_is_closed');
-        const active = await request(server())
-          .patch('/api/en/datasets/default/visibility')
-          .set(auth)
-          .send({ is_public: false })
-          .expect(409);
-        expect(active.body.message).toBe('dataset_active_must_be_public');
+        await request(server()).get('/api/v1/meta').query({ dataset: INACTIVE }).expect(404);
+        await request(server()).get('/api/v1/meta?dataset=default').expect(200);
       } finally {
         await request(server())
           .patch(`/api/en/datasets/${INACTIVE}/visibility`)
@@ -307,7 +298,7 @@ describe('compatibility responses from every dataset', () => {
     const limited = await request(server()).get(`${free}/glimmer/datasets`).expect(429);
     expect(limited.headers['content-type']).toContain('text/plain');
     expect(limited.headers['retry-after']).toBeDefined();
-    await request(server()).get('/api/v1/words/glimmer').expect(429);
+    await request(server()).get('/api/v1/words/glimmer?dataset=default').expect(429);
     process.env.INTERNAL_API_TOKEN = 'compatibility-fixture-token';
     await request(server())
       .get(`${dictionary}/glimmer/datasets`)

@@ -23,7 +23,8 @@ const takeDatasetParam = (req: Request): string | null => {
   const path = req.url.slice(0, mark);
   const params = new URLSearchParams(req.url.slice(mark + 1));
   if (!params.has(DATASET_QUERY_PARAM)) return null;
-  const named = params.get(DATASET_QUERY_PARAM) ?? '';
+  const names = params.getAll(DATASET_QUERY_PARAM);
+  const named = names.length === 1 ? names[0] : '';
   params.delete(DATASET_QUERY_PARAM);
   const rest = params.toString();
   req.url = rest ? `${path}?${rest}` : path;
@@ -34,8 +35,13 @@ const takeDatasetParam = (req: Request): string | null => {
 export const datasetScopeMiddleware =
   (datasets: DatasetsService) =>
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const path = requestPath(req);
-    if (!isDatasetScopedPath(path)) return next();
+    const path = requestPath(req).replace(/\/+$/, '').toLowerCase();
+    if (req.method === 'OPTIONS') return next();
+    const singlePublic =
+      /^\/api\/v1\/(meta|random|words(?:\/[^/]+(?:\/(?!datasets(?:\/|$))[^/]+)?)?)$/.test(path) ||
+      /^\/api\/compat\/[^/]+\/v\d+\/(languages|entries\/[^/]+\/[^/]+)$/.test(path);
+    if (!singlePublic && !isDatasetScopedPath(path)) return next();
+    if (!singlePublic && !(await isAdminRequest(req))) return next();
     const named = takeDatasetParam(req);
     const writing = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
     const writesDictionary =
@@ -44,18 +50,15 @@ export const datasetScopeMiddleware =
       path !== '/api/en/changes/forget-author' &&
       (!path.startsWith('/api/en/suggestions/') || path.endsWith('/apply'));
 
-    if (!named && (!writesDictionary || !datasets.getActive().own)) return next();
-    if (!(await isAdminRequest(req))) return next();
-    if (named && !DATASET_TARGET_PATTERN.test(named))
+    if (!named || !DATASET_TARGET_PATTERN.test(named))
       return next(new BadRequestException(ErrorCodes.dataset_name_invalid));
 
     try {
-      const dataset = named ? await datasets.find(named) : datasets.getActive();
-      if (writesDictionary) await datasets.requireEnglishStorage(dataset);
-      if (dataset.id === datasets.getActive().id) return next();
+      const dataset = singlePublic ? (await datasets.selectPublic([named]))[0] : await datasets.find(named);
+      if (!singlePublic && writesDictionary) await datasets.requireEnglishStorage(dataset);
       const dataSource = await datasets.reader(dataset);
-      // an edit of a dataset that is not served changes what the reads of every dataset answer
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (singlePublic) res.setHeader('X-Dataset', dataset.name);
+      if (!singlePublic && writing) {
         res.once('finish', () => {
           if (res.statusCode < 400) datasets.contentChanged(dataset);
         });

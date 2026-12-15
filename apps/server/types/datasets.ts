@@ -49,7 +49,6 @@ export type DatasetT = {
   notice: string | null;
   /** The text of a license of the owner's own, in full; null for a license named by its link */
   license_text: string | null;
-  active: boolean;
   is_default: boolean;
   /** When the dataset was installed; null while it is not */
   created_at: string | null;
@@ -59,7 +58,6 @@ export type DatasetT = {
 export type DatasetsListT = {
   /** false on SQLite: one dataset, no creating, switching or deleting */
   supported: boolean;
-  active: string;
   datasets: DatasetT[];
 };
 

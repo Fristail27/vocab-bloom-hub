@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -40,6 +41,7 @@ describe('Structured logging (e2e, issue #280)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     log.lines.length = 0;
   };
 
@@ -51,7 +53,7 @@ describe('Structured logging (e2e, issue #280)', () => {
 
   it('writes one JSON line per request: id, method, url, status, duration — and echoes the id', async () => {
     await boot();
-    const res = await request(server()).get('/api/v1/meta?x=1').expect(200);
+    const res = await request(server()).get('/api/v1/meta?x=1&dataset=default').expect(200);
 
     const id = res.headers['x-request-id'];
     expect(id).toMatch(UUID);
@@ -60,24 +62,27 @@ describe('Structured logging (e2e, issue #280)', () => {
     const [line] = lines;
     expect(line).toMatchObject({
       level: 'info',
-      req: { id, method: 'GET', url: '/api/v1/meta?x=1' },
+      req: { id, method: 'GET', url: '/api/v1/meta?x=1&dataset=default' },
       res: { statusCode: 200 },
     });
     expect(typeof line.responseTime).toBe('number');
     expect(typeof line.time).toBe('string');
-    expect(line.msg).toMatch(/^GET \/api\/v1\/meta\?x=1 200 \d+ms$/);
+    expect(line.msg).toMatch(/^GET \/api\/v1\/meta\?x=1&dataset=default 200 \d+ms$/);
     // the request is described once; its headers are not part of it
     expect(line.req.headers).toBeUndefined();
   });
 
   it('reuses a well-formed X-Request-Id from the proxy or client, replaces anything else', async () => {
     await boot();
-    const reused = await request(server()).get('/api/v1/meta').set('X-Request-Id', 'edge-7f3a.1').expect(200);
+    const reused = await request(server())
+      .get('/api/v1/meta?dataset=default')
+      .set('X-Request-Id', 'edge-7f3a.1')
+      .expect(200);
     expect(reused.headers['x-request-id']).toBe('edge-7f3a.1');
     expect(requestLines()[0].req.id).toBe('edge-7f3a.1');
 
     const replaced = await request(server())
-      .get('/api/v1/meta')
+      .get('/api/v1/meta?dataset=default')
       .set('X-Request-Id', 'not a valid id')
       .expect(200);
     expect(replaced.headers['x-request-id']).toMatch(UUID);
@@ -95,7 +100,7 @@ describe('Structured logging (e2e, issue #280)', () => {
   it('never logs the authorization header or the admin cookie', async () => {
     await boot();
     await request(server())
-      .get('/api/en/words?page=1')
+      .get('/api/en/words?page=1&dataset=default')
       .set('Authorization', 'Bearer secret-token-value')
       .set('Cookie', 'bearer=secret-cookie-value')
       .expect(401);
@@ -116,7 +121,7 @@ describe('Structured logging (e2e, issue #280)', () => {
         },
       }),
     );
-    const res = await request(server()).get('/api/v1/meta').expect(500);
+    const res = await request(server()).get('/api/v1/meta?dataset=default').expect(500);
     const id = res.headers['x-request-id'];
 
     const errors = log.json().filter((line) => line.level === 'error');
@@ -130,6 +135,6 @@ describe('Structured logging (e2e, issue #280)', () => {
     expect(filterLine?.err.stack).toContain('Error: meta exploded');
     const requestLine = errors.find((line) => line.req !== undefined);
     expect(requestLine).toMatchObject({ req: { id }, res: { statusCode: 500 } });
-    expect(requestLine?.msg).toMatch(/^GET \/api\/v1\/meta 500 \d+ms$/);
+    expect(requestLine?.msg).toMatch(/^GET \/api\/v1\/meta\?dataset=default 500 \d+ms$/);
   });
 });

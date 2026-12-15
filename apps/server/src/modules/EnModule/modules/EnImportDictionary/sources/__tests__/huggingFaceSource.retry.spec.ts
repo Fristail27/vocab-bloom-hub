@@ -42,6 +42,27 @@ describe('HuggingFaceDatasetSource downloads (issue #268)', () => {
     jest.restoreAllMocks();
   });
 
+  it('fetches language shards before installation and reads them from disk during the transaction', async () => {
+    const name = 'vocab-bloom-hub-en-meaning-translations.ru.jsonl';
+    const words = 'vocab-bloom-hub-en-words.jsonl';
+    const manifest = { version: '1.0', files: { [words]: { lines: 1 }, [name]: { lines: 1 } } };
+    fetchMock
+      .mockResolvedValueOnce(textResponse(JSON.stringify(manifest)))
+      .mockResolvedValueOnce(textResponse('word'))
+      .mockResolvedValueOnce(textResponse('translation'));
+    const source = new HuggingFaceDatasetSource(logger, { attempts: 1 });
+    try {
+      await source.readManifest();
+      await source.prefetch(sink());
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      const file = await source.acquireFile(name, sink());
+      expect(await readFile(file.path, 'utf8')).toBe('translation');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      await source.dispose();
+    }
+  });
+
   it('retries a failed download and succeeds on a later attempt', async () => {
     fetchMock
       .mockRejectedValueOnce(new Error('ECONNRESET'))

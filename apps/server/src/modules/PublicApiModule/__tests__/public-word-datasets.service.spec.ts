@@ -87,7 +87,6 @@ describe('a headword read from every dataset', () => {
         return withDatasetScope({ dataset, dataSource, manager: dataSource.manager }, () => work(dataset));
       },
       publiclyReadable: async () => datasets.filter((dataset) => dataset.is_public),
-      getActive: () => datasets[0],
       reader: async (dataset: Dataset) => (dataset.name === 'default' ? own : wordnet),
       changedAt: async () => changedAt,
       onActiveChanged: () => undefined,
@@ -134,7 +133,6 @@ describe('a headword read from every dataset', () => {
         licenses: [],
         // the name for a reader (issue #540): the catalog's for a dataset of the catalog
         title: 'Vocab Bloom Hub English dataset',
-        active: true,
         source: 'vocab-bloom-hub',
         // the version of a dataset is the registry's, what its file said; never the settings'
         dataset_version: '1.0.0',
@@ -151,7 +149,6 @@ describe('a headword read from every dataset', () => {
         origins: [],
         licenses: [],
         title: 'Princeton WordNet 3.1',
-        active: false,
         source: 'princeton-wordnet',
         dataset_version: '3.1',
         license: 'WordNet',

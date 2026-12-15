@@ -12,7 +12,7 @@ import type { SnippetLanguageT, SnippetRequestT } from '../types';
 const client = (origin: string): string[] => [
   'from vocab_bloom_hub import VocabBloomClient',
   '',
-  `client = VocabBloomClient("${origin}")`,
+  `client = VocabBloomClient("${origin}", dataset="default")`,
 ];
 
 const BY_SLUG: Record<string, (request: SnippetRequestT) => string> = {

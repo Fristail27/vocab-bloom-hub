@@ -84,6 +84,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     dataSource = app.get(DataSource);
 
     const held = (await list()).datasets.filter(
@@ -107,7 +108,6 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     else process.env.PUBLIC_API_RATE_LIMIT = rateLimit;
     if (!owned) return;
     // whatever failed above, the instance goes back to what it served and the test datasets go
-    await request(server()).post('/api/en/datasets/default/activate').set(auth);
     for (const name of [NAME, IMPORTED]) {
       await request(server()).delete(`/api/en/datasets/${name}`).set(auth);
     }
@@ -140,7 +140,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         installed: true,
         source: 'princeton-wordnet',
         license: 'WordNet',
-        active: false,
+
         is_default: false,
         version: null,
       }),
@@ -158,7 +158,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     // installed twice is installed once; a name the catalog does not have is no dataset
     expect((await app.get(DatasetsService).install(NAME)).id).toBe(created.id);
     await expect(app.get(DatasetsService).install('wiktionary_en')).rejects.toThrow('dataset_name_invalid');
-    await expect(app.get(DatasetsService).install('default')).rejects.toThrow('dataset_name_invalid');
+    expect((await app.get(DatasetsService).install('default')).name).toBe('default');
   });
 
   it('preserves existing public datasets when applying the visibility migration', async () => {
@@ -188,9 +188,6 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
   it('serves the active dataset only: a word written to one is not in the other', async () => {
     const before = await (await reader('default')).query(`SELECT count(*)::int AS n FROM "en_words"`);
 
-    const activated = await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-    expect(activated.body).toEqual(expect.objectContaining({ name: NAME, active: true }));
-    expect((await list()).active).toBe(NAME);
     const owner = await app.get(DatasetsService).find(NAME);
     const physical = 'vbh_ds_' + owner.id + '_words';
     expect(await dataSource.query('SELECT to_regclass($1)::text AS name', ['public.' + physical])).toEqual([
@@ -198,12 +195,13 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     ]);
 
     // an empty dataset: nothing of the default one shows through
-    await request(server()).get(`/api/v1/words/${HEADWORD}`).expect(404);
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    await request(server()).get(`/api/v1/words/${HEADWORD}`).query({ dataset: NAME }).expect(404);
+    const meta = await request(server()).get('/api/v1/meta').query({ dataset: NAME }).expect(200);
     expect(meta.body.data.counts.entries).toBe(0);
 
     await request(server())
       .post('/api/en/add/word')
+      .query({ dataset: NAME })
       .set(auth)
       .send({
         word: HEADWORD,
@@ -224,7 +222,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         short_translations: [],
       })
       .expect(201);
-    const found = await request(server()).get(`/api/v1/words/${HEADWORD}`).expect(200);
+    const found = await request(server()).get(`/api/v1/words/${HEADWORD}`).query({ dataset: NAME }).expect(200);
     expect(found.body.data[0].word).toBe(HEADWORD);
     expect(await (await reader(NAME)).query(`SELECT count(*)::int AS n FROM "en_words"`)).toEqual([{ n: 1 }]);
     // the history of the edit lies with the dataset it was made in, and nowhere else (issue #531)
@@ -237,14 +235,13 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     );
 
     // …and back: the default dataset never saw the word, its rows are what they were
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
     expect(await dataSource.query('SELECT current_schema() AS s')).toEqual([{ s: 'public' }]);
-    await request(server()).get(`/api/v1/words/${HEADWORD}`).expect(404);
+    await request(server()).get(`/api/v1/words/${HEADWORD}`).query({ dataset: 'default' }).expect(404);
     expect(await (await reader('default')).query(`SELECT count(*)::int AS n FROM "en_words"`)).toEqual(before);
     const setting = await dataSource.query(
       `SELECT "value" FROM "public"."settings" WHERE "field" = 'active_dataset'`,
     );
-    expect(setting).toEqual([{ value: 'default' }]);
+    expect(setting).toEqual([]);
   });
 
   it('projects an inactive schema through both compatibility adapters without switching it', async () => {
@@ -252,22 +249,20 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     const freeUrl = `/api/compat/freedictionaryapi/v1/entries/en/${HEADWORD}`;
     const comparison = await request(server()).get(`${dictionaryUrl}/datasets`).expect(200);
     const group = (comparison.body as DictionaryApiV2DatasetsResT).data.find((d) => d.dataset === NAME)!;
-    expect(group).toMatchObject({ active: false, status: 200, source: 'princeton-wordnet' });
-    expect(app.get(DatasetsService).getActive().name).toBe('default');
+    expect(group).toMatchObject({ status: 200, source: 'princeton-wordnet' });
     const freeComparison = await request(server()).get(`${freeUrl}/datasets`).expect(200);
     const freeGroup = (freeComparison.body as FreeDictionaryDatasetsResT).data.find((d) => d.dataset === NAME)!;
     expect(freeGroup.response.entries[0].vocabBloom.source).toBe('princeton-wordnet');
     try {
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-      const direct = await request(server()).get(dictionaryUrl).expect(200);
+      const direct = await request(server()).get(dictionaryUrl).query({ dataset: NAME }).expect(200);
       expect(group.response).toEqual(direct.body);
-      const freeDirect = await request(server()).get(freeUrl).expect(200);
+      const freeDirect = await request(server()).get(freeUrl).query({ dataset: NAME }).expect(200);
       expect(freeGroup.response).toEqual({
         ...freeDirect.body,
-        vocabBloom: { ...freeDirect.body.vocabBloom, active: false },
+        vocabBloom: { ...freeDirect.body.vocabBloom },
       });
     } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
+      await request(server()).get('/api/v1/meta?dataset=default').expect(200);
     }
   });
 
@@ -284,17 +279,20 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         [SHARED],
       );
     }
-    const readers = async () => {
-      const word = await request(server()).get(`/api/v1/words/${SHARED}`).expect(200);
-      const history = await request(server()).get(`/api/v1/words/${SHARED}/history`).expect(200);
+    const readers = async (dataset = NAME) => {
+      const word = await request(server()).get(`/api/v1/words/${SHARED}`).query({ dataset }).expect(200);
+      const history = await request(server())
+        .get(`/api/v1/words/${SHARED}/history`)
+        .query({ dataset })
+        .expect(200);
       return { word: word.body.data[0], history: history.body.data };
     };
 
     try {
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
       const { word } = await readers();
       await request(server())
         .patch(`/api/en/common-info/${word.id}`)
+        .query({ dataset: NAME })
         .set(auth)
         .send({ description: 'what the owner says' })
         .expect(200);
@@ -312,13 +310,16 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       ]);
 
       // the other dataset has the word as its source has it, and no history of it
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-      const untouched = await readers();
+      const untouched = await readers('default');
       expect(untouched.word).toEqual(
         expect.objectContaining({ description: 'what the source says', modified: false }),
       );
       expect(untouched.history).toEqual([]);
-      const listed = await request(server()).get(`/api/en/changes?headword=${SHARED}`).set(auth).expect(200);
+      const listed = await request(server())
+        .get(`/api/en/changes?headword=${SHARED}`)
+        .query({ dataset: 'default' })
+        .set(auth)
+        .expect(200);
       expect(listed.body.total).toBe(0);
 
       // a name is taken out of every dataset of the instance, the active one or not
@@ -333,6 +334,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       }
       await request(server())
         .post('/api/en/changes/forget-author')
+        .query({ dataset: 'default' })
         .set(auth)
         .send({ author: 'Ada Lovelace' })
         .expect(200)
@@ -346,16 +348,22 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       }
 
       // taking the edit back in its dataset: jsonb keeps no order of keys, the values are compared all the same
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-      const own = await request(server()).get(`/api/en/changes?headword=${SHARED}`).set(auth).expect(200);
+      const own = await request(server())
+        .get(`/api/en/changes?headword=${SHARED}`)
+        .query({ dataset: NAME })
+        .set(auth)
+        .expect(200);
       const edit = (own.body.items as Array<{ id: number; origin: string }>).find(
         (item) => item.origin === 'admin',
       );
       // the row of the reader came later and is about another field
-      await request(server()).post(`/api/en/changes/${edit?.id}/revert`).set(auth).expect(200);
+      await request(server())
+        .post(`/api/en/changes/${edit?.id}/revert`)
+        .query({ dataset: NAME })
+        .set(auth)
+        .expect(200);
       expect((await readers()).word).toEqual(expect.objectContaining({ description: 'what the source says' }));
     } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
       for (const dataset of ['default', NAME]) {
         await (await reader(dataset)).query(`DELETE FROM "en_changes" WHERE "headword" = $1`, [SHARED]);
         await (await reader(dataset)).query(`DELETE FROM "en_words" WHERE "word" = $1`, [SHARED]);
@@ -408,9 +416,8 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       const own = await request(server()).get(`/api/en/${otherId}?dataset=${NAME}`).set(auth).expect(200);
       expect(own.body.phrasal_variants).toEqual([names[2]]);
 
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
       expect(await groups()).toEqual(expected);
-      const active = await request(server()).get(`/api/v1/words/${base}`).expect(200);
+      const active = await request(server()).get(`/api/v1/words/${base}`).query({ dataset: NAME }).expect(200);
       expect(active.body.data[0].phrasal_variants).toEqual([names[2]]);
       const original = await request(server())
         .get(`/api/en/${defaultId}?dataset=default`)
@@ -418,7 +425,6 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         .expect(200);
       expect(original.body.phrasal_variants).toEqual([names[1]]);
     } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
       for (const dataset of ['default', NAME]) {
         await (await reader(dataset)).query(`DELETE FROM "en_entries" WHERE "word" = ANY($1)`, [names]);
       }
@@ -459,9 +465,9 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     try {
       const { data, meta } = await read(BOTH);
       expect(meta).toEqual({ word: BOTH, datasets: 2, found: 2 });
-      expect(data.map((group) => [group.dataset, group.active, group.source, group.license])).toEqual([
-        ['default', true, 'vocab-bloom-hub', 'CC-BY-4.0'],
-        [NAME, false, 'princeton-wordnet', 'WordNet'],
+      expect(data.map((group) => [group.dataset, group.source, group.license])).toEqual([
+        ['default', 'vocab-bloom-hub', 'CC-BY-4.0'],
+        [NAME, 'princeton-wordnet', 'WordNet'],
       ]);
       // the notice a source asks to be kept in full travels with its group, and with no other
       expect(data[0].license_text).toBe('');
@@ -495,7 +501,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       ]);
       await request(server()).get(`/api/v1/words/${HEADWORD}nowhere/datasets`).expect(404);
       // the routes of the served dataset did not learn of the other one
-      await request(server()).get(`/api/v1/words/${ONE}`).expect(404);
+      await request(server()).get(`/api/v1/words/${ONE}`).query({ dataset: 'default' }).expect(404);
 
       // the history behind `modified` is read from the dataset it was written in
       const changed = await request(server()).get(`/api/v1/words/${BOTH}/datasets/${NAME}/history`).expect(200);
@@ -515,22 +521,12 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       expect((await reader(NAME)).driver).toBe(dataSource.driver);
       await Promise.all(Array.from({ length: 12 }, () => read(BOTH)));
 
-      // after a switch the groups are the same, the served one is another
       const before = await request(server()).get(`/api/v1/words/${BOTH}/datasets`).expect(200);
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
+      await request(server()).get('/api/v1/meta').query({ dataset: NAME }).expect(200);
       const after = await request(server()).get(`/api/v1/words/${BOTH}/datasets`).expect(200);
-      const switched = after.body as PublicWordDatasetsV1ResT;
-      expect(switched.data.map((group) => [group.dataset, group.active])).toEqual([
-        ['default', false],
-        [NAME, true],
-      ]);
-      expect(switched.data.map((group) => group.entries)).toEqual(data.map((group) => group.entries));
-      expect(after.headers.etag).not.toBe(before.headers.etag);
-      expect(Date.parse(after.headers['last-modified'] as string)).toBeGreaterThanOrEqual(
-        Date.parse(before.headers['last-modified'] as string),
-      );
+      expect(after.body.data).toEqual(before.body.data);
+      expect(after.headers.etag).toBe(before.headers.etag);
     } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
       await (await reader(NAME)).query(`DELETE FROM "en_changes" WHERE "headword" LIKE $1`, [`${HEADWORD}%`]);
       for (const dataset of ['default', NAME]) {
         await (
@@ -543,41 +539,14 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     }
   });
 
-  it('switches under load: no request meets the closed connection', async () => {
-    const reads = Array.from({ length: 40 }, () => request(server()).get('/api/v1/meta'));
-    const switches = (async () => {
-      await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-    })();
-    const later = Array.from({ length: 40 }, () => request(server()).get('/api/v1/meta'));
-
-    const answers = await Promise.all([...reads, ...later]);
-    await switches;
-
-    expect(answers.map((answer) => answer.status).filter((status) => status !== 200)).toEqual([]);
-    // an answer names the dataset it was taken from, whichever side of the switch it fell on
-    for (const answer of answers) expect(['default', NAME]).toContain(answer.body.data.dataset);
-    expect((await list()).active).toBe('default');
-  });
-
-  it('counts a switch as a change: Last-Modified does not go back in time', async () => {
-    const onDefault = await request(server()).get('/api/v1/meta').expect(200);
-    await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-    const onOther = await request(server()).get('/api/v1/meta').expect(200);
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-
-    const earlier = Date.parse(onDefault.headers['last-modified'] ?? new Date(0).toUTCString());
-    expect(Date.parse(onOther.headers['last-modified'] as string)).toBeGreaterThanOrEqual(earlier);
-    expect(onOther.headers.etag).not.toBe(onDefault.headers.etag);
-  });
-
-  it('starts on the active dataset, with shared migrations applied', async () => {
-    await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-    try {
-      await expect(prepareDatabase()).resolves.toBeUndefined();
-    } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-    }
+  it('pins overlapping requests to their named dictionaries', async () => {
+    await Promise.all(
+      Array.from({ length: 40 }, async (_, index) => {
+        const dataset = index % 2 ? NAME : 'default';
+        const response = await request(server()).get('/api/v1/meta').query({ dataset }).expect(200);
+        expect(response.body.data.dataset).toBe(dataset);
+      }),
+    );
     await expect(prepareDatabase()).resolves.toBeUndefined();
   });
 
@@ -638,8 +607,7 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
       expect(res.text).toContain('"datasetVersion":"2026.09"');
 
       // the import installed the dataset under the terms of the catalog, filled it and left the active one alone
-      const { active, datasets } = await list();
-      expect(active).toBe('default');
+      const { datasets } = await list();
       expect(datasets.find((dataset) => dataset.name === other)).toEqual(
         expect.objectContaining({
           installed: true,
@@ -650,14 +618,13 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
           attribution_url: 'https://en-word.net',
           notice: null,
           version: '2026.09',
-          active: false,
         }),
       );
       expect(await (await reader(other)).query(`SELECT "word" FROM "en_entries"`)).toEqual([{ word }]);
       expect(await (await reader('default')).query(`SELECT count(*)::int AS n FROM "en_words"`)).toEqual(
         before,
       );
-      await request(server()).get(`/api/v1/words/${word}`).expect(404);
+      await request(server()).get(`/api/v1/words/${word}`).query({ dataset: 'default' }).expect(404);
       // the version the settings mirror is the active dataset's, not the imported one's
       expect(
         await dataSource.query(`SELECT "value" FROM "public"."settings" WHERE "field" = 'en_dataset_version'`),
@@ -670,19 +637,27 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         .send({ is_public: true })
         .expect(200);
       // served once it is the active one
-      await request(server()).post(`/api/en/datasets/${other}/activate`).set(auth).expect(200);
-      const found = await request(server()).get(`/api/v1/words/${word}`).expect(200);
+      const found = await request(server()).get(`/api/v1/words/${word}`).query({ dataset: other }).expect(200);
       expect(found.body.data[0]).toEqual(expect.objectContaining({ word, source: 'wordnet' }));
       // every answer that carries the entry names the source, the search and the parts of the entry too
-      const flat = await request(server()).get(`/api/v1/search?search=${word}`).expect(200);
+      const flat = await request(server())
+        .get(`/api/v1/search?search=${word}`)
+        .query({ dataset: other })
+        .expect(200);
       expect(flat.body.data[0]).toEqual(expect.objectContaining({ word, source: 'wordnet', modified: false }));
-      const forms = await request(server()).get(`/api/v1/words/${word}/forms`).expect(200);
-      const meanings = await request(server()).get(`/api/v1/words/${word}/meanings`).expect(200);
+      const forms = await request(server())
+        .get(`/api/v1/words/${word}/forms`)
+        .query({ dataset: other })
+        .expect(200);
+      const meanings = await request(server())
+        .get(`/api/v1/words/${word}/meanings`)
+        .query({ dataset: other })
+        .expect(200);
       for (const part of [...forms.body.data, ...meanings.body.data] as Array<{ source: string }>) {
         expect(part.source).toBe('wordnet');
       }
       // …under its own terms
-      const meta = await request(server()).get('/api/v1/meta').expect(200);
+      const meta = await request(server()).get('/api/v1/meta').query({ dataset: other }).expect(200);
       expect(meta.body.data).toEqual(
         expect.objectContaining({
           dataset: other,
@@ -705,20 +680,11 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
         .expect(409);
       expect(mixed.body.message).toBe('dataset_source_mismatch');
     } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth);
       await request(server()).delete(`/api/en/datasets/${other}`).set(auth);
     }
   });
 
-  it('never deletes the active dataset or the default one; deleting drops the schema', async () => {
-    const isDefault = await request(server()).delete('/api/en/datasets/default').set(auth).expect(409);
-    expect(isDefault.body.message).toBe('dataset_is_default');
-
-    await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(200);
-    const isActive = await request(server()).delete(`/api/en/datasets/${NAME}`).set(auth).expect(409);
-    expect(isActive.body.message).toBe('dataset_is_active');
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-
+  it('drops only the removed dataset tables', async () => {
     // a read of every dataset opened a connection on the one that is about to go (issue #528)
     const STAYS = `${HEADWORD}stays`;
     await (await reader('default')).query(`INSERT INTO "en_entries" ("word") VALUES ($1)`, [STAYS]);
@@ -755,6 +721,5 @@ describe('dataset-local dictionary tables (Postgres, issue #527)', () => {
     expect((await list()).datasets.find((dataset) => dataset.name === NAME)).toEqual(
       expect.objectContaining({ installed: false, version: null, created_at: null }),
     );
-    await request(server()).post(`/api/en/datasets/${NAME}/activate`).set(auth).expect(404);
   });
 });

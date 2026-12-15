@@ -146,20 +146,20 @@ API is on `localhost:3240` by default.
 
 ```bash
 # the whole archive
-curl -N -b cookies.txt -F archive=@vocab-bloom-hub-en-export.zip \
+curl -N -b cookies.txt -F dataset=default -F archive=@vocab-bloom-hub-en-export.zip \
   http://localhost:3010/api/en/dictionary/import/upload
 
 # only the words, the version typed by hand
-curl -N -b cookies.txt -F words=@my-words.jsonl -F version=1.4.0 \
+curl -N -b cookies.txt -F dataset=default -F words=@my-words.jsonl -F version=1.4.0 \
   http://localhost:3010/api/en/dictionary/import/upload
 
 # translations only, for entries the dictionary already has
-curl -N -b cookies.txt -F short_translations_es=@es-short-translations.jsonl \
+curl -N -b cookies.txt -F dataset=default -F short_translations_es=@es-short-translations.jsonl \
   -F meaning_translations_es=@es-meaning-translations.jsonl \
   http://localhost:3010/api/en/dictionary/import/upload
 
 # an export of a WordNet dataset into the WordNet dataset of this instance (installed when it
-# is not yet); the active one keeps serving
+# is not yet)
 curl -N -b cookies.txt -F archive=@wordnet-export.zip -F dataset=wordnet \
   http://localhost:3010/api/en/dictionary/import/upload
 
@@ -188,7 +188,7 @@ the pick relative to that folder:
 
 ```bash
 curl -N -b cookies.txt -H 'Content-Type: application/json' \
-  -d '{"source":{"kind":"file","path":"vocab-bloom-hub-en-export.zip"}}' \
+  -d '{"dataset":"default","source":{"kind":"file","path":"vocab-bloom-hub-en-export.zip"}}' \
   http://localhost:3010/api/en/dictionary/import
 ```
 

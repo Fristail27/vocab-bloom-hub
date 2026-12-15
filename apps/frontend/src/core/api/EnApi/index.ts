@@ -132,8 +132,7 @@ export class EnApi extends AbstractBaseApi {
   }
 
   // The search of the admin UI (issue #540): the flat search of the public
-  // API on the dataset the switch names — the public prefix serves the
-  // active dataset only
+  // API on the dataset the switch names — the public prefix only accepts open dictionaries
   static async search(search: string): Promise<SearchResT> {
     return this.get<SearchResT>(`${this.baseURL}/en/search`, { query: { search, limit: 100 } });
   }
@@ -362,7 +361,7 @@ export class EnApi extends AbstractBaseApi {
   ): Promise<{ success: boolean } | ErrorResT> {
     const reader = await AbstractBaseApi.stream(`${this.baseURL}/en/dictionary/import`, {
       method: 'POST',
-      body: body as BodyInit,
+      body: body as unknown as BodyInit,
     });
 
     if ('error' in reader) {
@@ -423,13 +422,18 @@ export class EnApi extends AbstractBaseApi {
 
   static async downloadExportedFile(
     exportId: string,
+    dataset: string | undefined,
     onProgress?: (loaded: number, total: number) => void,
   ): Promise<DownloadedFileT | ErrorResT> {
-    return this.downloadFile(`${this.baseURL}/en/dictionary/export/download/${exportId}`, {}, onProgress);
+    return this.downloadFile(
+      `${this.baseURL}/en/dictionary/export/download/${exportId}`,
+      { query: { dataset } },
+      onProgress,
+    );
   }
 
   // The datasets of the instance (issue #527): one schema each on Postgres,
-  // one of them active; on SQLite the list has its one dataset and the
+  // possibly none installed. SQLite permits only the project dictionary. The
   // structural calls answer 409 `datasets_not_supported`
   static async getDatasets(): Promise<GetDatasetsResT> {
     return this.get<GetDatasetsResT>(`${this.baseURL}/en/datasets`);
@@ -481,7 +485,7 @@ export class EnApi extends AbstractBaseApi {
     const reader = await AbstractBaseApi.stream(
       `${this.baseURL}/en/datasets/${encodeURIComponent(name)}/install/download`,
       // The stream wrapper serializes JSON, as it does for importDictionary.
-      { method: 'POST', body: body as BodyInit },
+      { method: 'POST', body: body as unknown as BodyInit },
     );
     if ('error' in reader) return reader;
     return this.readNdjsonStream(reader, handleChunk, onError);
@@ -503,10 +507,6 @@ export class EnApi extends AbstractBaseApi {
     });
   }
 
-  static async activateDataset(name: string): Promise<DatasetResT> {
-    return this.post<DatasetResT>(`${this.baseURL}/en/datasets/${encodeURIComponent(name)}/activate`, {});
-  }
-
   static async deleteDataset(name: string): Promise<DeleteDatasetResT> {
     return this.delete<DeleteDatasetResT>(`${this.baseURL}/en/datasets/${encodeURIComponent(name)}`);
   }
@@ -515,7 +515,7 @@ export class EnApi extends AbstractBaseApi {
     return this.get<AuditListT>(`${this.baseURL}/en/audit`, { query });
   }
 
-  // The history of the edits of the active dataset (issue #531)
+  // The history of the edits of the selected dataset (issue #531)
   static async getChanges(query: ListChangesQueryT): Promise<ListChangesResT> {
     return this.get<ListChangesResT>(`${this.baseURL}/en/changes`, { query });
   }

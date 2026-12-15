@@ -258,11 +258,6 @@ export default {
       'Esta alteração não pode ser desfeita: ela não aparece mais no que é servido ou seus valores nunca foram registrados',
     [ErrorCodes.change_outdated]:
       'O registro foi editado novamente depois desta alteração, ou não existe mais: desfaça primeiro as alterações posteriores',
-    [ErrorCodes.dataset_is_closed]: 'Abra o dataset antes de o ativar',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'O dataset ativo deve continuar público: ative primeiro outro dataset aberto',
-    [ErrorCodes.dataset_is_active]: 'O conjunto de dados ativo não pode ser excluído — ative outro primeiro',
-    [ErrorCodes.dataset_is_default]: 'O conjunto de dados padrão não pode ser excluído',
     [ErrorCodes.datasets_busy]:
       'Outra operação com conjuntos de dados está em andamento — tente novamente em instantes',
     [ErrorCodes.dataset_source_mismatch]:
@@ -275,19 +270,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Selecione, crie ou importe um dicionário',
     switch: 'O conjunto de dados editado',
     switch_prefix: 'Editando:',
     block: 'O conjunto de dados editado',
     editing: 'Você está editando',
-    active: 'ativo',
-    not_served: 'não servido',
     own: 'seu',
     catalog: 'do catálogo',
     source: 'Fonte',
     license: 'Licença',
     entries: 'Verbetes',
-    not_served_note:
-      'A API e o site servem “{active}”. O que você muda aqui é público na aba deste conjunto de dados da página de uma palavra, e será servido por completo quando você o ativar.',
     public_source_note:
       'Uma edição de “{title}” marca o verbete como modificado: seus leitores são informados de quais verbetes diferem do que a fonte publicou.',
   },
@@ -455,7 +447,7 @@ export default {
     tab_edits: 'Edições do dicionário',
     tab_events: 'Eventos da instância',
     intro_edits:
-      'Tudo o que foi alterado nos verbetes do conjunto de dados ativo, do mais recente ao mais antigo, com os valores antes e depois. Este histórico faz parte dos dados: é mantido para sempre e acompanha a exportação.',
+      'Alterações no dicionário selecionado, mais recentes primeiro. O histórico é incluído nas exportações.',
     col_time: 'Quando',
     col_action: 'Ação',
     col_entity: 'O quê',
@@ -554,17 +546,13 @@ export default {
     opened: '«{name}» agora é público',
     closed: '«{name}» agora está fechado',
     visibility_hint: 'Fechar oculta o dataset do público. Os dados continuam disponíveis para o administrador.',
-    visibility_active_hint:
-      'O dataset ativo deve continuar público. Ative outro dataset aberto antes de o fechar.',
-    visibility_closed_hint: 'Este dataset está fechado. Abra-o antes de o ativar.',
+    visibility_closed_hint: 'Apenas o administrador pode ver este dicionário.',
 
     intro:
-      'Os conjuntos de dados de dicionário que esta instância pode conter. Cada um tem suas próprias entradas e a licença de sua fonte; apenas um está ativo — o que a API e o site servem. Os conjuntos de dados nunca são misturados.',
+      'Instale ou crie um dicionário. Cada solicitação indica o dicionário. Cada dicionário público tem sua própria licença.',
     public_note:
       'Só os datasets abertos são públicos: {method} lê cada um sob a sua licença. Novos datasets e forks começam fechados.',
-    not_supported:
-      'Esta instância SQLite contém o conjunto de dados padrão. Para instalar, ativar e excluir outros conjuntos de dados, use PostgreSQL.',
-    status_active: 'ativo',
+    not_supported: 'O SQLite aceita apenas o dicionário do projeto. Use PostgreSQL para os demais.',
     status_installed: 'instalado',
     status_not_installed: 'não instalado',
     label_source: 'Fonte',
@@ -586,14 +574,10 @@ export default {
     share_alike: 'compartilha igual',
     size: '{entries} entradas · {senses} acepções · cerca de {size} no banco de dados',
     never: 'nunca',
-    activate: 'Ativar',
-    activate_confirm:
-      'Servir “{name}” no lugar do conjunto de dados atual? A API e o site mudam imediatamente.',
     delete: 'Excluir',
     delete_confirm:
       'Excluir “{name}” com todas as suas entradas e as suas edições? Esta ação não pode ser desfeita.',
     cancel: 'Cancelar',
-    activated: '“{name}” agora é o conjunto de dados ativo',
     deleted: 'O conjunto de dados foi excluído',
     how_to_install: 'Como instalar',
     update: 'Atualizar com um arquivo mais recente',
@@ -606,7 +590,7 @@ export default {
     import_title: 'Importar para “{name}”',
     export_title: 'Exportar “{name}”',
     about_default:
-      'O conjunto de dados do projeto: entradas geradas por modelos de linguagem, com níveis CEFR e traduções para sete idiomas. Toda instância começa com ele; é carregado e atualizado na página de importação.',
+      'O dicionário do projeto inclui verbetes gerados, níveis do QECR e traduções para sete idiomas.',
     about_wiktionary:
       'O Wikcionário em inglês, escrito por sua comunidade: o maior dos conjuntos de dados, com pronúncia, formas flexionadas, sinônimos e traduções como palavras isoladas.',
     about_opengloss:
@@ -645,16 +629,11 @@ export default {
       'Anexe abaixo o que você baixou, como está: não descompacte nem renomeie. Clique em “Iniciar”.',
     step_version:
       'A versão do conjunto de dados é lida do arquivo: o dia em que o extrato foi feito, a edição da publicação.',
-    step_wait:
-      'O servidor converte o arquivo e o importa para um conjunto de dados próprio — cerca de {minutes} min. O conjunto ativo continua sendo servido enquanto isso; mantenha esta página aberta.',
-    step_wait_update:
-      'O servidor converte o arquivo e atualiza o conjunto de dados — cerca de {minutes} min. O conjunto ativo continua sendo servido enquanto isso; mantenha esta página aberta.',
-    step_activate:
-      'Quando terminar, clique em “Ativar” no cartão do conjunto de dados. Até lá, nada muda para os leitores.',
+    step_wait: 'Mantenha esta página aberta durante a importação (cerca de {minutes} min).',
+    step_wait_update: 'Mantenha esta página aberta durante a importação (cerca de {minutes} min).',
     terms_title: 'Licença e atribuição',
     terms_license: 'Os dados são distribuídos sob',
-    terms_served:
-      'Enquanto o conjunto de dados estiver ativo, a API, as páginas de palavras e as exportações desta instância levam estas condições.',
+    terms_served: 'Essas condições valem para a API, as páginas de palavras e as exportações.',
     terms_attribution: 'Quem mostra os dados precisa mostrar esta linha:',
     terms_share_alike:
       'Uma licença de compartilhamento igual: tudo o que for feito a partir dos dados — um produto, uma exportação, uma entrada corrigida — precisa continuar sob a mesma licença.',
@@ -680,14 +659,14 @@ export default {
     close: 'Fechar',
     uploading: 'Enviando o arquivo…',
     converting: 'Convertendo a fonte…',
-    done: 'O conjunto de dados está instalado. Ative-o para servi-lo.',
+    done: 'Dicionário instalado. Confira a visibilidade.',
     done_update: 'O conjunto de dados está atualizado.',
     done_summary: 'Substituídas: {updated} · adicionadas: {added} · mantidas com as suas edições: {kept}',
     too_large: 'O arquivo é maior do que o servidor aceita',
     // the datasets of the instance's own (issue #540)
     own_title: 'Conjuntos de dados desta instância',
     own_intro:
-      'Um dicionário seu, ao lado dos do catálogo: criado vazio sob a licença que você escolher, preenchido ao escolhê-lo como o conjunto de dados editado ou por uma importação, servido quando você o ativar. Sua fonte na API é o seu nome.',
+      'Escolha uma licença e crie um dicionário vazio. Adicione ou importe palavras e abra o acesso ao público.',
     own_empty: 'Ainda não há nenhum conjunto de dados seu',
     own_create_button: 'Criar um conjunto de dados',
     own_create_title: 'Um novo conjunto de dados desta instância',
@@ -1241,8 +1220,7 @@ export default {
     param_desc_word_id:
       'Id de um verbete da palavra, quando o relato diz respeito a uma classe gramatical específica',
     param_desc_word: 'Grafia; expressões podem conter espaços. freedictionaryapi.com diferencia maiúsculas.',
-    param_desc_dataset:
-      'Nome de um conjunto público. Sem seleção, a pesquisa usa o ativo; alvos desconhecidos ou fechados retornam 404 sem substituição.',
+    param_desc_dataset: 'Nome do dicionário público. Dicionários desconhecidos ou fechados retornam 404.',
     param_desc_words:
       'Grafias de palavras, de 1 a 50, separadas por vírgula; cada uma comparada como na consulta de verbete',
     param_desc_id: 'Id numérico do verbete',

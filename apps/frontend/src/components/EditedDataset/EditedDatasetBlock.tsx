@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { usesDictionary } from './navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 import React from 'react';
 import { Alert, Tag, Typography } from 'antd';
@@ -15,15 +16,14 @@ const { Text } = Typography;
 
 /**
  * What the dataset that is edited is (issue #540), under the switch: its
- * title, source and license, the number of its entries, whether it is the
- * one that is served, whether it is a dataset of the catalog or the
+ * title, source and license, the number of its entries, whether it is a dataset of the catalog or the
  * owner's. A dataset of a public source is reminded of: an edit marks the
  * entry as modified, and the copy says so to its readers.
  */
 export const EditedDatasetBlock: React.FC = () => {
   const locale = useLocale();
   const t = useTranslations('edited_dataset');
-  const { datasets, edited } = useEditedDataset();
+  const { edited } = useEditedDataset();
   const [entries, setEntries] = React.useState<number | null>(null);
   const name = edited?.name;
   const allDatasets = /\/statistics\/datasets\/?$/.test(usePathname());
@@ -33,7 +33,7 @@ export const EditedDatasetBlock: React.FC = () => {
     let current = true;
     setEntries(null);
     // the statistics answer from the dataset the switch names
-    void EnApi.getStatistics().then((res) => {
+    void EnApi.getStatistics(name).then((res) => {
       if (current && !('error' in res)) setEntries(res.totals.entries);
     });
     return () => {
@@ -41,8 +41,15 @@ export const EditedDatasetBlock: React.FC = () => {
     };
   }, [name, allDatasets]);
 
-  if (!edited || allDatasets) return null;
-  const active = datasets.find((dataset) => dataset.active);
+  if (allDatasets) return null;
+  if (!edited)
+    return (
+      <Alert
+        type="info"
+        showIcon
+        title={<a href={`/${locale}/managing/datasets`}>{t('select_dictionary')}</a>}
+      />
+    );
   const standard = findStandardLicense(edited.license);
   const fromSource = isPublicSourceDataset(edited);
 
@@ -55,7 +62,6 @@ export const EditedDatasetBlock: React.FC = () => {
         <Text type="secondary" code>
           {edited.name}
         </Text>
-        {edited.active ? <Tag color="green">{t('active')}</Tag> : <Tag color="gold">{t('not_served')}</Tag>}
         <Tag color={edited.own ? 'purple' : 'default'}>{edited.own ? t('own') : t('catalog')}</Tag>
       </div>
       <dl className={styles.facts}>
@@ -74,11 +80,6 @@ export const EditedDatasetBlock: React.FC = () => {
           {entries === null ? '…' : new Intl.NumberFormat(locale).format(entries)}
         </dd>
       </dl>
-      {!edited.active && active && (
-        <Text type="secondary" className={styles.note}>
-          {t('not_served_note', { active: active.title })}
-        </Text>
-      )}
       {fromSource && (
         <Alert
           type="info"
@@ -90,4 +91,17 @@ export const EditedDatasetBlock: React.FC = () => {
       )}
     </div>
   );
+};
+
+/** Keep instance pages available until a dictionary is installed and selected. */
+export const DatasetContent: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const { edited } = useEditedDataset();
+  const path = usePathname();
+  const query = useSearchParams();
+  if (!usesDictionary(path)) return children;
+  // Do not mount forms until the server page and browser requests use the same URL.
+  if (edited && query.get('dataset') !== edited.name) return null;
+  if (!edited && !/\/history\/?$/.test(path) && (!/\/managing\/?$/.test(path) || query.has('dataset')))
+    return null;
+  return <React.Fragment key={edited?.name}>{children}</React.Fragment>;
 };

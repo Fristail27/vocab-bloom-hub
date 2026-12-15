@@ -1,4 +1,7 @@
-import { enableDictionaryScope } from '../src/db/shared-dictionary/connection';
+import { bindTemplate } from '../src/modules/SchemasModule/dataset-storage';
+import { OWN_DATASET_PROVENANCE } from '../src/modules/DatasetsModule/datasets.service';
+import { dictionaryConnection, enableDictionaryScope } from '../src/db/shared-dictionary/connection';
+import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -144,6 +147,13 @@ prototype('saved prototype through the real import, semantic API and export', ()
     await prepareDatabase();
     ds = await new DataSource({ type: 'postgres', url: url.toString(), entities: DB_ENTITIES }).initialize();
     enableDictionaryScope(ds);
+    const defaultId = await ds.transaction(async (em) => {
+      const root = await em.save(Dataset, { name: 'default', ...OWN_DATASET_PROVENANCE });
+      await bindTemplate(em, root.id, 'default');
+      return root.id;
+    });
+    ds = dictionaryConnection(ds, defaultId);
+
     await ds.query('CREATE EXTENSION vector');
     dir = await mkdtemp(join(tmpdir(), 'vbh-prototype-'));
     const words = new Map<number, EnWord>();
@@ -234,7 +244,7 @@ prototype('saved prototype through the real import, semantic API and export', ()
     const search = async (query: Query) => {
       const response = await api()
         .get('/api/v1/search/semantic')
-        .query({ query: query.query, limit: 10 })
+        .query({ dataset: 'default', query: query.query, limit: 10 })
         .expect(200);
       return response.body as PublicSemanticSearchV1ResT;
     };
@@ -270,13 +280,14 @@ prototype('saved prototype through the real import, semantic API and export', ()
     const exportStarted = performance.now();
     const exported = await api()
       .get('/api/en/dictionary/export')
-      .query({ embeddings_only: true })
+      .query({ dataset: 'default', embeddings_only: true })
       .set(auth)
       .expect(200);
     expect(exported.text).not.toContain('"error"');
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await api()
       .get(`/api/en/dictionary/export/download/${exportId}`)
+      .query({ dataset: 'default' })
       .set(auth)
       .buffer(true)
       .parse((res, done) => {

@@ -11,7 +11,7 @@ import { pickOption } from '../helpers/select';
 // API — only the flow under test goes through the browser.
 
 const getWord = async (request: APIRequestContext, id: number) => {
-  const res = await request.get(`${API_URL}/en/${id}`);
+  const res = await request.get(`${API_URL}/en/${id}?dataset=default`);
   expect(res.ok()).toBe(true);
   return res.json();
 };
@@ -58,7 +58,7 @@ test.describe('UI-driven word CRUD', () => {
     await expect(page.getByText('Added successfully!')).toBeVisible();
 
     // The form-to-database chain really persisted the word
-    const checkRes = await request.get(`${API_URL}/en/check-word/sprout?partOfSpeech=verb`);
+    const checkRes = await request.get(`${API_URL}/en/check-word/sprout?partOfSpeech=verb&dataset=default`);
     const check = (await checkRes.json()) as { hasWord?: boolean; id?: number };
     expect(check.hasWord).toBe(true);
 

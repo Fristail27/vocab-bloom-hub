@@ -18,10 +18,9 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository, IsNull, QueryFailedError } from 'typeorm';
+import { DataSource, EntityManager, In, Repository, QueryFailedError } from 'typeorm';
 import { checkIsPostgres } from '../../../configuration';
 import {
-  ACTIVE_DATASET_SETTINGS_FIELD,
   DATASET_NAME_PATTERN,
   DATASET_REMOVED_AT_SETTINGS_FIELD,
   DEFAULT_DATASET_NAME,
@@ -46,11 +45,9 @@ import {
   DatasetsListT,
   UpdateDatasetReqT,
 } from '../../../types';
-import { setActiveDataset, requestDefault } from '../../core/utils/active-dataset';
-import { withDatasetScope } from '../../core/utils/dataset-scope';
-import { dictionaryConnection } from '../../db/shared-dictionary/connection';
+import { withDatasetScope, currentDataset } from '../../core/utils/dataset-scope';
+import { dictionaryConnection, selectDictionary } from '../../db/shared-dictionary/connection';
 import { AuditService } from '../AuditModule/audit.service';
-import { DATASET_VERSION_SETTINGS_FIELD } from '../EnModule/modules/EnImportDictionary/constants';
 import { ImportStatusService } from '../EnModule/modules/EnImportDictionary/importStatus.service';
 import { Settings } from '../SettingsModule/entities/settings.entity';
 import { Dataset } from './entities/dataset.entity';
@@ -126,10 +123,9 @@ export const titleOf = (dataset: Pick<Dataset, 'name' | 'title'> & { own?: boole
 export const catalogEntryOf = (dataset: { name: string; own?: boolean }): DatasetCatalogEntryT | undefined =>
   dataset.own ? undefined : findCatalogEntry(dataset.name);
 
-type ActiveListenerT = (dataset: Dataset) => void;
 type RegistryListenerT = () => void;
 
-/** A way into a dataset's tables: the application's own connection for the active one, one of its own otherwise */
+/** Access to a named dictionary through the shared pool */
 export type DatasetConnectionT = { dataset: Dataset; manager: EntityManager; close: () => Promise<void> };
 
 /** All dictionaries use one pool. Creating or selecting a dataset changes registry data. */
@@ -147,22 +143,10 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
   /** Reconciliation publication waits for active readers to drain. */
   readonly gate = new SwitchGate();
 
-  private current!: Dataset;
   private busy = false;
   private readonly forks = new Map<string, ForkProgressT>();
   private forkWork?: Promise<void>;
 
-  // the active dataset; every change of it reaches the process-wide reference
-  // the journal and the projections read
-  private get active(): Dataset {
-    return this.current;
-  }
-
-  private set active(dataset: Dataset) {
-    this.current = dataset;
-    setActiveDataset(dataset);
-  }
-  private readonly listeners: ActiveListenerT[] = [];
   private readonly registryListeners: RegistryListenerT[] = [];
 
   constructor(
@@ -175,44 +159,9 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     // SQLite synchronizes columns, but it cannot migrate JSON values itself.
     if (!this.supported) await this.dataSource.transaction(normalizeStoredWordOrigins);
-    // Serialize first-start provisioning across PostgreSQL replicas.
-    let fallback = await this.dataSource.transaction(async (em) => {
-      if (this.supported) await em.query("SELECT pg_advisory_xact_lock(hashtext('vbh:bootstrap-registry'))");
-      const existing = await em.findOneBy(Dataset, { name: DEFAULT_DATASET_NAME });
-      if (existing) return existing;
-      const version = await em.findOneBy(Settings, { field: DATASET_VERSION_SETTINGS_FIELD });
-      const dataset = await em.save(Dataset, {
-        name: DEFAULT_DATASET_NAME,
-        ...OWN_DATASET_PROVENANCE,
-        version: version?.value ?? null,
-        imported_at: null,
-        activated_at: null,
-      });
-      if (this.supported) await bindTemplate(em, dataset.id, 'default');
-      return dataset;
-    });
-
     await this.syncTerms();
-    fallback = (await this.datasetsRep.findOne({ where: { name: DEFAULT_DATASET_NAME } })) ?? fallback;
-
-    const setting = await this.settingsRep.findOne({ where: { field: ACTIVE_DATASET_SETTINGS_FIELD } });
-    const named = setting ? await this.datasetsRep.findOne({ where: { name: setting.value } }) : null;
-    this.active = named ?? fallback;
-    if (!setting || !named) {
-      await this.settingsRep.save({ field: ACTIVE_DATASET_SETTINGS_FIELD, value: this.active.name });
-    }
-    if (!this.supported)
-      await this.dataSource
-        .getRepository(EnWord)
-        .update({ origins: IsNull(), base_form: IsNull() }, { origins: defaultOrigins(this.active) });
   }
 
-  /**
-   * The terms of a dataset of the catalog are what the catalog of this
-   * version says: a correction of an attribution line reaches the instances
-   * that installed the dataset before it, and nothing typed into the
-   * registry survives. A dataset of the owner's is left as it was stated.
-   */
   private async syncTerms(): Promise<void> {
     for (const dataset of await this.datasetsRep.find()) {
       const entry = catalogEntryOf(dataset);
@@ -224,28 +173,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Called with the dataset that has just become active, or whose terms changed while active */
-  onActiveChanged(listener: ActiveListenerT): void {
-    this.listeners.push(listener);
-  }
-
-  private notify(): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(this.active);
-      } catch (error) {
-        this.logger.warn(
-          `A dataset listener failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-  }
-
-  /**
-   * Called when the datasets of the instance changed: one installed, filled
-   * by an import, activated, deleted, its terms or — for one that is not
-   * served — its content edited
-   */
   onRegistryChanged(listener: RegistryListenerT): void {
     this.registryListeners.push(listener);
   }
@@ -262,21 +189,11 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * The content of a dataset that is not served was edited (issue #540):
-   * what the reads of every dataset answer changed, although no dataset was
-   * installed, activated or deleted
-   */
-  contentChanged(dataset: Dataset): void {
-    if (dataset.name !== this.active.name) this.notifyRegistry();
+  contentChanged(_dataset: Dataset): void {
+    this.notifyRegistry();
   }
 
-  /** Refresh in-memory terms only after the reconciliation transaction committed. */
-  reconciliationCommitted(dataset: Dataset): void {
-    if (dataset.id === this.active.id) {
-      this.active = dataset;
-      this.notify();
-    }
+  reconciliationCommitted(_dataset: Dataset): void {
     this.notifyRegistry();
   }
 
@@ -285,8 +202,8 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     await this.forkWork;
   }
 
-  getActive(): Dataset {
-    return requestDefault() ?? this.active;
+  selected(): Dataset {
+    return currentDataset() as Dataset;
   }
 
   toT(dataset: Dataset): DatasetT {
@@ -307,7 +224,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
       attribution_url: dataset.attribution_url,
       notice: dataset.notice,
       license_text: dataset.license_text,
-      active: dataset.name === this.active.name,
       is_default: dataset.name === DEFAULT_DATASET_NAME,
       created_at: new Date(dataset.createdAt).toISOString(),
       imported_at: dataset.imported_at ? new Date(dataset.imported_at).toISOString() : null,
@@ -331,8 +247,7 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
       ...registryTerms(entry),
       title: entry.title,
       version: null,
-      active: false,
-      is_default: false,
+      is_default: entry.name === DEFAULT_DATASET_NAME,
       created_at: null,
       imported_at: null,
     };
@@ -349,7 +264,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     const byName = new Map(installed.map((dataset) => [dataset.name, dataset]));
     return {
       supported: this.supported,
-      active: this.active.name,
       datasets: [
         ...DATASET_CATALOG.map((entry) => {
           const dataset = byName.get(entry.name);
@@ -363,14 +277,14 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** The datasets the instance holds, the active one included */
+  /** The datasets the instance holds, regardless of visibility */
   async installed(manager?: EntityManager): Promise<Dataset[]> {
     return (manager?.getRepository(Dataset) ?? this.datasetsRep).find({ order: { id: 'ASC' } });
   }
 
   /**
    * When the datasets of the instance last changed as a set: one was
-   * installed, activated or deleted. Null on an instance where none of it
+   * installed, updated or deleted. Null on an instance where none of it
    * ever happened.
    */
   async changedAt(): Promise<Date | null> {
@@ -380,7 +294,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     ]);
     const instants = installed.flatMap((dataset) => [
       dataset.createdAt,
-      dataset.activated_at,
       dataset.terms_updated_at,
       dataset.visibility_updated_at,
     ]);
@@ -399,8 +312,10 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
 
   /** Resolve only publicly readable targets; never reveal a closed registry row. */
   async selectPublic(names: readonly string[]): Promise<Dataset[]> {
-    const readable = await this.publiclyReadable();
-    const selected = readable.filter((dataset) => names.includes(dataset.name));
+    const selected = await this.datasetsRep.find({
+      where: { name: In(names), is_public: true },
+      order: { id: 'ASC' },
+    });
     if (selected.length !== new Set(names).size) throw new NotFoundException(ErrorCodes.dataset_not_found);
     return selected;
   }
@@ -425,7 +340,8 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     intake: boolean,
     expectedId?: number,
   ): Promise<T> {
-    const dataset = name === undefined ? this.getActive() : (await this.selectPublic([name]))[0];
+    if (!name) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+    const dataset = (await this.selectPublic([name]))[0];
     if (expectedId !== undefined && dataset.id !== expectedId)
       throw new NotFoundException(ErrorCodes.dataset_not_found);
     const dataSource = await this.reader(dataset);
@@ -461,9 +377,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     this.requireSupported();
     return this.exclusive(async () => {
       const dataset = await this.find(name);
-      if (!isPublic && dataset.name === this.active.name) {
-        throw new ConflictException(ErrorCodes.dataset_active_must_be_public);
-      }
       if (dataset.is_public === isPublic) return this.describe(dataset);
       const before = dataset.is_public;
       const changed = new Date();
@@ -520,47 +433,57 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Registers an empty dictionary under the catalog's terms. Answers the dataset that is there when it already is.
-   */
-  async install(name: string, options: { forImport?: boolean } = {}): Promise<Dataset> {
-    this.requireSupported();
+  private catalogDataset(name: string): Dataset {
+    if (name !== DEFAULT_DATASET_NAME) this.requireSupported();
     const entry = findCatalogEntry(name);
-    if (!entry || entry.name === DEFAULT_DATASET_NAME) {
-      throw new BadRequestException(ErrorCodes.dataset_name_invalid);
-    }
-    return this.exclusive(async () => {
-      const existing = await this.datasetsRep.findOne({ where: { name } });
-      // the name of a later entry of the catalog, taken by a dataset of the owner's: never filled with the source
-      if (existing?.own) throw new ConflictException(ErrorCodes.dataset_already_exists);
-      if (existing) return existing;
-      const dataset = await this.dataSource.transaction(async (em) => {
-        const installed = await em.save(Dataset, {
-          name,
-          own: false,
-          is_public: false,
-          ...registryTerms(entry),
-          version: null,
-          imported_at: null,
-          activated_at: null,
+    if (!entry) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+    return this.datasetsRep.create({
+      name,
+      own: false,
+      is_public: name === DEFAULT_DATASET_NAME,
+      ...registryTerms(entry),
+      version: null,
+      imported_at: null,
+      activated_at: null,
+    });
+  }
+
+  /** Publish the registry row, its table set and the first import together. */
+  async install(
+    name: string,
+    fill?: (dataset: Dataset, manager: EntityManager) => Promise<Dataset>,
+  ): Promise<Dataset> {
+    const draft = this.catalogDataset(name);
+    return this.exclusive(
+      async () => {
+        const existing = await this.datasetsRep.findOne({ where: { name } });
+        // A concurrent install during download must never turn a first import into an overwrite.
+        if (existing && (existing.own || fill)) throw new ConflictException(ErrorCodes.dataset_already_exists);
+        if (existing) return existing;
+        const dataset = await this.dataSource.transaction(async (em) => {
+          const installed = await em.save(Dataset, draft);
+          if (this.supported) {
+            await bindTemplate(em, installed.id, name);
+            await selectDictionary(em.queryRunner!, installed.id);
+          }
+          return fill ? fill(installed, em) : installed;
         });
-        await bindTemplate(em, installed.id, entry.name);
-        return installed;
-      });
-      this.logger.log(`Dataset "${dataset.name}" created`);
-      this.notifyRegistry();
-      await this.auditService?.record({
-        action: AuditActionE.create,
-        entityType: AuditEntityTypeE.dataset,
-        entityId: dataset.id,
-        headword: dataset.name,
-        diff: {
-          source: { before: null, after: dataset.source },
-          license: { before: null, after: dataset.license },
-        },
-      });
-      return dataset;
-    }, options);
+        this.logger.log(`Dataset "${dataset.name}" created`);
+        this.notifyRegistry();
+        await this.auditService?.record({
+          action: AuditActionE.create,
+          entityType: AuditEntityTypeE.dataset,
+          entityId: dataset.id,
+          headword: dataset.name,
+          diff: {
+            source: { before: null, after: dataset.source },
+            license: { before: null, after: dataset.license },
+          },
+        });
+        return dataset;
+      },
+      { forImport: Boolean(fill) },
+    );
   }
 
   /**
@@ -774,17 +697,6 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
     if (!Object.keys(diff).length) return this.describe(dataset);
 
     const saved = await this.datasetsRep.save(Object.assign(dataset, next, { terms_updated_at: new Date() }));
-    if (saved.name === this.active.name) {
-      if (diff.version) {
-        if (saved.version) {
-          await this.settingsRep.save({ field: DATASET_VERSION_SETTINGS_FIELD, value: saved.version });
-        } else {
-          await this.settingsRep.delete({ field: DATASET_VERSION_SETTINGS_FIELD });
-        }
-      }
-      this.active = saved;
-      this.notify();
-    }
     this.notifyRegistry();
     this.logger.log(`Dataset "${saved.name}": terms changed (${Object.keys(diff).join(', ')})`);
     await this.auditService?.record({
@@ -816,28 +728,19 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
       );
     dataset.imported_at = new Date();
     const saved = await (transaction?.getRepository(Dataset) ?? this.datasetsRep).save(dataset);
-    if (saved.id === this.active.id && imported.version !== undefined) {
-      const settings = transaction?.getRepository(Settings) ?? this.settingsRep;
-      if (saved.version) await settings.save({ field: DATASET_VERSION_SETTINGS_FIELD, value: saved.version });
-      else await settings.delete({ field: DATASET_VERSION_SETTINGS_FIELD });
-    }
     if (!transaction) this.reconciliationCommitted(saved);
     return saved;
   }
 
-  /**
-   * The dataset an import names: installed already, or installed now from
-   * the catalog. Without a name, the active one.
-   */
+  /** A missing catalog entry is only a draft until the first import writes its content. */
   async resolveTarget(name: string | undefined): Promise<Dataset> {
-    // The import has taken its own slot; a fork/activation may have acquired
+    // The import has taken its own slot; a fork may have acquired
     // the structural lock first. Refuse before opening or writing its target.
     if (this.busy) throw new ConflictException(ErrorCodes.datasets_busy);
-    if (!name || name === this.getActive().name) return this.getActive();
-    this.requireSupported();
+    if (!name) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+    if (name !== DEFAULT_DATASET_NAME) this.requireSupported();
     const existing = await this.datasetsRep.findOne({ where: { name } });
-    // the import that asks holds the import slot already
-    return existing ?? this.install(name, { forImport: true });
+    return existing ?? this.catalogDataset(name);
   }
 
   async connect(dataset: Dataset): Promise<DatasetConnectionT> {
@@ -845,48 +748,14 @@ export class DatasetsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async reader(dataset: Dataset): Promise<DataSource> {
-    if (dataset.name !== this.active.name) this.requireSupported();
+    if (dataset.name !== DEFAULT_DATASET_NAME) this.requireSupported();
     return dictionaryConnection(this.dataSource, dataset.id);
-  }
-
-  async activate(name: string): Promise<DatasetT> {
-    this.requireSupported();
-    return this.exclusive(async () => {
-      const dataset = await this.find(name);
-      if (!dataset.is_public) throw new ConflictException(ErrorCodes.dataset_is_closed);
-      const previous = this.active;
-      if (dataset.name === previous.name) return this.describe(dataset);
-
-      const saved = await this.dataSource.transaction(async (em) => {
-        dataset.activated_at = new Date();
-        const updated = await em.save(Dataset, dataset);
-        await em.save(Settings, { field: ACTIVE_DATASET_SETTINGS_FIELD, value: dataset.name });
-        if (dataset.version)
-          await em.save(Settings, { field: DATASET_VERSION_SETTINGS_FIELD, value: dataset.version });
-        else await em.delete(Settings, { field: DATASET_VERSION_SETTINGS_FIELD });
-        return updated;
-      });
-      this.active = saved;
-      this.notify();
-      this.notifyRegistry();
-      this.logger.log(`Active dataset: "${dataset.name}", was "${previous.name}"`);
-      await this.auditService?.record({
-        action: AuditActionE.update,
-        entityType: AuditEntityTypeE.dataset,
-        entityId: dataset.id,
-        headword: dataset.name,
-        diff: { active: { before: previous.name, after: dataset.name } },
-      });
-      return this.describe(this.active);
-    });
   }
 
   async remove(name: string): Promise<void> {
     this.requireSupported();
     await this.exclusive(async () => {
       const dataset = await this.find(name);
-      if (dataset.name === DEFAULT_DATASET_NAME) throw new ConflictException(ErrorCodes.dataset_is_default);
-      if (dataset.name === this.active.name) throw new ConflictException(ErrorCodes.dataset_is_active);
       await this.dataSource.transaction(async (em) => {
         await em.findOneOrFail(Dataset, { where: { id: dataset.id }, lock: { mode: 'pessimistic_write' } });
         await dropDatasetTables(em, dataset.id);

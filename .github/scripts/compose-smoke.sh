@@ -42,8 +42,8 @@ wait_for() {
 wait_for 120 "readiness ($SERVER_URL/api/ready = 200)" test "$(http_status "$SERVER_URL/api/ready")" = 200
 [ "$(curl -sf "$SERVER_URL/api/ready")" = '{"status":"ok"}' ] || fail "unexpected /api/ready body"
 curl -sf "$SERVER_URL/api/health" | grep >/dev/null '"status":"ok"' || fail "/api/health is not ok"
-[ "$(http_status "$SERVER_URL/api/v1/meta")" = 200 ] || fail "/api/v1/meta is not 200"
-echo "ok: probes and /api/v1/meta"
+[ "$(http_status "$SERVER_URL/api/v1/datasets")" = 200 ] || fail "/api/v1/datasets is not 200"
+echo "ok: probes and /api/v1/datasets"
 
 # --- the frontend renders the login page (server-side rendering talks to the API through API_INTERNAL_URL)
 wait_for 60 "login page ($FRONT_URL/en/login = 200)" test "$(http_status "$FRONT_URL/en/login")" = 200
@@ -53,7 +53,7 @@ wait_for 60 "login page ($FRONT_URL/en/login = 200)" test "$(http_status "$FRONT
 has_header() { curl -s -D - -o /dev/null "$1" | grep -i >/dev/null "^$2"; }
 has_header "$FRONT_URL/en/login" 'x-frame-options: DENY' || fail "the admin UI does not send X-Frame-Options: DENY"
 has_header "$FRONT_URL/en/login" 'x-content-type-options: nosniff' || fail "the admin UI does not send X-Content-Type-Options"
-has_header "$SERVER_URL/api/v1/meta" 'x-content-type-options: nosniff' || fail "the server does not send X-Content-Type-Options"
+has_header "$SERVER_URL/api/v1/datasets" 'x-content-type-options: nosniff' || fail "the server does not send X-Content-Type-Options"
 echo "ok: security headers"
 
 # --- admin login over plain http: a one-time HMAC proof (docs/authentication.md)
@@ -89,7 +89,7 @@ headers="$(curl -s -D - -o /dev/null -H 'Content-Type: application/json' \
 echo "$headers" | grep >/dev/null '^HTTP/[0-9.]* 20[01]' || fail "login through the frontend origin failed: $(echo "$headers" | head -1)"
 echo "$headers" | grep -i >/dev/null '^set-cookie: bearer=' || fail "login through the frontend origin set no bearer cookie"
 [ "$(http_status -H "Cookie: bearer=$token" "$FRONT_URL/api/en/dictionary/import/status")" = 200 ] || fail "admin API through the frontend origin refused the cookie"
-[ "$(http_status "$FRONT_URL/api/v1/meta")" = 200 ] || fail "/api/v1/meta through the frontend origin is not 200"
+[ "$(http_status "$FRONT_URL/api/v1/datasets")" = 200 ] || fail "/api/v1/datasets through the frontend origin is not 200"
 echo "ok: /api on the frontend origin reaches the server"
 
 # --- the website (profile `site`, issue #277): static pages, and the API through its origin
@@ -100,7 +100,7 @@ if echo ",$(env_value COMPOSE_PROFILES)," | grep >/dev/null ',site,'; then
   [ "$(http_status "$SITE_URL/en/playground")" = 200 ] || fail "the playground is not 200"
   has_header "$SITE_URL/en" 'x-content-type-options: nosniff' || fail "the website does not send X-Content-Type-Options"
   has_header "$SITE_URL/en" 'x-frame-options: SAMEORIGIN' || fail "the website does not send X-Frame-Options"
-  [ "$(http_status "$SITE_URL/api/v1/meta")" = 200 ] || fail "/api/v1/meta through the site origin is not 200"
+  [ "$(http_status "$SITE_URL/api/v1/datasets")" = 200 ] || fail "/api/v1/datasets through the site origin is not 200"
   # an empty dictionary: the word index renders, a headword is a clean 404
   [ "$(http_status "$SITE_URL/en/word")" = 200 ] || fail "the word index is not 200"
   [ "$(http_status "$SITE_URL/en/word/run")" = 404 ] || fail "a missing headword is not a 404"

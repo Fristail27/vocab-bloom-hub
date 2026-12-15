@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -78,6 +79,7 @@ describe('Audit log (e2e, issue #334)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterAll(async () => {
@@ -90,19 +92,29 @@ describe('Audit log (e2e, issue #334)', () => {
 
   it('starts empty', async () => {
     const list = await audit();
-    expect(list).toEqual({ items: [], total: 0, page: 1, limit: 50, has_more: false });
+    expect(list).toMatchObject({
+      items: [{ dataset: 'default', action: AuditActionE.create }],
+      total: 1,
+      page: 1,
+      limit: 50,
+      has_more: false,
+    });
   });
 
   it('leaves the edits of the dictionary to the history of the dataset: one journal for one thing', async () => {
-    const res = await request(server()).post('/api/en/add/word').set(auth).send(addWordBody('run')).expect(201);
+    const res = await request(server())
+      .post('/api/en/add/word?dataset=default')
+      .set(auth)
+      .send(addWordBody('run'))
+      .expect(201);
     wordId = res.body.id;
     await request(server())
-      .patch(`/api/en/common-info/${wordId}`)
+      .patch(`/api/en/common-info/${wordId}?dataset=default`)
       .set(auth)
       .send({ word_level: 'B2', transcription: 'rʌn' })
       .expect(200);
     const meaning = await request(server())
-      .post('/api/en/word/meaning')
+      .post('/api/en/word/meaning?dataset=default')
       .set(auth)
       .send({
         word_id: wordId,
@@ -115,11 +127,14 @@ describe('Audit log (e2e, issue #334)', () => {
         translations: [],
       })
       .expect(201);
-    await request(server()).delete(`/api/en/word/meaning/${meaning.body.id}`).set(auth).expect(200);
+    await request(server())
+      .delete(`/api/en/word/meaning/${meaning.body.id}?dataset=default`)
+      .set(auth)
+      .expect(200);
 
-    expect((await audit()).total).toBe(0);
+    expect((await audit()).total).toBe(1);
 
-    const history = await request(server()).get('/api/en/changes').set(auth).expect(200);
+    const history = await request(server()).get('/api/en/changes?dataset=default').set(auth).expect(200);
     expect(
       (history.body as ChangeListT).items.map((change) => [change.entity, change.action, change.headword]),
     ).toEqual([
@@ -131,10 +146,10 @@ describe('Audit log (e2e, issue #334)', () => {
   });
 
   it('records the decision to let an update replace an entry, under its headword', async () => {
-    await request(server()).patch('/api/en/reset-user-modified/run').set(auth).expect(200);
+    await request(server()).patch('/api/en/reset-user-modified/run?dataset=default').set(auth).expect(200);
 
     const list = await audit();
-    expect(list.total).toBe(1);
+    expect(list.total).toBe(2);
     expect(list.items[0]).toMatchObject({
       action: AuditActionE.update,
       entity_type: AuditEntityTypeE.word,

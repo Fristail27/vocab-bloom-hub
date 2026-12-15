@@ -40,7 +40,7 @@ export type ResponseT = { status: number; body: unknown };
 export type DatasetResponseT = ResponseT & {
   dataset: string;
   title: string;
-  active: boolean;
+
   terms: Record<string, unknown>;
 };
 
@@ -63,7 +63,7 @@ export const datasetResponses = (response: ResponseT): DatasetResponseT[] | null
     groups.push({
       dataset: row.dataset,
       title: typeof row.title === 'string' ? row.title : row.dataset,
-      active: row.active === true,
+
       status,
       body,
       terms,

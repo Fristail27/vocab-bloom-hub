@@ -21,6 +21,7 @@ import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
     app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
   afterAll(async () => {
     await app?.close();
@@ -81,6 +82,7 @@ import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
     expect(exportId).toBeTruthy();
     const zip = await http
       .get('/api/en/dictionary/export/download/' + exportId)
+      .query({ dataset })
       .set(auth)
       .buffer(true)
       .parse((res, done) => {

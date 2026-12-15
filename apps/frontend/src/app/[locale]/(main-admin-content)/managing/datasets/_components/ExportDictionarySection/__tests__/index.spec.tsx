@@ -47,7 +47,7 @@ const WIKTIONARY: DatasetT = {
   attribution_url: 'https://en.wiktionary.org',
   notice: null,
   license_text: null,
-  active: true,
+
   is_default: false,
   created_at: '2026-09-27T10:00:00.000Z',
   imported_at: '2026-09-27T10:05:00.000Z',
@@ -112,7 +112,7 @@ describe('ExportDictionarySection', () => {
     fireEvent.click(screen.getByText('start_exporting'));
 
     await screen.findByText('export_again');
-    expect(EnApi.downloadExportedFile).toHaveBeenCalledWith('exp-1', expect.any(Function));
+    expect(EnApi.downloadExportedFile).toHaveBeenCalledWith('exp-1', undefined, expect.any(Function));
     expect(saveBlobSpy).toHaveBeenCalledWith(blob, 'dict.zip');
     expect(screen.getByText('100.00%')).toBeInTheDocument();
   });

@@ -239,10 +239,6 @@ export default {
     [ErrorCodes.change_doesnt_found]: '未找到该修改',
     [ErrorCodes.change_not_revertible]: '此修改无法撤回：它已不再体现在所提供的数据中，或者从未记录过具体的值',
     [ErrorCodes.change_outdated]: '在此修改之后该记录又被编辑过，或已不存在：请先撤回之后的修改',
-    [ErrorCodes.dataset_is_closed]: '请先开放数据集，再启用',
-    [ErrorCodes.dataset_active_must_be_public]: '当前启用的数据集必须公开，请先启用另一个开放的数据集',
-    [ErrorCodes.dataset_is_active]: '无法删除当前启用的数据集——请先启用另一个',
-    [ErrorCodes.dataset_is_default]: '无法删除默认数据集',
     [ErrorCodes.datasets_busy]: '另一项数据集操作正在进行——请稍后重试',
     [ErrorCodes.dataset_source_mismatch]:
       '这些数据的来源与该数据集已有数据的来源不同。数据集从不混合：请导入到单独的数据集',
@@ -254,19 +250,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: '选择、创建或导入词典',
     switch: '正在编辑的数据集',
     switch_prefix: '编辑：',
     block: '正在编辑的数据集',
     editing: '您正在编辑',
-    active: '已启用',
-    not_served: '未提供服务',
     own: '自有',
     catalog: '来自目录',
     source: '来源',
     license: '许可',
     entries: '词条',
-    not_served_note:
-      'API 和网站提供的是“{active}”。您在此处的修改会公开显示在单词页面上此数据集的标签页中，启用后将完整提供服务。',
     public_source_note: '对“{title}”的编辑会将词条标记为已修改：其读者会被告知哪些词条与来源发布的内容不同。',
   },
   footer: {
@@ -432,8 +425,7 @@ export default {
       '本实例上发生的操作，按时间从新到旧排列：导入、设置、数据集切换、对反馈的处理结果。早于 AUDIT_RETENTION_DAYS（默认 90 天）的记录会被删除。词典的修改在另一个标签页中；修改历史出现之前所做的修改仍列在这里，直到过期。',
     tab_edits: '词典的修改',
     tab_events: '实例事件',
-    intro_edits:
-      '当前数据集中各词条的全部修改，按时间从新到旧排列，并给出修改前后的值。这份历史是数据的一部分：永久保存，并随导出一同提供。',
+    intro_edits: '所选词典的更改按时间倒序显示。导出文件包含历史记录。',
     col_time: '时间',
     col_action: '操作',
     col_entity: '对象',
@@ -532,14 +524,11 @@ export default {
     opened: '“{name}”现已公开',
     closed: '“{name}”现已关闭',
     visibility_hint: '关闭后，公众将无法访问该数据集。管理员仍可访问其数据。',
-    visibility_active_hint: '当前启用的数据集必须保持公开。请先启用另一个开放的数据集，再关闭此数据集。',
-    visibility_closed_hint: '此数据集已关闭。请先开放，再启用。',
+    visibility_closed_hint: '此词典仅管理员可见。',
 
-    intro:
-      '此实例可以容纳的词典数据集。每个数据集有自己的词条，并沿用其来源的许可；同一时间只启用一个——API 和网站提供的就是它。数据集从不混合。',
+    intro: '安装或创建词典。每次请求都要指定词典。每部公开词典均有自己的许可协议。',
     public_note: '只有开放的数据集可公开访问：{method} 按各自许可证读取数据。新数据集和分支默认关闭。',
-    not_supported: '此 SQLite 实例仅包含默认数据集。安装、启用和删除其他数据集需要 PostgreSQL。',
-    status_active: '已启用',
+    not_supported: 'SQLite 仅支持项目词典。其他词典需要 PostgreSQL。',
     status_installed: '已安装',
     status_not_installed: '未安装',
     label_source: '来源',
@@ -560,12 +549,9 @@ export default {
     share_alike: '相同方式共享',
     size: '{entries} 个词条 · {senses} 个义项 · 在数据库中约占 {size}',
     never: '从未',
-    activate: '启用',
-    activate_confirm: '用“{name}”替换当前数据集对外提供？API 和网站会立即切换。',
     delete: '删除',
     delete_confirm: '删除“{name}”及其全部词条和您在其中的修改？此操作无法撤销。',
     cancel: '取消',
-    activated: '“{name}”现在是启用的数据集',
     deleted: '数据集已删除',
     how_to_install: '如何安装',
     update: '用较新的文件更新',
@@ -577,8 +563,7 @@ export default {
     details: '详情',
     import_title: '导入到“{name}”',
     export_title: '导出“{name}”',
-    about_default:
-      '本项目的数据集：由语言模型生成的词条，带有 CEFR 等级和七种语言的翻译。每个实例都从它开始；在导入页面加载和更新。',
+    about_default: '项目词典包含生成的词条、CEFR 等级和七种语言的翻译。',
     about_wiktionary:
       '英语维基词典，由其社区编写：规模最大的数据集，含发音、词形变化、同义词和以单词形式给出的翻译。',
     about_opengloss:
@@ -614,14 +599,11 @@ export default {
     optional: '可选',
     step_attach: '把下载的文件原样添加到下方：不要解压，也不要改名。然后点击“开始”。',
     step_version: '数据集的版本读取自文件本身：提取文件的生成日期，或发布的版次。',
-    step_wait:
-      '服务器会转换该文件并导入到单独的数据集中——约 {minutes} 分钟。在此期间，已启用的数据集照常提供服务；请保持此页面打开。',
-    step_wait_update:
-      '服务器会转换该文件并更新数据集——约 {minutes} 分钟。在此期间，已启用的数据集照常提供服务；请保持此页面打开。',
-    step_activate: '完成后，在该数据集的卡片上点击“启用”。在此之前，读者看到的内容不会有任何变化。',
+    step_wait: '导入期间请保持此页面打开（约 {minutes} 分钟）。',
+    step_wait_update: '导入期间请保持此页面打开（约 {minutes} 分钟）。',
     terms_title: '许可与署名',
     terms_license: '数据的许可为',
-    terms_served: '只要该数据集处于启用状态，此实例的 API、词条页面和导出文件都带有这些条款。',
+    terms_served: '这些条款适用于 API、单词页面和导出文件。',
     terms_attribution: '凡展示这些数据者，都必须展示这一行：',
     terms_share_alike:
       '相同方式共享许可：由这些数据制成的一切——产品、导出文件、修正过的词条——都必须沿用同一许可。',
@@ -642,14 +624,13 @@ export default {
     close: '关闭',
     uploading: '正在上传文件…',
     converting: '正在转换来源文件…',
-    done: '数据集已安装。启用后即可对外提供。',
+    done: '词典已安装。请检查可见性。',
     done_update: '数据集已更新。',
     done_summary: '已替换：{updated} · 已添加：{added} · 因您的修改而保留：{kept}',
     too_large: '文件超过了服务器接受的大小',
     // the datasets of the instance's own (issue #540)
     own_title: '此实例自己的数据集',
-    own_intro:
-      '与目录中的数据集并列的您自己的词典：以您选择的许可创建为空数据集，通过将其选为正在编辑的数据集或通过导入来填充，启用后即对外提供。它在 API 中的来源就是它的名称。',
+    own_intro: '选择许可协议并创建空词典。添加或导入单词，然后向读者开放。',
     own_empty: '还没有自己的数据集',
     own_create_button: '创建数据集',
     own_create_title: '此实例的新数据集',
@@ -1179,8 +1160,7 @@ export default {
     param_desc_message: '哪里有错，最好也说明正确的应该是什么',
     param_desc_word_id: '词目下某一个词条的 id，当报告涉及特定词性时使用',
     param_desc_word: '词目拼写；短语可包含空格。freedictionaryapi.com 接口区分大小写。',
-    param_desc_dataset:
-      '公开数据集名称。搜索时省略则使用当前启用的数据集；未知或已关闭的目标返回 404，不回退。',
+    param_desc_dataset: '公开词典名称。未知或未公开的词典返回 404。',
     param_desc_words: '词目拼写，1 到 50 个，以逗号分隔；每个都按词目查询的方式匹配',
     param_desc_id: '词条的数字 id',
     param_desc_cursor: '上一页的 meta.next_cursor；第一页省略',

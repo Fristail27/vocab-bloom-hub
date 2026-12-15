@@ -46,6 +46,10 @@ export const resolveClientPath = (
       delete rest[name];
     });
 
+  if (endpoint.clientPath === '/v1/words/batch' && rest.dataset) {
+    path += '?dataset=' + encodeURIComponent(String(rest.dataset));
+    delete rest.dataset;
+  }
   return { path, rest };
 };
 

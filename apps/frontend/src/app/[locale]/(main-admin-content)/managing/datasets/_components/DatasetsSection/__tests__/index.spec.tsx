@@ -33,7 +33,7 @@ jest.mock('@/core/api/EnApi', () => ({
     getDatasetUpdates: jest.fn(),
     installDataset: jest.fn(),
     downloadDataset: jest.fn(),
-    activateDataset: jest.fn(),
+
     setDatasetVisibility: jest.fn(),
     deleteDataset: jest.fn(),
     createDataset: jest.fn(),
@@ -68,13 +68,12 @@ const listOf = (over: Record<string, Partial<DatasetT>> = {}, supported = true):
     attribution_url: entry.attribution_url,
     notice: entry.notice || null,
     license_text: null,
-    active: entry.name === 'default',
     is_default: entry.name === 'default',
     created_at: entry.name === 'default' ? '2026-09-27T10:00:00.000Z' : null,
     imported_at: null,
     ...over[entry.name],
   }));
-  return { supported, active: datasets.find((dataset) => dataset.active)?.name ?? 'default', datasets };
+  return { supported, datasets };
 };
 
 const INSTALLED = {
@@ -131,7 +130,7 @@ describe('DatasetsSection', () => {
       DATASET_CATALOG.length,
     );
     const own = cardOf('default');
-    expect(own.getByText('status_active')).toBeInTheDocument();
+    expect(own.getByText('status_installed')).toBeInTheDocument();
     expect(own.getByText('about_default')).toBeInTheDocument();
     expect(own.getByRole('link', { name: /CC-BY-4\.0/ })).toHaveAttribute(
       'href',
@@ -177,8 +176,8 @@ describe('DatasetsSection', () => {
     expect(cardOf('default').getByRole('button', { name: 'import' })).toBeInTheDocument();
     expect(cardOf('default').getByRole('button', { name: 'export' })).toBeInTheDocument();
     expect(cardOf('default').queryByRole('button', { name: 'how_to_install' })).not.toBeInTheDocument();
-    // the project's dataset is never deleted
-    expect(cardOf('default').queryByRole('button', { name: 'delete' })).not.toBeInTheDocument();
+
+    expect(cardOf('default').queryByRole('button', { name: 'delete' })).toBeInTheDocument();
   });
 
   // issue #540: everything done with a dataset starts on its card
@@ -203,7 +202,7 @@ describe('DatasetsSection', () => {
   it('opens the words of a dataset for editing: chosen in the switch, the managing page', () => {
     renderSection(listOf());
     fireEvent.click(cardOf('default').getByRole('button', { name: 'edit_words' }));
-    expect(push).toHaveBeenCalledWith('/en/managing');
+    expect(push).toHaveBeenCalledWith('/en/managing?dataset=default');
   });
 
   it('says where to download the file, under which terms the data comes and what to know', () => {
@@ -228,7 +227,7 @@ describe('DatasetsSection', () => {
     );
     expect(dialog.getByText(/Wiktionary contributors/)).toBeInTheDocument();
     expect(dialog.getByTestId('share-alike')).toHaveTextContent('terms_share_alike');
-    for (const key of ['step_attach', 'step_activate', 'warn_not_mixed', 'warn_content', 'warn_proxy']) {
+    for (const key of ['step_attach', 'warn_not_mixed', 'warn_content', 'warn_proxy']) {
       expect(dialog.getByText(key)).toBeInTheDocument();
     }
     expect(dialog.getByText(/^warn_edits /)).toHaveTextContent('CC-BY-SA-4.0');
@@ -287,7 +286,7 @@ describe('DatasetsSection', () => {
     // the card behind the dialog knows the dataset is there now
     await waitFor(() => expect(cardOf('wordnet').getByText('status_installed')).toBeInTheDocument());
     expect(cardOf('wordnet').getByText('2026.09.27')).toBeInTheDocument();
-    expect(cardOf('wordnet').getByRole('button', { name: 'activate' })).toBeInTheDocument();
+    expect(cardOf('wordnet').queryByRole('button', { name: 'activate' })).not.toBeInTheDocument();
     // …and the dialog still reports the installation it was opened for
     expect(done).toHaveTextContent(/^done$/);
     expect(within(screen.getByRole('dialog')).getByText(/^install_title /)).toBeInTheDocument();
@@ -506,7 +505,7 @@ describe('DatasetsSection', () => {
       listOf({ wiktionary: { ...dataset, is_public: !is_public } }),
     );
     renderSection(listOf({ wiktionary: dataset }));
-    expect(cardOf('default').getByTestId('dataset-visibility-default')).toBeDisabled();
+    expect(cardOf('default').getByTestId('dataset-visibility-default')).toBeEnabled();
     expect(cardOf('wiktionary').getByRole('button', { name: 'edit_words' })).toBeEnabled();
     expect(cardOf('wiktionary').getByRole('button', { name: 'export' })).toBeEnabled();
     if (!is_public)
@@ -520,21 +519,13 @@ describe('DatasetsSection', () => {
     );
   });
 
-  it('activates an installed dataset and deletes one that is not active', async () => {
-    (EnApi.activateDataset as jest.Mock).mockResolvedValue({ name: 'wiktionary' });
+  it('allows deleting any installed dictionary', async () => {
     (EnApi.deleteDataset as jest.Mock).mockResolvedValue({ success: true });
     (EnApi.getDatasets as jest.Mock).mockResolvedValue(listOf({ wiktionary: INSTALLED }));
     renderSection(listOf({ wiktionary: INSTALLED }));
 
-    // neither the active dataset nor the one of the project can be deleted
-    expect(cardOf('default').queryByRole('button', { name: 'delete' })).not.toBeInTheDocument();
-    expect(cardOf('default').queryByRole('button', { name: 'activate' })).not.toBeInTheDocument();
-
-    fireEvent.click(cardOf('wiktionary').getByRole('button', { name: 'activate' }));
-    // the button of the card, then the one of the confirmation
-    fireEvent.click((await screen.findAllByRole('button', { name: 'activate' })).at(-1) as HTMLElement);
-    await waitFor(() => expect(EnApi.activateDataset).toHaveBeenCalledWith('wiktionary'));
-
+    expect(cardOf('default').getByRole('button', { name: 'delete' })).toBeInTheDocument();
+    expect(cardOf('wiktionary').queryByRole('button', { name: 'activate' })).not.toBeInTheDocument();
     fireEvent.click(cardOf('wiktionary').getByRole('button', { name: 'delete' }));
     const confirm = (await screen.findAllByRole('button', { name: 'delete' })).at(-1) as HTMLElement;
     fireEvent.click(confirm);
@@ -775,7 +766,7 @@ describe('DatasetsSection', () => {
       notice: null,
       origins: [],
       license_text: null,
-      active: false,
+
       is_default: false,
       created_at: '2026-09-30T10:00:00.000Z',
       imported_at: null,
@@ -813,7 +804,7 @@ describe('DatasetsSection', () => {
         'href',
         'https://creativecommons.org/licenses/by/4.0/',
       );
-      expect(mine.getByRole('button', { name: 'activate' })).toBeInTheDocument();
+      expect(mine.queryByRole('button', { name: 'activate' })).not.toBeInTheDocument();
       expect(mine.getByRole('button', { name: 'delete' })).toBeInTheDocument();
       const house = cardOf('house');
       expect(house.getByRole('link', { name: 'House License 1.0' })).toHaveAttribute(

@@ -1,3 +1,4 @@
+import { ApiDatasetQuery } from '../DatasetsModule/api-dataset-query';
 import {
   Body,
   Controller,
@@ -41,6 +42,7 @@ export const HEADWORD_PARAM = {
 
 /** Public reads of dictionary entries (issue #272): by headword (one or a batch, #397), by id, and the filtered list */
 @ApiTags('Public API v1')
+@ApiDatasetQuery()
 @Controller(`${PUBLIC_API_PREFIX}/words`)
 @UseGuards(PublicApiThrottlerGuard)
 @Throttle(PUBLIC_API_THROTTLE)

@@ -10,6 +10,7 @@ test.describe('suggestions moderation', () => {
     await seedWord(request, 'glisten');
     const filed = await request.post(`${API_URL}/v1/suggestions`, {
       data: {
+        dataset: 'default',
         headword: 'glisten',
         message: 'The example sentence sounds unnatural — e2e moderation check.',
       },
@@ -31,6 +32,7 @@ test.describe('suggestions moderation', () => {
     const wordId = await seedWord(request, 'quiver');
     const filed = await request.post(`${API_URL}/v1/suggestions`, {
       data: {
+        dataset: 'default',
         headword: 'quiver',
         kind: 'edit',
         edits: [
@@ -55,7 +57,7 @@ test.describe('suggestions moderation', () => {
     await expect(page.getByRole('row').filter({ hasText: 'quiver' })).toHaveCount(0);
 
     // the word really changed, through the normal edit flow
-    const word = await request.get(`${API_URL}/en/${wordId}`);
+    const word = await request.get(`${API_URL}/en/${wordId}?dataset=default`);
     const body = (await word.json()) as { description: string; user_modified: boolean };
     expect(body.description).toBe('to shine with a soft wavering light');
     expect(body.user_modified).toBe(true);

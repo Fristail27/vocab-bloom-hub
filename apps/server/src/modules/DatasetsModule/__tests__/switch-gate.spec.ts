@@ -135,10 +135,10 @@ describe('switchGateMiddleware', () => {
     const held = gate.hold(() => new Promise<void>((resolve) => (finish = resolve)));
     await tick();
 
-    const activate = call(gate, '/api/en/datasets/wiktionary/activate');
+    const apply = call(gate, '/api/en/datasets/wiktionary/reconciliation/plan/apply', 'POST');
     const other = call(gate, '/api/en/datasets');
     await tick();
-    expect(activate.next).toHaveBeenCalledTimes(1);
+    expect(apply.next).toHaveBeenCalledTimes(1);
     expect(other.next).not.toHaveBeenCalled();
     expect(gate.busy).toBe(0);
 

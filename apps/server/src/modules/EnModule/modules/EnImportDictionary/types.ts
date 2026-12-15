@@ -1,4 +1,5 @@
 export type PendingExport = {
+  datasetId: number | undefined;
   filePath: string;
   createdAt: number;
   timeout: NodeJS.Timeout;

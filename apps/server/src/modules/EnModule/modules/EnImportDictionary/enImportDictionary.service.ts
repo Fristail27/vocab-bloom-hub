@@ -272,7 +272,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
   private incomingAdapter: { adapter: string; revision: number } | null = null;
   private incomingFiles: DatasetManifestT['files'] = {};
 
-  /** Where the import and the export read and write: the import's target, else the active dataset */
+  /** Where the import and the export read and write: the import target or the explicitly selected dictionary */
   private get db(): EntityManager {
     return (
       this.importing.getStore() ?? this.exporting.getStore() ?? this.target?.manager ?? this.enWordsRep.manager
@@ -298,8 +298,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    * of the dataset, and data given under another license is not relicensed
    * by an import.
    */
-  private assertSameSource(manifest: DatasetManifestT | null, source: DatasetSource): void {
-    const filled = this.target?.dataset;
+  private assertSameSource(manifest: DatasetManifestT | null, source: DatasetSource, filled?: Dataset): void {
     const named = this.sourceOf(manifest, source);
     if (!filled || !named) return;
     if (named !== filled.source) {
@@ -496,7 +495,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         if (!this.provenanceFormat || line.origins.length === 0)
           throw new BadRequestException(ErrorCodes.dataset_invalid);
         assertOrigins(line.origins);
-        const dataset = this.target?.dataset ?? this.datasets?.getActive();
+        const dataset = this.target?.dataset;
         if (dataset) assertCompatibleOrigins(line.origins, dataset.license);
       }
     }
@@ -741,7 +740,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    * the datasets of the instance's own take it (issue #540).
    */
   private assertNothingGenerated(lines: EnWordT[]): void {
-    const dataset = this.target?.dataset ?? this.datasets?.getActive();
+    const dataset = this.target?.dataset;
     if (!dataset || !isHumanAuthoredDataset(dataset)) return;
     const source = dataset.source;
     const generated = lines.find((line) => line.generated);
@@ -1272,7 +1271,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       line.part_of_speech
         ? written.has(wordKeyOf(line.headword, line.part_of_speech))
         : writtenHeadwords.has(line.headword);
-    const dataset = this.target?.dataset ?? this.datasets?.getActive();
+    const dataset = this.target?.dataset;
     for (const line of valid) {
       // History that stays superseded contributes no terms to current words.
       if (dataset && line.contribution && !line.superseded_at && taken(line)) {
@@ -1662,11 +1661,8 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     trigger: ImportTriggerE,
     options?: { update?: boolean; dataset?: string | undefined },
   ): Promise<void> {
-    // SQLite supports only the default dictionary.
-    if (options?.dataset && this.datasets && options.dataset !== this.datasets.getActive().name) {
-      if (!this.datasets.supported) throw new ConflictException(ErrorCodes.datasets_not_supported);
-    }
-    this.importStatus?.begin(trigger, label, options?.dataset ?? this.datasets?.getActive().name);
+    if (this.datasets && !options?.dataset) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+    this.importStatus?.begin(trigger, label, options?.dataset);
     const tracked: ImportProgressSink = {
       start: () => progress.start(),
       write: (chunk) => {
@@ -1684,9 +1680,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     let opened: DatasetSource | undefined;
     let sourceStarted = false;
     try {
-      // Register catalog datasets on first use and retain the target through cleanup.
       const dataset = await this.datasets?.resolveTarget(options?.dataset);
-      this.target = dataset && this.datasets ? await this.datasets.connect(dataset) : null;
+      const draft = dataset && dataset.id == null ? dataset : undefined;
+      this.target = dataset && !draft && this.datasets ? await this.datasets.connect(dataset) : null;
       if (typeof source === 'function') {
         tracked.start();
         sourceStarted = true;
@@ -1697,12 +1693,14 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         incomingManifest?.embeddings &&
         Object.keys(incomingManifest.files).every((name) => name === DATASET_FILE_NAMES.meaningEmbeddings),
       );
-      const schema = dataset && this.datasets?.supported ? await SchemaRecords.on(this.db, dataset.id) : null;
+      const schema =
+        dataset && !draft && this.datasets?.supported ? await SchemaRecords.on(this.db, dataset.id) : null;
       const empty =
-        !(schema && (await schema.hasRecords())) &&
-        (await this.db.count(EnEntry)) === 0 &&
-        (!this.reconciliation ||
-          ((await this.db.count(EnChange)) === 0 && (await this.db.count(ReconciliationBaseline)) === 0));
+        Boolean(draft) ||
+        (!(schema && (await schema.hasRecords())) &&
+          (await this.db.count(EnEntry)) === 0 &&
+          (!this.reconciliation ||
+            ((await this.db.count(EnChange)) === 0 && (await this.db.count(ReconciliationBaseline)) === 0)));
       this.preparingReconciliation = Boolean(this.reconciliation && dataset && !empty && !vectorsOnly);
       if (this.preparingReconciliation && this.target) {
         const original = this.target;
@@ -1728,6 +1726,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         this.preparingReconciliation ? undefined : updateCtx,
         sourceStarted,
         empty,
+        draft,
       );
       if (this.preparingReconciliation && dataset && this.reconciliation) {
         tracked.write({ stage: EnDictionaryImportPhasesE.preparing_update, percent: 0 });
@@ -1747,6 +1746,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       }
       if (!preparedPlan)
         await this.auditService?.record({
+          dataset: dataset?.name,
           trigger: AuditTriggerE.import,
           action: AuditActionE.import,
           entityType: AuditEntityTypeE.dictionary,
@@ -1811,6 +1811,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     updateCtx?: UpdateModeContextT,
     sourceStarted = false,
     empty = false,
+    draft?: Dataset,
   ): Promise<string | undefined> {
     this.incomingComplete =
       manifest?.snapshot?.complete === true &&
@@ -1820,9 +1821,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     this.incomingAdapter = manifest?.snapshot
       ? { adapter: manifest.snapshot.adapter, revision: manifest.snapshot.revision }
       : null;
-    this.assertSameSource(manifest, source);
+    const target = draft ?? this.target?.dataset;
+    this.assertSameSource(manifest, source, target);
     this.provenanceFormat = manifest?.provenance_format === 1;
-    const target = this.target?.dataset ?? this.datasets?.getActive();
     if (manifest?.provenance && target) {
       assertOrigins(manifest.provenance.origins);
       assertCompatibleOrigins(manifest.provenance.origins, target.license);
@@ -1893,10 +1894,13 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         }
       };
       if (vectorsOnly) {
+        if (draft) throw new BadRequestException('embeddings_invalid');
         await saveEmbeddings();
         return undefined;
       }
+      if (draft && source instanceof HuggingFaceDatasetSource) await source.prefetch(progress);
       const saveContent = async () => {
+        const target = this.target?.dataset;
         // meaning → synonym / antonym links are collected across every file and
         // written last, once all the entries they can point at exist
         const pendingLinks: PendingWordLinksT = { synonyms: [], antonyms: [] };
@@ -1956,10 +1960,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         }
         await saveEmbeddings();
       };
-      const filled = this.target?.dataset;
       const datasets = this.datasets;
-      if (filled && datasets && !this.preparingReconciliation) {
-        const saved = await this.db.transaction((em) =>
+      if (target && datasets && !this.preparingReconciliation) {
+        const write = (filled: Dataset, em: EntityManager) =>
           this.importing.run(em, async () => {
             if (em.connection.options.type === 'postgres')
               await em.findOneOrFail(Dataset, {
@@ -1992,9 +1995,16 @@ export class EnImportDictionaryService implements OnModuleDestroy {
                 manager: em,
               });
             return updated;
-          }),
-        );
-        datasets.reconciliationCommitted(saved);
+          });
+        if (draft) {
+          await datasets.install(draft.name, (installed, manager) => {
+            this.target = { dataset: installed, manager, close: async () => undefined };
+            return write(installed, manager);
+          });
+        } else {
+          const saved = await this.db.transaction((em) => write(target, em));
+          datasets.reconciliationCommitted(saved);
+        }
       } else if (manifest?.embeddings) {
         await this.db.transaction((em) => this.importing.run(em, saveContent));
       } else await saveContent();
@@ -2229,7 +2239,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     if (!this.datasets || !manager.connection.hasMetadata(ReconciliationRevision))
       return this.writeExport(res, options);
     const scope = currentDatasetScope();
-    const dataset = scope ? await this.datasets.find(scope.dataset.name) : this.datasets.getActive();
+    const dataset = scope ? await this.datasets.find(scope.dataset.name) : this.datasets.selected();
     await manager.transaction(
       manager.connection.options.type === 'postgres' ? 'REPEATABLE READ' : 'SERIALIZABLE',
       async (em) => {
@@ -2307,8 +2317,8 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       const exporting = this.exporting.getStore();
       const exported =
         exporting && this.datasets
-          ? await exporting.findOneByOrFail(Dataset, { id: scope?.dataset.id ?? this.datasets.getActive().id })
-          : this.datasets?.getActive();
+          ? await exporting.findOneByOrFail(Dataset, { id: scope?.dataset.id ?? this.datasets.selected().id })
+          : this.datasets?.selected();
       const isProjects = !exported || exported.source === OWN_DATASET_SOURCE;
       // what was changed or added on this instance (issue #531): the copy
       // differs from its source by these entries, and says so — in the
@@ -2390,7 +2400,12 @@ export class EnImportDictionaryService implements OnModuleDestroy {
 
       const timeout = setTimeout(() => this.cleanupExport(exportId), EXPORT_TTL_MS);
       timeout.unref();
-      this.pendingExports.set(exportId, { filePath: zipPath, createdAt: Date.now(), timeout });
+      this.pendingExports.set(exportId, {
+        datasetId: currentDatasetScope()?.dataset.id,
+        filePath: zipPath,
+        createdAt: Date.now(),
+        timeout,
+      });
 
       this.logger.log(
         `Dictionary export ${exportId} completed: ${processed} records in ${Date.now() - startedAt}ms, archive registered for ${EXPORT_TTL_MS / 1000}s`,
@@ -2504,7 +2519,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    */
   async streamExportFile(exportId: string, res: Response): Promise<void> {
     const entry = this.pendingExports.get(exportId);
-    if (!entry || !existsSync(entry.filePath)) {
+    if (!entry || entry.datasetId !== currentDatasetScope()?.dataset.id || !existsSync(entry.filePath)) {
       this.logger.warn(`Download requested for missing or expired export ${exportId}`);
       throw new NotFoundException(ErrorCodes.internal_server_error);
     }

@@ -15,7 +15,7 @@ terms of its source: [Datasets from other sources](#datasets-from-other-sources)
 
 **Statistics → All datasets** compares every installed dictionary, including own datasets,
 forks, closed dictionaries and empty datasets. Uninstalled catalog sources are omitted.
-Each card shows its title/name, version, public/closed and active status, and the same counters
+Each card shows its title/name, version, visibility, and the same counters
 as its detailed statistics: entries, base words, forms, phrases, grammar patterns, meanings
 and both kinds of translation. Shared spellings and copied entries count in each dataset;
 these are not unique-word totals across the instance.
@@ -45,8 +45,7 @@ Each row opens the word editor at the affected meaning or translation where appl
 **Back to matching records** keeps the dataset, category and page and reloads the counts and
 list. Corrected records leave the list; removing the last match on a page moves to the last
 remaining page. An empty category remains available and says there are no matching records.
-The URL pins the dataset for reads and edits, including inactive and closed datasets, without
-changing the publicly active dictionary. The header's dataset switch returns a review to its
+The URL pins the dataset for reads and edits, including closed datasets. The header's dataset switch returns a review to its
 list when changing datasets, so a word ID is never reused in another dataset.
 
 Missing fields are not a universal quality score. Catalog capabilities explain expected
@@ -148,7 +147,7 @@ received one is asked separately.
 
 ## Datasets from other sources
 
-An instance on PostgreSQL keeps several datasets, one of them active
+An instance on PostgreSQL keeps several datasets, each selected by name
 ([`datasets.md`](./datasets.md)), and datasets of its owner's own, under a license the owner
 chooses ([`datasets.md`](./datasets.md#datasets-of-the-instances-own)). The datasets page of the
 admin UI downloads a public source's files directly from catalog links, converts them and
@@ -176,7 +175,7 @@ Three things follow from keeping the datasets separate:
 - **Reads do not combine dictionaries.** A word can still have several origins and licenses:
   OpenGloss words marked as derived from WordNet retain both sources. Deliberate copying and
   forking preserve sources and record later contributions; they do not silently borrow fields.
-- **The license of the active dataset is the license of what the instance serves**: the API
+- **The license of the selected dataset is the license of what the instance serves**: the API
   answers, the exports, the corrections the readers send. Wiktionary is share-alike — a product
   built on an instance that serves it keeps derived data under CC BY-SA 4.0.
 - **Fields the source does not have stay empty** (`""` for the enums, as everywhere): no level
@@ -262,12 +261,12 @@ next export):
 | Every word of `/api/v1`             | `source`, and `modified` when the entry was changed or added on the instance — on the parts of an entry, in the searches and on the edits of the history too |
 | Sources and contributions of a word | `origins`, `contributions`, `licenses`; source names, versions, links, attributions and notices, with license associations                                   |
 | Word pages of the website           | The license and the attribution of the dataset under every entry and next to _Report a mistake_; what was changed on the site                                |
-| `/dataset-terms` of the website     | The terms of the active dataset, with the notices of its source in full                                                                                      |
+| `/dataset-terms` of the website     | The terms of the selected dataset, with the notices of its source in full                                                                                    |
 | Admin → _Datasets_                  | The terms of every dataset of the catalog, as the code states them                                                                                           |
 | Admin → _Datasets → Export_         | License, link and attribution line next to the download                                                                                                      |
 | HuggingFace dataset card            | `license: cc-by-4.0` front matter, `LICENSE`, `NOTICE`, this notice (the project's dataset)                                                                  |
 
-`/meta` and `/dataset-terms` describe the **active dataset**. Each group of the all-datasets
+`/meta` and `/dataset-terms` describe the **selected dataset**. Each group of the all-datasets
 read and each word-page tab describes its own dataset; an admin export describes the dataset
 selected on its card. Catalog terms come from `apps/server/core/constants/dataset_catalog.ts`;
 own datasets and forks have owner-supplied contribution terms. Word origins and contribution
@@ -290,7 +289,7 @@ edit, reload the word before checking it. Under the word search on the Managing 
 expand **Content review** and select a portion kind and status. The word prefix above
 also filters this list. Counts refer to individual portions, while the paginated list
 contains distinct words with matching portions. A word may appear under several statuses.
-All reads and writes use the dataset selected for editing, including inactive/closed ones.
+All reads and writes use the dataset selected for editing, including closed ones.
 
 A marker stores a content snapshot under the portion's portable identity, separately from
 content-edit history, generation flags, versions and origins. Comparing the current content

@@ -86,7 +86,7 @@ describe('Health probes (e2e, issue #315)', () => {
     await boot({ PUBLIC_API_ENABLED: 'false' });
     await request(server()).get('/api/health').expect(200);
     await request(server()).get('/api/ready').expect(200);
-    await request(server()).get('/api/v1/meta').expect(404);
+    await request(server()).get('/api/v1/meta?dataset=default').expect(404);
     await app.close();
 
     await boot({ ADMIN_API_ENABLED: 'false' });

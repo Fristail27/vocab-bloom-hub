@@ -31,7 +31,7 @@ test.describe('word pages', () => {
       'href',
       '/en/docs/data',
     );
-    await expect(note.getByText('GET /api/v1/words/run', { exact: true })).toBeVisible();
+    await expect(note.getByText('GET /api/v1/words/run?dataset=default', { exact: true })).toBeVisible();
     const noteBox = await note.boundingBox();
     const entryBox = await page.locator('section').first().boundingBox();
     expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(entryBox!.y);
@@ -90,7 +90,7 @@ test.describe('word pages', () => {
     await page.goto('/ru/word/run');
     await expect(page.getByTestId('entry-modified')).toHaveText('изменено или добавлено владельцем сайта');
 
-    const api = await request.get(`${SITE_API_URL}/v1/words/run`);
+    const api = await request.get(`${SITE_API_URL}/v1/words/run?dataset=default`);
     expect((await api.json()).data[0]).toEqual(expect.objectContaining({ modified: true }));
   });
 
@@ -122,7 +122,7 @@ test.describe('word pages', () => {
     await page.goto('/ru/word/sprint');
     await expect(page.getByTestId('word-history').locator('summary')).toHaveText('Что изменено на этом сайте');
 
-    const api = await request.get(`${SITE_API_URL}/v1/words/sprint/history`);
+    const api = await request.get(`${SITE_API_URL}/v1/words/sprint/history?dataset=default`);
     const { data, meta } = await api.json();
     expect(meta).toEqual({ word: 'sprint', count: 2, variants: [] });
     expect(data[0]).toEqual(
@@ -244,17 +244,17 @@ test.describe('word pages', () => {
     // the terms are the dataset's own, and its read is named
     const terms = panel.getByTestId('dataset-terms');
     await expect(terms).toContainText('Open English WordNet');
-    await expect(terms).toContainText('GET /api/v1/words/run/datasets');
+    await expect(terms).toContainText('GET /api/v1/words/run?dataset=wordnet');
     await expect(terms.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
       'href',
-      'https://creativecommons.org/licenses/by/4.0/',
+      '/en/dataset-terms?dataset=wordnet',
     );
     await expect(terms.getByRole('link', { name: 'Open English WordNet' })).toHaveAttribute(
       'href',
       'https://en-word.net',
     );
     await expect(terms.getByText('The notice of the second dataset, in full.')).toBeAttached();
-    // a report targets the viewed dataset, even when it is inactive
+    // a report targets the viewed dataset
     await expect(page.getByRole('button', { name: 'Report a mistake' })).toBeVisible();
     await expect(panel.getByRole('link', { name: 'footrace' })).toHaveAttribute('href', '/en/word/footrace');
 
@@ -381,14 +381,15 @@ test.describe('word pages', () => {
     expect(selectedHtml).toContain('content="noindex, follow"');
   });
 
-  test('a headword only another dataset holds is a page, kept out of the search index', async ({ page }) => {
+  test('a headword found only in WordNet has an indexable canonical page', async ({ page }) => {
     const response = await page.goto('/en/word/footrace');
 
     expect(response?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('footrace');
     await expect(page.getByText('definition of a race between people who run')).toBeVisible();
     await expect(page.getByTestId('dataset-tabs')).toHaveCount(0);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/en\/word\/footrace$/);
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Report a mistake' })).toBeVisible();
   });
 
@@ -400,11 +401,11 @@ test.describe('word pages', () => {
     await search.getByRole('button', { name: 'Search' }).click();
     await expect(page.getByRole('link', { name: 'run', exact: true }).first()).toBeVisible();
     // the term lands in the URL so the search can be shared (issue #399)
-    await expect(page).toHaveURL(/\?q=run$/);
+    await expect(page).toHaveURL(/\?q=run&dataset=default$/);
   });
 
   test('opening a ?q= link restores the search (issue #399)', async ({ page }) => {
-    await page.goto('/en/word?q=sprint');
+    await page.goto('/en/word?q=sprint&dataset=default');
 
     await expect(page.getByRole('searchbox')).toHaveValue('sprint');
     await expect(page.getByRole('link', { name: 'sprint', exact: true }).first()).toBeVisible();
@@ -421,11 +422,11 @@ test.describe('word pages', () => {
     const search = page.getByRole('search').first();
     await search.getByRole('searchbox').fill('run');
     await search.getByRole('button', { name: 'Search' }).click();
-    await expect(page).toHaveURL(/\?q=run$/);
+    await expect(page).toHaveURL(/\?q=run&dataset=default$/);
 
     await page.locator('header').getByRole('link', { name: 'ru', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/ru\/word\?q=run$/);
+    await expect(page).toHaveURL(/\/ru\/word\?q=run&dataset=default$/);
     await expect(page.getByRole('searchbox')).toHaveValue('run');
     await expect(page.getByRole('link', { name: 'run', exact: true }).first()).toBeVisible();
   });
@@ -439,7 +440,7 @@ test.describe('word pages', () => {
     const search = page.getByRole('search').first();
     await search.getByRole('searchbox').fill('sprint');
     await search.getByRole('button', { name: 'Search' }).click();
-    await expect(page).toHaveURL(/\?q=sprint$/);
+    await expect(page).toHaveURL(/\?q=sprint&dataset=default$/);
 
     // read the query the switch actually links to, before following it
     await expect(page.locator('header').getByRole('link', { name: 'ru', exact: true })).toHaveAttribute(

@@ -63,7 +63,6 @@ export class PublicSearchService {
           dataset.createdAt,
           dataset.terms_updated_at,
           dataset.visibility_updated_at,
-          dataset.activated_at,
         ]);
         return { body, date };
       },
@@ -71,8 +70,7 @@ export class PublicSearchService {
     );
   }
 
-  private async single<T extends object>(name: string | undefined, work: () => Promise<T>): Promise<T> {
-    if (name === undefined) return work();
+  private async single<T extends object>(name: string, work: () => Promise<T>): Promise<T> {
     try {
       const { body, date } = await this.read(name, work);
       return cacheSearch(body, date);
@@ -91,7 +89,7 @@ export class PublicSearchService {
           count: items.length,
           fuzzy,
           short_term,
-          ...(query.dataset === undefined ? {} : { dataset: query.dataset }),
+          dataset: query.dataset,
         },
       };
     });
@@ -102,7 +100,7 @@ export class PublicSearchService {
       const { items, ...meta } = await this.search.searchDetailed(query);
       return {
         data: items,
-        meta: { ...meta, ...(query.dataset === undefined ? {} : { dataset: query.dataset }) },
+        meta: { ...meta, dataset: query.dataset },
       };
     });
   }

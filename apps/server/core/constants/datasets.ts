@@ -6,8 +6,6 @@ export const DATASET_NAME_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 export const DATASET_VERSION_MAX_LENGTH = 64;
 /** What an import may name as its target: a dataset's name, `default` included */
 export const DATASET_TARGET_PATTERN = /^(default|[a-z][a-z0-9_]{1,39})$/;
-/** The settings field that names the active dataset */
-export const ACTIVE_DATASET_SETTINGS_FIELD = 'active_dataset';
 /**
  * The settings field that keeps when a dataset was last deleted (issue #528):
  * a deleted dataset leaves no row in the registry, and what is read from
@@ -17,7 +15,7 @@ export const DATASET_REMOVED_AT_SETTINGS_FIELD = 'dataset_removed_at';
 
 /**
  * The query parameter that names the dataset an admin request of the
- * dictionary works on (issue #540); without it, the active one
+ * dictionary works on (issue #540)
  */
 export const DATASET_QUERY_PARAM = 'dataset';
 

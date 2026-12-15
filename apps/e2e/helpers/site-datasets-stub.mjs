@@ -19,7 +19,6 @@ const datasetOverrides = new Map();
 
 const SECOND_DATASET = {
   dataset: 'wordnet',
-  active: false,
   source: 'wordnet',
   dataset_version: '2025',
   license: 'CC-BY-4.0',
@@ -70,7 +69,7 @@ let secondDatasetPublic = true;
 
 const datasetsOf = async (word) => {
   // the entry the groups are shaped after: the verb "run" of the fixture
-  const template = (await json('/v1/words/run')).body.data[0];
+  const template = (await json('/v1/words/run?dataset=default')).body.data[0];
   const served = await json(`/v1/words/${encodeURIComponent(word)}/datasets`);
   const groups =
     served.status === 200
@@ -157,46 +156,35 @@ http
         res.end(JSON.stringify(failures.get(control)));
         return;
       }
-      const faultWord = /^\/api\/v1\/words\/([^/]+)(?:\/(datasets|history))?$/.exec(path);
-      const scenario = faultWord && failures.get(faultWord[1]);
+      const word = /^\/api\/v1\/words\/([^/]+)\/datasets$/.exec(path)?.[1];
+      // The page and its metadata both resolve the headword through the grouped read.
+      const scenario = word && failures.get(word);
       if (req.method === 'GET' && scenario) {
-        const [, spelling, suffix] = faultWord;
-        if (!suffix) {
-          scenario.calls++;
-          const failure = scenario.remaining.shift();
-          if (failure === 'disconnect') {
-            req.socket.destroy();
-            return;
-          }
-          if (failure) {
-            res.writeHead(failure, {
-              'content-type': 'application/json',
-              'x-request-id': `test-${spelling}-${scenario.calls}`,
-              ...(failure === 429 ? { 'retry-after': '1' } : {}),
-            });
-            res.end(JSON.stringify({ error: 'temporarily unavailable' }));
-            return;
-          }
+        scenario.calls++;
+        const failure = scenario.remaining.shift();
+        if (failure === 'disconnect') {
+          req.socket.destroy();
+          return;
         }
-        const { body } = await json(`/v1/words/run${suffix ? `/${suffix}` : ''}`);
-        body.meta.word = spelling;
-        if (suffix === 'datasets') {
-          body.data.forEach((group) => {
-            group.word = spelling;
-            group.entries.forEach((entry) => {
-              entry.word = spelling;
-            });
+        if (failure) {
+          res.writeHead(failure, {
+            'content-type': 'application/json',
+            'x-request-id': `test-${word}-${scenario.calls}`,
+            ...(failure === 429 ? { 'retry-after': '1' } : {}),
           });
-        } else if (suffix !== 'history') {
-          body.data.forEach((entry) => {
-            entry.word = spelling;
-          });
+          res.end(JSON.stringify({ error: 'temporarily unavailable' }));
+          return;
+        }
+        const { body } = await json('/v1/words/run/datasets');
+        body.meta.word = word;
+        for (const group of body.data) {
+          group.word = word;
+          for (const entry of group.entries) entry.word = word;
         }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(body));
         return;
       }
-      const word = /^\/api\/v1\/words\/([^/]+)\/datasets$/.exec(path)?.[1];
       if (req.method === 'GET' && word && datasetOverrides.has(word)) {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(datasetOverrides.get(word)));

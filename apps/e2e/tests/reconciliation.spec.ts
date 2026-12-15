@@ -62,6 +62,7 @@ test('reviews an update, resumes saved decisions and publishes the accepted resu
   });
   const upload = await request.post(`${API_URL}/en/dictionary/import/upload`, {
     multipart: {
+      dataset: 'default',
       words: {
         name: 'words.jsonl',
         mimeType: 'application/x-ndjson',
@@ -74,7 +75,8 @@ test('reviews an update, resumes saved decisions and publishes the accepted resu
   expect(upload.ok(), await upload.text()).toBeTruthy();
   const completed = JSON.parse((await upload.text()).trim().split('\n').at(-1)!);
   expect(completed.reconciliation_plan).toBeTruthy();
-  const read = async () => (await (await request.get(`${API_URL}/en/${id}`)).json()).description;
+  const read = async () =>
+    (await (await request.get(`${API_URL}/en/${id}?dataset=default`)).json()).description;
   expect(await read()).toBe('Local text');
   const open = async () => {
     await page.goto('/en/managing/datasets');
@@ -99,7 +101,7 @@ test('reviews an update, resumes saved decisions and publishes the accepted resu
   await dialog.getByRole('button', { name: 'Apply update', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Apply update', exact: true })).toBeHidden();
   expect(await read()).toBe('Incoming text');
-  const history = await (await request.get(`${API_URL}/en/changes?headword=${word}`)).json();
+  const history = await (await request.get(`${API_URL}/en/changes?headword=${word}&dataset=default`)).json();
   expect(
     history.items.some(
       (row: { operation?: { id: string } }) => row.operation?.id === completed.reconciliation_plan,

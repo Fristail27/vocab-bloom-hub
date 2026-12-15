@@ -25,7 +25,7 @@ try one.
 ```python
 from vocab_bloom_hub import NotFoundError, VocabBloomClient
 
-client = VocabBloomClient("https://dict.example.com")
+client = VocabBloomClient("https://dict.example.com", dataset="default")
 
 # search: relevance tiers, typo tolerance
 result = client.search("definately")
@@ -51,7 +51,7 @@ Async, the same methods awaited:
 ```python
 from vocab_bloom_hub import AsyncVocabBloomClient
 
-async with AsyncVocabBloomClient("https://dict.example.com") as client:
+async with AsyncVocabBloomClient("https://dict.example.com", dataset="default") as client:
     meta = await client.meta()
     async for word in client.iter_words(limit=100):
         ...
@@ -94,7 +94,7 @@ See the complete [lookup example](examples/lookup_word.py). Its output includes 
 | `words_dataframe(**filters, ...)`           | `GET /words`, every page                       | `pandas.DataFrame` (sync and async clients)                                                                    |
 
 For a report from a dataset tab, pass its `dataset` name: `client.suggest("run", dataset="reader_words", message="Please check this definition.")`.
-Omitting it uses the active dataset. Unknown, closed or deleted targets raise `NotFoundError`;
+Provide the dictionary name in the request or on the client. Unknown, closed or deleted targets raise `NotFoundError`;
 the client-wide rate limit is shared across targets.
 
 Every response is the `{ data, meta }` envelope the API answers with, as a pydantic model. Filters (`part_of_speech`, `word_level`, `language_register`, `category`, `area_variant`, `form_of_word`) take lists of strings or of the exported enums (`PartOfSpeech`, `WordLevel`, ...); values of one filter are OR-ed, different filters are AND-ed. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
@@ -202,7 +202,7 @@ for group in grouped.data:
 ```
 
 The async client offers the same methods with `await`. `iter_search_detailed` also accepts
-`dataset`. Omit the selector for existing active-dictionary behavior. Unknown or closed targets
+`dataset`. Set the selector on the client or request. Unknown or closed targets
 raise `NotFoundError`, without fallback. Grouped search takes 1–5 names and charges one public
 budget unit per dataset. Ranking, IDs and pagination stay within each group; request just one
 name to advance it. Preserve source terms and the dataset in word-page links. Partial failures

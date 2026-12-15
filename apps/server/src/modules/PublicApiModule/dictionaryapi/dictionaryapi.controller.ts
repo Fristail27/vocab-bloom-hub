@@ -1,3 +1,4 @@
+import { ApiDatasetQuery } from '../../DatasetsModule/api-dataset-query';
 import type { Request } from 'express';
 import { Query, Req, Controller, Get, Param, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
@@ -14,6 +15,7 @@ import { toDictionaryApiV1, toDictionaryApiV2 } from './projection';
 import { validateDictionaryApiRequest } from './query';
 
 @ApiTags('dictionaryapi.dev compatibility')
+@ApiDatasetQuery()
 @Controller(DICTIONARY_API_PREFIX)
 @UseGuards(PublicApiThrottlerGuard)
 @Throttle(PUBLIC_API_THROTTLE)
@@ -28,9 +30,9 @@ export class DictionaryApiController {
 
   @Get('v2/entries/:language/:word')
   @ApiOperation({
-    summary: 'dictionaryapi.dev v2 lookup in the active dataset',
+    summary: 'dictionaryapi.dev v2 lookup in the selected dataset',
     description:
-      'Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. No dataset query parameter.',
+      'Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. Specify dataset in the query.',
   })
   @ApiParam({ name: 'language', enum: ['en', 'en_US', 'en_GB'] })
   @ApiParam(HEADWORD_PARAM)
@@ -49,7 +51,7 @@ export class DictionaryApiController {
 
   @Get('v1/entries/:language/:word')
   @ApiOperation({
-    summary: 'dictionaryapi.dev legacy v1 lookup in the active dataset',
+    summary: 'dictionaryapi.dev legacy v1 lookup in the selected dataset',
     description:
       'Same entries and terms as v2, with a meaning object keyed by part of speech instead of meanings. English only.',
   })

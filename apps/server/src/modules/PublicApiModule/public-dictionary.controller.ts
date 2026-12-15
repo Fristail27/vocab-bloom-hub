@@ -1,3 +1,4 @@
+import { ApiDatasetQuery } from '../DatasetsModule/api-dataset-query';
 import { Controller, Get, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -11,6 +12,7 @@ import { PUBLIC_API_PREFIX, PUBLIC_API_THROTTLE } from '../../core/utils/public-
 
 /** Dictionary-wide public reads (issue #272): a random entry and the instance metadata */
 @ApiTags('Public API v1')
+@ApiDatasetQuery()
 @Controller(PUBLIC_API_PREFIX)
 @UseGuards(PublicApiThrottlerGuard)
 @Throttle(PUBLIC_API_THROTTLE)

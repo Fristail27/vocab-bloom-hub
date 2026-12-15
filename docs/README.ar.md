@@ -143,12 +143,12 @@ docker compose up -d
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # القاموس يجيب
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # القاموس يجيب
 
 # البحث: المداخل المطابقة، وأفضلها أولًا
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # الشيء نفسه مع المعاني والأمثلة والترجمات
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

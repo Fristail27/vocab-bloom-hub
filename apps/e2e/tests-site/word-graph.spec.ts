@@ -13,7 +13,7 @@ test.afterEach(async ({ request }) => {
 });
 
 test('loads only a selected direct neighbor, once, from the current dataset', async ({ page, request }) => {
-  const response = await request.get(`${SITE_API_URL}/v1/words/run`);
+  const response = await request.get(`${SITE_API_URL}/v1/words/run?dataset=default`);
   const root = ((await response.json()) as PublicHeadwordV1ResT).data[0];
   let calls = 0;
   await page.route('**/v1/words/sprint/datasets', async (route) => {

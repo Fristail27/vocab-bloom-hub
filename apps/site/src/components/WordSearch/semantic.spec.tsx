@@ -37,7 +37,10 @@ describe('separate meaning search mode', () => {
       ok: true,
       json: async () => (url.endsWith('/status') ? { data: { enabled } } : answer),
     }));
-    globalThis.fetch = fetchMock;
+    globalThis.fetch = ((url: string) =>
+      url.endsWith('/v1/datasets')
+        ? Promise.resolve({ ok: true, json: async () => ({ data: [{ dataset: 'wordnet' }] }) } as Response)
+        : fetchMock(url)) as typeof fetch;
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -92,11 +95,11 @@ describe('separate meaning search mode', () => {
     });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [], meta: { fuzzy: false } }) });
     await submit();
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?search=bird+scientist&limit=20');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?search=bird+scientist&limit=20&dataset=wordnet');
     expect(window.location.search).not.toContain('mode=');
   });
   it('restores a meaning query once after StrictMode replays the mount effect', async () => {
-    window.history.replaceState(null, '', '/en/word?mode=meaning&q=birds');
+    window.history.replaceState(null, '', '/en/word?mode=meaning&q=birds&dataset=wordnet');
     await render(true);
     expect(container.textContent).toContain('A scientist who studies birds.');
     expect(fetchMock.mock.calls.filter((c) => c[0].includes('/semantic?'))).toHaveLength(1);

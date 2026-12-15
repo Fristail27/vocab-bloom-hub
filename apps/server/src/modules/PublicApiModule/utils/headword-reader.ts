@@ -36,7 +36,7 @@ export class HeadwordReader {
     private readonly words: Repository<EnWord>,
     private readonly wordRows: WordRowsService,
     private readonly changes: EnChangesService,
-    // the source of the dataset the connection is on; the active one's when absent
+    // the source of the dataset the connection is on; the current request supplies it when omitted
     private readonly source?: string,
   ) {}
 

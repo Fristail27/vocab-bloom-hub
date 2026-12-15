@@ -69,7 +69,7 @@ postgres('licenses of contributions to a fork', () => {
     const exported = await api().get('/api/en/dictionary/export').query({ dataset }).set(auth).expect(200);
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await api()
-      .get(`/api/en/dictionary/export/download/${exportId}`)
+      .get(`/api/en/dictionary/export/download/${exportId}?dataset=${dataset}`)
       .set(auth)
       .buffer(true)
       .parse((res, done) => {
@@ -81,8 +81,9 @@ postgres('licenses of contributions to a fork', () => {
     return archive.body as Buffer;
   };
   const copy = async (source: string, target: string, id: number) => {
-    const preview = (await api().get(`/api/en/copy-preview/${source}/${id}`).set(auth).expect(200))
-      .body as EnWordT;
+    const preview = (
+      await api().get(`/api/en/copy-preview/${source}/${id}?dataset=default`).set(auth).expect(200)
+    ).body as EnWordT;
     const { licenses: _licenses, contributions: _contributions, user_modified: _modified, ...body } = preview;
     const saved = await api()
       .post('/api/en/add/word')
@@ -102,6 +103,7 @@ postgres('licenses of contributions to a fork', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     const words = ['verb', 'noun'].map((part_of_speech) => ({
       word: 'make',
       part_of_speech,
@@ -134,10 +136,11 @@ postgres('licenses of contributions to a fork', () => {
     }));
     await api()
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .attach('words', Buffer.from(words.map((word) => JSON.stringify(word)).join('\n') + '\n'), 'words.jsonl')
       .expect(201);
-    const original = await api().get('/api/v1/words/make').expect(200);
+    const original = await api().get('/api/v1/words/make?dataset=default').expect(200);
     verb = await read(
       'default',
       (original.body.data as EnWordT[]).find((word) => word.part_of_speech === 'verb')!.id,
@@ -170,20 +173,26 @@ postgres('licenses of contributions to a fork', () => {
       .set(auth)
       .send({ is_public: true })
       .expect(200);
-    await api().post('/api/en/datasets/versioned_words/activate').set(auth).expect(200);
-    expect((await api().get('/api/v1/meta').expect(200)).body.data.dataset_version).toBe(version);
+    expect(
+      (await api().get('/api/v1/meta?dataset=versioned_words').expect(200)).body.data.dataset_version,
+    ).toBe(version);
     const updated = await api()
       .patch('/api/en/datasets/versioned_words')
       .set(auth)
       .send({ version: ' 1.0.0 ' })
       .expect(200);
     expect(updated.body.version).toBe('1.0.0');
-    expect((await api().get('/api/v1/meta').expect(200)).body.data.dataset_version).toBe('1.0.0');
+    expect(
+      (await api().get('/api/v1/meta?dataset=versioned_words').expect(200)).body.data.dataset_version,
+    ).toBe('1.0.0');
     await api().patch('/api/en/datasets/versioned_words').set(auth).send({ title: 'New title' }).expect(200);
-    expect((await api().get('/api/v1/meta').expect(200)).body.data.dataset_version).toBe('1.0.0');
+    expect(
+      (await api().get('/api/v1/meta?dataset=versioned_words').expect(200)).body.data.dataset_version,
+    ).toBe('1.0.0');
     await api().patch('/api/en/datasets/versioned_words').set(auth).send({ version: null }).expect(200);
-    expect((await api().get('/api/v1/meta').expect(200)).body.data.dataset_version).toBeNull();
-    await api().post('/api/en/datasets/default/activate').set(auth).expect(200);
+    expect(
+      (await api().get('/api/v1/meta?dataset=versioned_words').expect(200)).body.data.dataset_version,
+    ).toBeNull();
   });
 
   it('pins an unknown contribution version and records each subsequent version only on content edits', async () => {
@@ -251,17 +260,18 @@ postgres('licenses of contributions to a fork', () => {
     expect(changes[0].contribution).toEqual(changed.contributions![0]);
     const publicHistory = await api().get('/api/v1/words/make/datasets/contribution_fork/history').expect(200);
     expect(publicHistory.body.data[0].contribution).toEqual(changed.contributions![0]);
-    await api().post('/api/en/datasets/contribution_fork/activate').set(auth).expect(200);
-    const meanings = await api().get('/api/v1/words/make/meanings').expect(200);
+    const meanings = await api().get('/api/v1/words/make/meanings?dataset=contribution_fork').expect(200);
     expect(
       meanings.body.data.find((item: { part_of_speech: string }) => item.part_of_speech === 'verb')
         .contributions,
     ).toEqual(changed.contributions);
-    const searched = await api().get('/api/v1/search').query({ search: 'make' }).expect(200);
+    const searched = await api()
+      .get('/api/v1/search?dataset=contribution_fork')
+      .query({ search: 'make' })
+      .expect(200);
     expect(
       searched.body.data.find((item: { part_of_speech: string }) => item.part_of_speech === 'verb').licenses,
     ).toEqual(changed.licenses);
-    await api().post('/api/en/datasets/default/activate').set(auth).expect(200);
   });
 
   it('reuses identical terms and pins older terms when the dataset changes', async () => {
@@ -318,7 +328,7 @@ postgres('licenses of contributions to a fork', () => {
       .expect(200);
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await api()
-      .get(`/api/en/dictionary/export/download/${exportId}`)
+      .get(`/api/en/dictionary/export/download/${exportId}?dataset=contribution_copy`)
       .set(auth)
       .buffer(true)
       .parse((res, done) => {
@@ -385,8 +395,9 @@ postgres('licenses of contributions to a fork', () => {
       (await read('license_change', verb.id)).contributions!.map((origin) => origin.licenses[0].spdx),
     ).toEqual(['CC-BY-4.0', 'ODbL-1.0']);
     await create('incompatible_copy', 'CC-BY-4.0');
-    const preview = (await api().get(`/api/en/copy-preview/license_change/${verb.id}`).set(auth).expect(200))
-      .body as EnWordT;
+    const preview = (
+      await api().get(`/api/en/copy-preview/license_change/${verb.id}?dataset=default`).set(auth).expect(200)
+    ).body as EnWordT;
     const { licenses: _licenses, contributions: _contributions, user_modified: _modified, ...body } = preview;
     await api()
       .post('/api/en/add/word')
@@ -445,7 +456,6 @@ postgres('licenses of contributions to a fork', () => {
     await api().delete(`/api/en/datasets/${dataset}`).set(auth).expect(200);
     await create(dataset);
     await api().patch(`/api/en/datasets/${dataset}`).set(auth).send({ version: 'later-version' }).expect(200);
-    await api().post(`/api/en/datasets/${dataset}/activate`).set(auth).expect(200);
     const imported = await api()
       .post('/api/en/dictionary/import/upload')
       .set(auth)
@@ -455,7 +465,8 @@ postgres('licenses of contributions to a fork', () => {
     expect(JSON.parse(imported.text.trim().split('\n').at(-1)!)).toMatchObject({
       stage: EnDictionaryImportPhasesE.completed,
     });
-    expect((await api().get('/api/v1/meta').expect(200)).body.data.dataset_version).toBeNull();
-    await api().post('/api/en/datasets/default/activate').set(auth).expect(200);
+    expect(
+      (await api().get(`/api/v1/meta?dataset=${dataset}`).expect(200)).body.data.dataset_version,
+    ).toBeNull();
   });
 });

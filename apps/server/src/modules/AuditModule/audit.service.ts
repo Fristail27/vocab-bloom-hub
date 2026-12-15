@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { PinoLogger } from 'nestjs-pino';
 import { LessThan, Repository } from 'typeorm';
 import { ConfigurationError } from '../../../configuration';
-import { currentDatasetName } from '../../core/utils/dataset-scope';
+import { currentDatasetScope } from '../../core/utils/dataset-scope';
 import {
   AuditActionE,
   AuditDiffT,
@@ -33,6 +33,7 @@ export const getAuditRetentionDays = (env: NodeJS.ProcessEnv = process.env): num
 };
 
 export type AuditRecordT = {
+  dataset?: string;
   action: AuditActionE;
   entityType: AuditEntityTypeE;
   entityId?: number | null;
@@ -70,7 +71,10 @@ export class AuditService implements OnApplicationBootstrap, OnModuleDestroy {
           headword: entry.headword ?? null,
           diff: entry.diff ?? null,
           request_id: this.requestId(),
-          dataset: currentDatasetName(),
+          dataset:
+            entry.dataset ??
+            currentDatasetScope()?.dataset.name ??
+            (entry.entityType === 'dataset' ? (entry.headword ?? null) : null),
         }),
       );
     } catch (error) {

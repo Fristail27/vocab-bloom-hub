@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -37,6 +38,7 @@ describe('Prometheus metrics (e2e, issue #281)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   };
 
   beforeAll(() => {
@@ -64,7 +66,7 @@ describe('Prometheus metrics (e2e, issue #281)', () => {
     await request(server()).get('/metrics').expect(404);
 
     await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send({
         word: 'run',
@@ -83,11 +85,11 @@ describe('Prometheus metrics (e2e, issue #281)', () => {
         ],
       })
       .expect(201);
-    await request(server()).get('/api/v1/words/run').expect(200);
-    await request(server()).get('/api/v1/words/nonexistent').expect(404);
+    await request(server()).get('/api/v1/words/run?dataset=default').expect(200);
+    await request(server()).get('/api/v1/words/nonexistent?dataset=default').expect(404);
     await request(server()).get('/no/such/route').expect(404);
-    await request(server()).get('/api/v1/search?search=run').expect(200);
-    await request(server()).get('/api/v1/search?search=qzxvjwq').expect(200);
+    await request(server()).get('/api/v1/search?search=run&dataset=default').expect(200);
+    await request(server()).get('/api/v1/search?search=qzxvjwq&dataset=default').expect(200);
 
     const res = await request(server()).get('/internal/metrics').expect(200);
     expect(res.headers['content-type']).toMatch(/^text\/plain/);
@@ -132,7 +134,10 @@ describe('Prometheus metrics (e2e, issue #281)', () => {
 
   it('counts a dictionary export as a finished transfer', async () => {
     await boot({ METRICS_ENABLED: 'true' });
-    const stream = await request(server()).get('/api/en/dictionary/export').set(auth).expect(200);
+    const stream = await request(server())
+      .get('/api/en/dictionary/export?dataset=default')
+      .set(auth)
+      .expect(200);
     expect(stream.text).toContain('"stage":5');
     const text = (await request(server()).get('/metrics').expect(200)).text;
     expect(text).toMatch(/^vbh_dictionary_transfers_total\{kind="export",result="success"\} 1$/m);

@@ -137,10 +137,10 @@ export class EnStatisticsService {
     const rows: EnDatasetsStatisticsT['datasets'] = [];
     // One dataset at a time: a fixed number of count queries, no dictionary rows loaded.
     for (const dataset of await this.datasets.installed()) {
-      const { name, title, version, active, is_public } = this.datasets.toT(dataset);
-      const row = { dataset: { name, title, version, active, is_public }, updating: false };
+      const { name, title, version, is_public } = this.datasets.toT(dataset);
+      const row = { dataset: { name, title, version, is_public }, updating: false };
       const before = this.imports.snapshot();
-      const targets = (status: typeof before) => (status.dataset ?? this.datasets.getActive().name) === name;
+      const targets = (status: typeof before) => status.dataset === name;
       try {
         const dataSource = await this.datasets.reader(dataset);
         const totals = await withDatasetScope({ dataset, dataSource }, () => this.getTotals());

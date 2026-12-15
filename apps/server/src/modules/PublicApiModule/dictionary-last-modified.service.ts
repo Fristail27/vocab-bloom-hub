@@ -47,10 +47,6 @@ export const newestChangeOn = (dataSource: DataSource | EntityManager): Promise<
  * that column bumped on insert and update, so a single instant covers the
  * whole public read surface — a `Last-Modified` for every public answer.
  *
- * A switch of the active dataset (issue #527) changes everything the public
- * API serves at once, and the newly active data may be older than what was
- * served a minute ago: the instant of the switch counts as a change, so the
- * header never goes back in time.
  */
 @Injectable()
 export class DictionaryLastModifiedService {
@@ -68,21 +64,21 @@ export class DictionaryLastModifiedService {
     @Optional() private readonly datasets?: DatasetsService,
   ) {
     this.repositories = [entries, words, meanings, meaningTranslations, shortTranslations];
-    this.datasets?.onActiveChanged(() => this.reset());
+    this.datasets?.onRegistryChanged(() => this.reset());
   }
 
   /** null for an empty dictionary */
   async getLastModified(): Promise<Date | null> {
-    const owner = this.datasets?.getActive()?.id;
+    const owner = this.datasets?.selected()?.id;
     if (this.cache && this.cache.owner === owner && Date.now() - this.cache.fetchedAt < LAST_MODIFIED_TTL_MS) {
       return this.cache.value;
     }
-    const activatedAt = this.datasets?.getActive()?.activated_at;
-    const termsAt = this.datasets?.getActive()?.terms_updated_at;
+    const visibilityAt = this.datasets?.selected()?.visibility_updated_at;
+    const termsAt = this.datasets?.selected()?.terms_updated_at;
     const value = toHttpInstant(
       newestOf([
         await newestChange(this.repositories),
-        activatedAt ? new Date(activatedAt) : null,
+        visibilityAt ? new Date(visibilityAt) : null,
         termsAt ? new Date(termsAt) : null,
       ]),
     );

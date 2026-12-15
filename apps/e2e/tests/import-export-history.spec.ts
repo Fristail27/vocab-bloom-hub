@@ -95,7 +95,7 @@ test.describe('import, export and history', () => {
     await expect(apply).toBeHidden();
 
     // the word really landed, through the normal read API
-    const check = await request.get(`${API_URL}/en/check-word/e2eimported?partOfSpeech=verb`);
+    const check = await request.get(`${API_URL}/en/check-word/e2eimported?partOfSpeech=verb&dataset=default`);
     expect(((await check.json()) as { hasWord: boolean }).hasWord).toBe(true);
   });
 

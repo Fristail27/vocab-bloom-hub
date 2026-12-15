@@ -59,7 +59,9 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     try {
       const res = await fetch(`${browserApiBase()}/v1/datasets`);
       if (!res.ok) throw new Error(String(res.status));
-      setInventory(((await res.json()) as PublicDatasetsV1ResT).data);
+      const list = ((await res.json()) as PublicDatasetsV1ResT).data;
+      setInventory(list);
+      if (list.length) setSelected((previous) => (previous.length ? previous : [list[0].dataset]));
     } catch {
       setInventoryError(true);
     } finally {
@@ -68,6 +70,7 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
   };
 
   const runSearch = async (query: string, names: string[], searchMode: SearchModeT = 'spelling') => {
+    if (!names.length) return;
     const id = ++requestId.current;
     setState({ kind: 'loading' });
     try {
@@ -106,10 +109,11 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     const restoredMode = params.get('mode') === 'meaning' ? 'meaning' : 'spelling';
     setMode(restoredMode);
     setSelected(names);
+    void loadDatasets();
     const query = params.get('q')?.trim();
     if (query) {
       setTerm(query);
-      if (restoredMode === 'spelling') void runSearch(query, names);
+      if (names.length && restoredMode === 'spelling') void runSearch(query, names);
     }
     // One server flag controls both API and UI, including already-built images.
     // No model request is made by this capability read.
@@ -124,7 +128,7 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
         setSemanticEnabled(enabled);
         if (restoredMode === 'meaning' && requestId.current === restoredRequest) {
           if (!enabled || names.length > 1) setState({ kind: 'semantic_error' });
-          else if (query) void runSearch(query, names, 'meaning');
+          else if (query && names.length) void runSearch(query, names, 'meaning');
         }
       });
     return () => {
@@ -149,7 +153,7 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
   const search = (event: React.FormEvent) => {
     event.preventDefault();
     const query = term.trim();
-    if (!query || state.kind === 'loading' || paging) return;
+    if (!query || !selected.length || state.kind === 'loading' || paging) return;
     syncUrl(query, selected, mode);
     if (mode === 'meaning' && !semanticEnabled) {
       requestId.current++;
@@ -282,8 +286,8 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
           />
           <button
             type="submit"
-            disabled={!term.trim()}
-            aria-disabled={state.kind === 'loading' || paging || !term.trim()}
+            disabled={!term.trim() || !selected.length}
+            aria-disabled={state.kind === 'loading' || paging || !term.trim() || !selected.length}
           >
             {t('search_button')}
           </button>
@@ -296,7 +300,11 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
         >
           <summary>
             {t('search_datasets')}
-            {selected.length > 0 ? ` (${selected.length})` : ''}
+            {selected.length
+              ? ` · ${selected.join(', ')}`
+              : inventory?.length === 0
+                ? ` · ${t('search_no_datasets')}`
+                : ''}
           </summary>
           <p>
             {mode === 'meaning'
@@ -315,15 +323,7 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
           ) : (
             <fieldset disabled={state.kind === 'loading' || paging}>
               <legend>{t('search_datasets')}</legend>
-              <label>
-                <input
-                  type={mode === 'meaning' ? 'radio' : 'checkbox'}
-                  name="search-dataset"
-                  checked={selected.length === 0}
-                  onChange={() => choose([])}
-                />
-                {t('search_active_dataset')}
-              </label>
+              {inventory.length === 0 && <p>{t('search_no_datasets')}</p>}
               {inventory.map((dataset) => (
                 <label key={dataset.dataset}>
                   <input

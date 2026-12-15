@@ -1854,9 +1854,6 @@
       "title": {
         "type": "string"
       },
-      "active": {
-        "type": "boolean"
-      },
       "source": {
         "type": "string"
       },
@@ -1886,7 +1883,6 @@
     },
     "required": [
       "dataset",
-      "active",
       "source",
       "dataset_version",
       "license",
@@ -2108,9 +2104,6 @@
       "title": {
         "type": "string"
       },
-      "active": {
-        "type": "boolean"
-      },
       "source": {
         "type": "string"
       },
@@ -2139,7 +2132,6 @@
       }
     },
     "required": [
-      "active",
       "attribution",
       "attribution_url",
       "dataset",
@@ -2214,9 +2206,6 @@
       "title": {
         "type": "string"
       },
-      "active": {
-        "type": "boolean"
-      },
       "source": {
         "type": "string"
       },
@@ -2245,7 +2234,6 @@
       }
     },
     "required": [
-      "active",
       "attribution",
       "attribution_url",
       "count",
@@ -2666,9 +2654,6 @@
                 "title": {
                   "type": "string"
                 },
-                "active": {
-                  "type": "boolean"
-                },
                 "source": {
                   "type": "string"
                 },
@@ -2697,7 +2682,6 @@
                 }
               },
               "required": [
-                "active",
                 "attribution",
                 "attribution_url",
                 "dataset",
@@ -2745,9 +2729,6 @@
                 "title": {
                   "type": "string"
                 },
-                "active": {
-                  "type": "boolean"
-                },
                 "source": {
                   "type": "string"
                 },
@@ -2776,7 +2757,6 @@
                 }
               },
               "required": [
-                "active",
                 "attribution",
                 "attribution_url",
                 "dataset",
@@ -3056,9 +3036,6 @@
                 "title": {
                   "type": "string"
                 },
-                "active": {
-                  "type": "boolean"
-                },
                 "source": {
                   "type": "string"
                 },
@@ -3087,7 +3064,6 @@
                 }
               },
               "required": [
-                "active",
                 "attribution",
                 "attribution_url",
                 "dataset",
@@ -3135,9 +3111,6 @@
                 "title": {
                   "type": "string"
                 },
-                "active": {
-                  "type": "boolean"
-                },
                 "source": {
                   "type": "string"
                 },
@@ -3166,7 +3139,6 @@
                 }
               },
               "required": [
-                "active",
                 "attribution",
                 "attribution_url",
                 "dataset",
@@ -3371,9 +3343,6 @@
             "title": {
               "type": "string"
             },
-            "active": {
-              "type": "boolean"
-            },
             "source": {
               "type": "string"
             },
@@ -3402,7 +3371,6 @@
             }
           },
           "required": [
-            "active",
             "attribution",
             "attribution_url",
             "dataset",
@@ -3811,9 +3779,6 @@
       "title": {
         "type": "string"
       },
-      "active": {
-        "type": "boolean"
-      },
       "source": {
         "type": "string"
       },
@@ -3842,7 +3807,6 @@
       }
     },
     "required": [
-      "active",
       "attribution",
       "attribution_url",
       "data",
@@ -3894,9 +3858,6 @@
       "title": {
         "type": "string"
       },
-      "active": {
-        "type": "boolean"
-      },
       "source": {
         "type": "string"
       },
@@ -3925,7 +3886,6 @@
       }
     },
     "required": [
-      "active",
       "attribution",
       "attribution_url",
       "dataset",

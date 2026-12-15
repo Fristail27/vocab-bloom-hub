@@ -27,7 +27,6 @@ const WIKTIONARY = {
   source: 'wiktionary',
   license: 'CC-BY-SA-4.0',
   license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
-  active: true,
 } as DatasetT;
 
 // Under which license an edit is published, said before the edit (issue #531)

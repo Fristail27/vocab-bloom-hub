@@ -1,11 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DataSource, EntityManager, ObjectLiteral, Repository } from 'typeorm';
-import { type ActiveDatasetT, getActiveDataset } from './active-dataset';
+import type { Dataset } from '../../modules/DatasetsModule/entities/dataset.entity';
+import { BadRequestException } from '@nestjs/common';
+import { ErrorCodes } from '../../../core/constants/error_codes';
 
 // Named requests and pinned operations carry the registry identity through async work.
 export type DatasetScopeT = {
   /** The dataset of the registry, as DatasetsService found it */
-  dataset: ActiveDatasetT;
+  dataset: Pick<Dataset, 'id' | 'name' | 'source' | 'own'>;
   /** Dataset-scoped access to the application pool */
   dataSource: DataSource;
   /** A pinned connection/transaction, when the entire operation must use one */
@@ -16,13 +18,14 @@ const storage = new AsyncLocalStorage<DatasetScopeT>();
 
 export const withDatasetScope = <T>(scope: DatasetScopeT, work: () => T): T => storage.run(scope, work);
 
-/** The scope of the request being handled; null when it works on the active dataset */
 export const currentDatasetScope = (): DatasetScopeT | null => storage.getStore() ?? null;
 
-/** The dataset the request works on: the one it named, else the active one */
-export const currentDataset = (): ActiveDatasetT => storage.getStore()?.dataset ?? getActiveDataset();
+export const currentDataset = () => {
+  const dataset = storage.getStore()?.dataset;
+  if (!dataset) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+  return dataset;
+};
 
-/** The name of the dataset the request works on: the one it named, else the active one */
 export const currentDatasetName = (): string => currentDataset().name;
 
 /** What the data of the dataset the request works on is called in the API: its `source` */

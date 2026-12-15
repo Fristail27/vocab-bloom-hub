@@ -21,7 +21,6 @@ const { Text } = Typography;
 // endpoints have typed clients; every GET read (the searches included, issue
 // #396) goes through one generic call
 const POST_RUNNERS: Partial<Record<ApiEndpointKeyE, (body: ParamValuesT) => Promise<unknown>>> = {
-  [ApiEndpointKeyE.words_batch]: (body) => EnApi.publicPost('/v1/words/batch', body),
   // files a real report into this instance's moderation queue (issue #349)
   [ApiEndpointKeyE.suggestions]: (body) => EnApi.publicPost('/v1/suggestions', body),
 };
@@ -33,6 +32,10 @@ const runRequest = (endpoint: ApiEndpointDocT, body: ParamValuesT): Promise<unkn
     return EnApi.publicGet(path, rest as ApiQueryT);
   }
 
+  if (endpoint.key === ApiEndpointKeyE.words_batch) {
+    const { path, rest } = resolveClientPath(endpoint, body);
+    return EnApi.publicPost(path, rest);
+  }
   const runner = POST_RUNNERS[endpoint.key];
 
   return runner ? runner(body) : Promise.resolve<ErrorResT>({ error: true, message: ErrorCodes.unknown_error });

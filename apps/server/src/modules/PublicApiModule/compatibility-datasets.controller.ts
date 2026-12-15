@@ -18,10 +18,10 @@ import { FreeDictionaryJsonInterceptor } from './freedictionaryapi/json.intercep
 import { CompatibilityDatasetsService } from './compatibility-datasets.service';
 
 const DICTIONARY_DESCRIPTION =
-  'One group per installed dataset with its terms, status and response in the adapter format. ' +
+  'One group per open dataset with its terms, status and response in the adapter format. ' +
   'Missing words have status 404 and the adapter error in response. The outer request returns 200 even ' +
   'when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. ' +
-  'No query parameters. Does not activate any dataset. One public rate-limit unit; cached across all datasets.';
+  'No query parameters. One public rate-limit unit; cached across all datasets.';
 
 @Controller('/api/compat')
 @UseGuards(PublicApiThrottlerGuard)
@@ -71,10 +71,10 @@ export class CompatibilityDatasetsController {
   @ApiOperation({
     summary: 'freedictionaryapi.com responses from every open dataset',
     description:
-      'One group per installed dataset with its terms, status 200 and the adapter object in response. ' +
+      'One group per open dataset with its terms, status 200 and the adapter object in response. ' +
       'Exact spelling; en and all read English. Missing words and other languages have empty response.entries. ' +
-      'The outer request returns 200 even when no dataset matches. Does not activate any dataset. ' +
-      'One public rate-limit unit; cached across all datasets. Empty source links point here rather than active-only /meta.',
+      'The outer request returns 200 even when no dataset matches. ' +
+      'One public rate-limit unit; cached across all datasets. Empty source links point to this route.',
   })
   @ApiParam({ name: 'language', type: String, description: 'en or all; other values return empty entries' })
   @ApiParam({

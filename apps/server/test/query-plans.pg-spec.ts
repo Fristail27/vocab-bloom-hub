@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -70,23 +71,27 @@ describe('query plans of the public reads (Postgres, issue #279)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     const dataSource = app.get(DataSource);
     recorder.attach(dataSource);
     // one connection for every EXPLAIN, so the SET holds
-    runner = dataSource.createQueryRunner();
+    runner = (
+      await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'))
+    ).createQueryRunner();
     await runner.connect();
     await runner.query('SET enable_seqscan = off');
 
     // the scenarios need the verb "run"; a loaded dictionary has it, the
     // empty database of CI gets a minimal one
-    const existing = await request(server()).get('/api/v1/words/run');
+    const existing = await request(server()).get('/api/v1/words/run').query({ dataset: 'default' });
     let runVerbId = (existing.body.data as Array<{ id: number; part_of_speech: string }> | undefined)?.find(
       (w) => w.part_of_speech === EnPartOfSpeechE.verb,
     )?.id;
     if (!runVerbId) {
       const added = await request(server())
         .post('/api/en/add/word')
+        .query({ dataset: 'default' })
         .set(auth)
         .send({
           word: 'run',
@@ -118,9 +123,9 @@ describe('query plans of the public reads (Postgres, issue #279)', () => {
     for (const scenario of scenarios) {
       recorder.start();
       const agent = request(server());
-      const res = await (
-        scenario.method === 'POST' ? agent.post(scenario.path) : agent.get(scenario.path)
-      ).send(scenario.body as object | undefined);
+      const res = await (scenario.method === 'POST' ? agent.post(scenario.path) : agent.get(scenario.path))
+        .query({ dataset: 'default' })
+        .send(scenario.body as object | undefined);
       const queries = recorder.stop();
       expect(res.status).toBeLessThan(500);
 

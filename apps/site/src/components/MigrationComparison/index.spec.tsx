@@ -28,7 +28,7 @@ const local = result({
     {
       dataset: 'default',
       title: 'Project',
-      active: true,
+
       status: 200,
       response: [{ word: 'hello', vocabBloom: { source: 'project' } }],
     },

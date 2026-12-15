@@ -116,16 +116,15 @@ test('a closed dataset cannot be opened by an old link', async ({ page, request 
   }
 });
 
-test('single-tab links work and words absent from the active dataset stay noindex', async ({ page }) => {
+test('explicit dataset links for single-tab words point to the canonical word page', async ({ page }) => {
   await page.goto('/en/word/abandon?dataset=default');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('abandon');
   await expect(page.getByTestId('dataset-tabs')).toHaveCount(0);
   await page.goto('/en/word/abandon?dataset=wordnet');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dataset entry unavailable');
-  for (const suffix of ['', '?dataset=wordnet']) {
-    await page.goto(`/en/word/footrace${suffix}`);
-    await expect(page.getByText('definition of a race between people who run')).toBeVisible();
-    await expect(page.getByTestId('dataset-tabs')).toHaveCount(0);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-  }
+  await page.goto('/en/word/footrace?dataset=wordnet');
+  await expect(page.getByText('definition of a race between people who run')).toBeVisible();
+  await expect(page.getByTestId('dataset-tabs')).toHaveCount(0);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/en\/word\/footrace$/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 });

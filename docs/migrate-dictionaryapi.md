@@ -2,18 +2,18 @@
 
 If your app looks up English words through [Free Dictionary API](https://dictionaryapi.dev/),
 point the same lookup path at a Vocab Bloom Hub instance. The compatibility adapter returns
-the familiar JSON array for both v2 and legacy v1. The definitions come from the **active
+the familiar JSON array for both v2 and legacy v1. The definitions come from the **selected
 dataset of your instance**, so changing the URL does not reproduce the upstream dictionary.
 
 ## Change the base URL
 
-|        | Base URL                                           | Lookup path            |
-| ------ | -------------------------------------------------- | ---------------------- |
-| Before | `https://api.dictionaryapi.dev/api`                | `/v2/entries/en/hello` |
-| After  | `https://<your-instance>/api/compat/dictionaryapi` | `/v2/entries/en/hello` |
+|        | Base URL                                           | Lookup path                            |
+| ------ | -------------------------------------------------- | -------------------------------------- |
+| Before | `https://api.dictionaryapi.dev/api`                | `/v2/entries/en/hello?dataset=default` |
+| After  | `https://<your-instance>/api/compat/dictionaryapi` | `/v2/entries/en/hello?dataset=default` |
 
 For example, the public project instance answers at
-`https://vocab-bloom-hub.com/api/compat/dictionaryapi/v2/entries/en/hello`. If your client
+`https://vocab-bloom-hub.com/api/compat/dictionaryapi/v2/entries/en/hello?dataset=default`. If your client
 stores the full URL, replace its prefix and keep the language and encoded word path segments.
 The legacy `/v1/entries/en/{word}` path works too. These are anonymous, read-only requests;
 no API key is needed. They do not contact dictionaryapi.dev.
@@ -21,14 +21,14 @@ no API key is needed. They do not contact dictionaryapi.dev.
 ```js
 const baseUrl = 'https://vocab-bloom-hub.com/api/compat/dictionaryapi';
 const word = 'hello';
-const entries = await fetch(`${baseUrl}/v2/entries/en/${encodeURIComponent(word)}`).then((r) => r.json());
+const entries = await fetch(`${baseUrl}/v2/entries/en/${encodeURIComponent(word)}?dataset=default`).then((r) =>
+  r.json(),
+);
 ```
 
 `en` and the historical `en_US` / `en_GB` aliases are accepted. Other languages are not
-available through this adapter. It does not accept query parameters, including `dataset`.
-Use a PostgreSQL instance with the desired dataset installed, then activate that dataset on
-its card in the admin UI. Activation changes what **all** public lookups on the instance
-serve. On SQLite only the default dataset is available.
+available through this adapter. Use `GET /api/v1/datasets` to list public dictionaries, then pass the name as
+`?dataset=NAME` on ordinary lookups. The grouped routes below use every public dictionary.
 
 ## Read every dataset in this format
 
@@ -40,9 +40,9 @@ curl -fsS 'http://localhost:3240/api/compat/dictionaryapi/v2/entries/en/hello/da
 curl -fsS 'http://localhost:3240/api/compat/dictionaryapi/v1/entries/en/hello/datasets'
 ```
 
-These Vocab Bloom Hub extensions read every installed dataset without activating one. The
+These Vocab Bloom Hub extensions read every open dataset. The
 outer response is `{ data, meta }`. Each `data[]` group contains its dataset terms (including
-`dataset`, `title`, `active`, `source` and licenses), a `status`, and a `response`:
+`dataset`, `title`, `source` and licenses), a `status`, and a `response`:
 
 - `status: 200`: `response` is the same v1 or v2 array the ordinary adapter would return from
   that dataset, with full `vocabBloom` provenance.
@@ -53,16 +53,16 @@ The overall HTTP status is 200 even if every dataset misses. `meta` contains the
 `word` and `language`, the number of `datasets`, and `found` (datasets with matching entries).
 Unsupported languages still fail the request with 404; query parameters remain unsupported.
 
-For example, extract the WordNet group's result without changing the active dataset:
+For example, extract the WordNet group's result from the grouped response:
 
 ```bash
 curl -fsS 'http://localhost:3240/api/compat/dictionaryapi/v2/entries/en/hello/datasets' \
   | jq '.data[] | select(.dataset == "wordnet") | {status, response}'
 ```
 
-Only installed datasets appear; an uninstalled WordNet has no group. On SQLite the answer
+Only open datasets appear; an uninstalled WordNet has no group. On SQLite the answer
 has the single default dataset. The ordinary lookup URL still returns an array from the
-active dataset; the `/datasets` wrapper is an extension for tools that need all datasets.
+selected dataset; the `/datasets` wrapper is an extension for tools that need all datasets.
 See [the complete all-datasets contract](./api.md#compatibility-responses-from-every-dataset).
 
 ## Check your client before switching
@@ -78,7 +78,7 @@ See [the complete all-datasets contract](./api.md#compatibility-responses-from-e
   dataset. Compare words important to your app before switching production traffic.
 
 For the complete mapping and HTTP limits, see [dictionaryapi.dev compatibility](./api.md#dictionaryapidev-compatibility).
-For dataset installation and activation, see [Datasets](./datasets.md).
+For dataset installation and visibility, see [Datasets](./datasets.md).
 
 ## Website comparison snapshots
 

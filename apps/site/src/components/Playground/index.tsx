@@ -46,7 +46,10 @@ export const Playground = ({ endpoints }: PlaygroundP) => {
     () => endpoints.find((endpoint) => endpoint.slug === requested)?.slug ?? endpoints[0].slug,
   );
   const endpoint = endpoints.find((candidate) => candidate.slug === slug) ?? endpoints[0];
-  const [values, setValues] = useState<ValuesT>(() => initialValues(endpoint.fields));
+  const [values, setValues] = useState<ValuesT>(() => ({
+    ...initialValues(endpoint.fields),
+    dataset: searchParams.get('dataset') ?? '',
+  }));
   const [result, setResult] = useState<ResultT | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [apiBase, setApiBase] = useState('/api');
@@ -56,7 +59,7 @@ export const Playground = ({ endpoints }: PlaygroundP) => {
 
   const select = (next: PlaygroundEndpointT) => {
     setSlug(next.slug);
-    setValues(initialValues(next.fields));
+    setValues({ ...initialValues(next.fields), dataset: values.dataset ?? '' });
     setResult(null);
   };
 

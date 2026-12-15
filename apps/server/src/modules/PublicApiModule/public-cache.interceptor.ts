@@ -54,6 +54,13 @@ abstract class CacheHeadersInterceptor implements NestInterceptor {
 }
 
 @Injectable()
+export class PublicContractCacheInterceptor extends CacheHeadersInterceptor {
+  protected lastModified(): Promise<null> {
+    return Promise.resolve(null);
+  }
+}
+
+@Injectable()
 export class PublicCacheInterceptor extends CacheHeadersInterceptor {
   constructor(private readonly lastModifiedService: DictionaryLastModifiedService) {
     super();

@@ -18,6 +18,7 @@ test.describe('playground', () => {
     const send = page.getByRole('button', { name: 'Send request' });
     await expect(send).toBeDisabled();
     await page.locator('#field-word').fill('run');
+    await page.locator('#field-dataset').fill('default');
     await send.click();
 
     // the response block carries the HTTP status and the fixture data
@@ -59,6 +60,7 @@ test.describe('playground', () => {
 
   test('the ?endpoint= query preselects an operation (the API reference links it)', async ({ page }) => {
     await page.goto('/en/playground?endpoint=get-random');
+    await page.locator('#field-dataset').fill('default');
 
     await expect(page.getByRole('heading', { level: 2 })).toContainText('/api/v1/random');
 

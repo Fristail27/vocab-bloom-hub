@@ -165,10 +165,10 @@ describe('word pronunciations (#578)', () => {
     expect(raw.transcription).toBe('/test-us/');
     expect(raw.forms[0].transcription).toBe('/legacy-form/');
     expect(prepareWordFromDB(raw).pronunciations?.map(({ id: _id, ...value }) => value)).toEqual(sounds);
-    expect(toPublicWord(raw).pronunciations).toEqual(sounds);
-    expect(toPublicWord(raw).forms[0].pronunciations).toEqual(formSounds);
+    expect(toPublicWord(raw, { source: 'vocab-bloom-hub' }).pronunciations).toEqual(sounds);
+    expect(toPublicWord(raw, { source: 'vocab-bloom-hub' }).forms[0].pronunciations).toEqual(formSounds);
     const [form] = await loader.load([raw.forms[0].id], FULL_WORD_RELATIONS);
-    expect(toPublicWord(form).pronunciations).toEqual(formSounds);
+    expect(toPublicWord(form, { source: 'vocab-bloom-hub' }).pronunciations).toEqual(formSounds);
     const formEntity = await ds.manager.findOneOrFail(EnWord, {
       where: { id: form.id },
       relations: FULL_WORD_RELATIONS,
@@ -189,15 +189,15 @@ describe('word pronunciations (#578)', () => {
     const formId = word.forms[0].id;
     await ds.manager.delete(EnPronunciation, { word: { id: formId } });
     let [raw] = await new WordRowsService(ds).load([formId], FULL_WORD_RELATIONS);
-    expect(toPublicWord(raw).pronunciations?.[0].text).toBe('/legacy-form/');
+    expect(toPublicWord(raw, { source: 'vocab-bloom-hub' }).pronunciations?.[0].text).toBe('/legacy-form/');
     await ds.manager.update(EnWord, formId, { transcription: '' });
     [raw] = await new WordRowsService(ds).load([formId], FULL_WORD_RELATIONS);
-    expect(toPublicWord(raw).pronunciations).toEqual(sounds);
+    expect(toPublicWord(raw, { source: 'vocab-bloom-hub' }).pronunciations).toEqual(sounds);
     expect(prepareWordFromDB(raw).pronunciations).toEqual([]);
     expect(await ds.manager.count(EnPronunciation)).toBe(4);
     expect(await history()).toEqual([]);
     const [base] = await new WordRowsService(ds).load([id], FULL_WORD_RELATIONS);
-    expect(toPublicWord(base).forms[0].pronunciations).toEqual(sounds);
+    expect(toPublicWord(base, { source: 'vocab-bloom-hub' }).forms[0].pronunciations).toEqual(sounds);
     expect(primaryIPA([sounds[3]])).toBe('');
     expect(
       pronunciationsOf({
@@ -298,7 +298,7 @@ describe('word pronunciations (#578)', () => {
     });
     expect(storedPronunciations(raw)).toEqual(storedPronunciations(entity));
     expect(storedPronunciations(raw.forms[0])).toEqual(storedPronunciations(entity.forms[0]));
-    const projected = toPublicWord(raw);
+    const projected = toPublicWord(raw, { source: 'vocab-bloom-hub' });
     expect(projected.pronunciations![0].audio).toEqual([...recordings].reverse());
     expect(projected.pronunciations![1].text).toBeNull();
     expect(projected.pronunciations![1].audio![0].licenses).toEqual([]);

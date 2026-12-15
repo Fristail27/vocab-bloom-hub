@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -35,6 +36,7 @@ describe('trigram search (Postgres, issue #278)', () => {
   const search = (query: Record<string, string | number | boolean>) =>
     request(server())
       .get('/api/v1/search')
+      .query({ dataset: 'default' })
       .query(query)
       .expect(200)
       .then((res) => res.body as PublicSearchV1ResT);
@@ -51,12 +53,14 @@ describe('trigram search (Postgres, issue #278)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     for (const word of WORDS) {
-      const existing = await request(server()).get(`/api/v1/words/${word}`);
+      const existing = await request(server()).get(`/api/v1/words/${word}`).query({ dataset: 'default' });
       if (existing.status === 200) continue;
       await request(server())
         .post('/api/en/add/word')
+        .query({ dataset: 'default' })
         .set(auth)
         .send({
           word,
@@ -86,7 +90,10 @@ describe('trigram search (Postgres, issue #278)', () => {
     });
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
 
-    const detailed = await request(server()).get('/api/v1/search/detailed?search=lanquage').expect(200);
+    const detailed = await request(server())
+      .get('/api/v1/search/detailed?search=lanquage')
+      .query({ dataset: 'default' })
+      .expect(200);
     const body = detailed.body as PublicSearchDetailedV1ResT;
     // a loaded dictionary has more than a page of similar headwords; an empty one does not
     expect(body.meta).toMatchObject({ page: 1, limit: 10, fuzzy: true });
@@ -107,7 +114,7 @@ describe('trigram search (Postgres, issue #278)', () => {
 
   it('answers nothing, not fuzzily, when no headword is similar either', async () => {
     const res = await search({ search: NONSENSE });
-    expect(res).toEqual({ data: [], meta: { count: 0, fuzzy: false, short_term: false } });
+    expect(res).toEqual({ data: [], meta: { dataset: 'default', count: 0, fuzzy: false, short_term: false } });
   });
 
   it('restricts the fuzzy tier to the requested entry type', async () => {

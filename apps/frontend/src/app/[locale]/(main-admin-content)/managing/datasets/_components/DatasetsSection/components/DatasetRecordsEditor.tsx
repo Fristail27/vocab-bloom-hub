@@ -279,7 +279,7 @@ export function DatasetRecordsEditor({
   return (
     <Modal
       open
-      onCancel={close ?? (() => router.push('/' + locale + '/managing'))}
+      onCancel={close ?? (() => router.push('/' + locale + '/managing?dataset=' + encodeURIComponent(dataset)))}
       title={title + ' · ' + schema.name}
       footer={null}
       width={720}

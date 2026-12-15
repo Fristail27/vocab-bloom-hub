@@ -35,6 +35,7 @@ const api = (answers: Array<Response | (() => Response)>) => {
   const calls: string[] = [];
   const fetch = async (input: string): Promise<Response> => {
     calls.push(input.replace('http://api', ''));
+    if (input.endsWith('/v1/datasets')) return json({ data: [{ dataset: 'default' }] });
     const next = answers.shift();
     if (!next) throw new Error(`unexpected request ${String(input)}`);
     return typeof next === 'function' ? next() : next;
@@ -79,7 +80,12 @@ describe('the headword index', () => {
 
     expect(result?.words).toEqual(['a', 'b', 'c']);
     expect(result?.lastModified?.toISOString()).toBe('2026-09-01T10:00:00.000Z');
-    expect(calls).toEqual(['/ready', '/v1/words?limit=100', '/v1/words?limit=100&cursor=c1']);
+    expect(calls).toEqual([
+      '/ready',
+      '/v1/datasets',
+      '/v1/words?limit=100&dataset=default',
+      '/v1/words?limit=100&dataset=default&cursor=c1',
+    ]);
   });
 
   it('waits for Retry-After on 429 and goes on from the same page', async () => {
@@ -117,12 +123,12 @@ describe('the headword index', () => {
     // inside the backoff: no new walk
     tick(RETRY_AFTER_FAILURE_MS - 1);
     expect(await index.get({ waitMs: 1000 })).toBeNull();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     tick(2);
     expect((await index.get({ waitMs: 1000 }))?.words).toEqual(['a', 'b']);
   });
 
-  it('does not walk while the instance is not ready, and never keeps an empty list', async () => {
+  it('does not walk while the instance is not ready, and accepts an empty dictionary', async () => {
     const { fetch, calls } = api([notReady(), ready(), listPage({ words: [], next: null })]);
     const { built, warnings, tick } = deps(fetch);
     const index = createHeadwordIndex(built);
@@ -130,11 +136,8 @@ describe('the headword index', () => {
     expect(await index.get({ waitMs: 1000 })).toBeNull();
     expect(calls).toEqual(['/ready']);
     tick(RETRY_AFTER_FAILURE_MS + 1);
-    expect(await index.get({ waitMs: 1000 })).toBeNull();
-    expect(warnings).toEqual([
-      'headword index: the walk failed, the instance is not ready (503)',
-      'headword index: the walk failed, the list is empty',
-    ]);
+    expect((await index.get({ waitMs: 1000 }))?.words).toEqual([]);
+    expect(warnings).toEqual(['headword index: the walk failed, the instance is not ready (503)']);
   });
 
   it('serves the stale index while a refresh runs in the background, and keeps it when the refresh fails', async () => {

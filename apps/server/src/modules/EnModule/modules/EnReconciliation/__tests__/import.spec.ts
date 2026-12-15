@@ -217,6 +217,7 @@ describe('source file reconciliation pipeline', () => {
           end() {},
         },
         ImportTriggerE.manual,
+        { dataset: 'default' },
       );
       const id = chunks.at(-1)!.reconciliation_plan!;
       expect(await db.manager.count(EnMeaningEmbedding)).toBe(0);
@@ -274,6 +275,7 @@ describe('source file reconciliation pipeline', () => {
       'only vectors',
       { start() {}, write() {}, end() {} },
       ImportTriggerE.manual,
+      { dataset: 'default' },
     );
     expect(await db.manager.count(ReconciliationPlan)).toBe(0);
     expect(await db.manager.count(EnChange)).toBe(0);

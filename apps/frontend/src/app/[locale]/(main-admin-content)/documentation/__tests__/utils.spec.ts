@@ -197,6 +197,7 @@ describe('DOCUMENTED_ENDPOINTS', () => {
 
   it('описывает фильтры списка и курсорную пагинацию', () => {
     expect(wordsEndpoint.params.map(({ name }) => name)).toEqual([
+      'dataset',
       'search',
       'is_obsolete',
       'part_of_speech',

@@ -1,6 +1,6 @@
 import { DICTIONARY_ENTITIES } from '../../EnModule/entities/dictionary-entities';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { ErrorCodes } from '../../../../core/constants/error_codes';
 import { AuditActionE, AuditEntityTypeE, CreateDatasetReqT } from '../../../../types';
 import { Settings } from '../../SettingsModule/entities/settings.entity';
@@ -56,6 +56,8 @@ describe('DatasetsService: the datasets of the instance’s own', () => {
     });
     await dataSource.initialize();
     service = await boot();
+    await service.install('default');
+    record.mockClear();
   });
 
   afterEach(async () => {
@@ -79,7 +81,6 @@ describe('DatasetsService: the datasets of the instance’s own', () => {
         attribution_url: 'https://example.org/words',
         notice: null,
         version: null,
-        active: false,
         is_default: false,
       }),
     );
@@ -133,20 +134,12 @@ describe('DatasetsService: the datasets of the instance’s own', () => {
   });
 
   it.each([null, '', '   '])(
-    'clears an own version with %p and updates the active settings mirror',
+    'clears an own version with %p without mirroring it to settings',
     async (version) => {
       await service.create({ ...standard, version: '1.0.0' });
-      await dataSource.getRepository(Settings).save({ field: 'active_dataset', value: standard.name });
-      const active = await boot();
-      const heard: (string | null)[] = [];
-      active.onActiveChanged((dataset) => heard.push(dataset.version));
-      await active.updateTerms(standard.name, { version: '2.0.0' });
-      expect(
-        await dataSource.getRepository(Settings).findOneByOrFail({ field: DATASET_VERSION_SETTINGS_FIELD }),
-      ).toMatchObject({ value: '2.0.0' });
-      await active.updateTerms(standard.name, { version });
-      expect(active.getActive().version).toBeNull();
-      expect(heard).toEqual(['2.0.0', null]);
+      await service.updateTerms(standard.name, { version: '2.0.0' });
+      await service.updateTerms(standard.name, { version });
+      expect((await service.find(standard.name)).version).toBeNull();
       expect(
         await dataSource.getRepository(Settings).findOneBy({ field: DATASET_VERSION_SETTINGS_FIELD }),
       ).toBeNull();
@@ -260,22 +253,19 @@ describe('DatasetsService: the datasets of the instance’s own', () => {
     );
   });
 
-  it('keeps the terms of a dataset of the owner’s through a start, and tells the listeners of the active one', async () => {
+  it('keeps the terms of a dataset of the owner’s through a start', async () => {
     await service.create(custom);
     await dataSource.getRepository(Settings).save({ field: 'active_dataset', value: 'house_rules' });
     const again = await boot();
-    expect(again.getActive()).toEqual(
+    expect(await again.find('house_rules')).toEqual(
       expect.objectContaining({ name: 'house_rules', title: 'House rules', license_text: MY_TEXT }),
     );
     // the dataset of the catalog got its title from the catalog
     const own = await dataSource.getRepository(Dataset).findOneByOrFail({ name: 'default' });
     expect(own.title).toBe('Vocab Bloom Hub English dataset');
 
-    const heard: string[] = [];
-    again.onActiveChanged((dataset) => heard.push(dataset.license));
     await again.updateTerms('house_rules', { license: { spdx: 'CC-BY-SA-4.0' } });
-    expect(heard).toEqual(['CC-BY-SA-4.0']);
-    expect(again.getActive().license).toBe('CC-BY-SA-4.0');
+    expect((await again.find('house_rules')).license).toBe('CC-BY-SA-4.0');
   });
 
   // a later version of the code may put an entry into the catalog under a name an owner took
@@ -343,17 +333,28 @@ describe('DatasetsService: the datasets of the instance’s own', () => {
     await restarted.updateTerms(standard.name, { title: 'Still private' });
     await restarted.recordImport(standard.name, { version: '2' });
     expect((await restarted.find(standard.name)).is_public).toBe(false);
-    expect(restarted.getActive().name).toBe('default');
   });
 
-  it('keeps the active dataset open and refuses to activate a closed dataset', async () => {
+  it('selects only the requested public names in installation order', async () => {
     await service.create(standard);
-    await expect(service.setVisibility('default', false)).rejects.toThrow(
-      ErrorCodes.dataset_active_must_be_public,
-    );
-    await expect(service.activate(standard.name)).rejects.toThrow(ErrorCodes.dataset_is_closed);
+    await service.create(custom);
+    await service.setVisibility(standard.name, true);
+    const find = jest.spyOn(dataSource.getRepository(Dataset), 'find');
+    const names = [standard.name, 'default'];
+    expect((await service.selectPublic(names)).map((dataset) => dataset.name)).toEqual([
+      'default',
+      standard.name,
+    ]);
+    expect(find).toHaveBeenCalledWith({ where: { name: In(names), is_public: true }, order: { id: 'ASC' } });
+    await expect(service.selectPublic(['default', custom.name])).rejects.toThrow(ErrorCodes.dataset_not_found);
+    await expect(service.selectPublic(['default', 'missing'])).rejects.toThrow(ErrorCodes.dataset_not_found);
+  });
+
+  it('can close the last public dataset', async () => {
+    await service.setVisibility('default', false);
+    await expect(service.selectPublic(['default'])).rejects.toThrow(ErrorCodes.dataset_not_found);
+    expect(await service.publiclyReadable()).toHaveLength(0);
     await expect(service.setVisibility('missing', false)).rejects.toThrow(ErrorCodes.dataset_not_found);
-    expect((await service.find('default')).is_public).toBe(true);
   });
 
   it('changes catalog visibility independently of its fixed terms and keeps it across reinstalls', async () => {

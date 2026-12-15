@@ -60,7 +60,7 @@ export class CompatibilityDatasetsService {
     baseUrl: string,
   ): Promise<FreeDictionaryDatasetsResT> {
     const installed = await this.datasets.publiclyReadable();
-    // /meta describes only the active dataset. Empty responses instead link to their own group here.
+    // /meta describes one selected dictionary. Empty responses instead link to their own group here.
     const emptySourceUrl = `${baseUrl}/api/compat/freedictionaryapi/v1/entries/${encodeURIComponent(language)}/${encodeURIComponent(word)}/datasets`;
     const data = await Promise.all(
       installed.map(async (dataset) => {
