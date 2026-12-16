@@ -140,6 +140,32 @@ with its parameters bound and prints the sequential scans over the large tables.
 > The scenarios need the loaded dictionary (they look up the verb _run_). Load it with the
 > import of the project's dataset or `docs/offline-import.md`.
 
+### Lexical filters on a pinned schema (#712)
+
+The benchmark selects `dataset=default` and includes `run` with and without a verb filter.
+For custom records, the search checks the word table by base ID and the form table
+by matched spelling ID before applying the limit. The result page loads the selected
+columns in batches, one query per relevant table. The PostgreSQL dataset-storage test
+checks index paths for the recorded filtered statements with sequential scans disabled.
+
+A separate local PostgreSQL 17 run used 10,000 synthetic headwords with two forms each,
+plus the small test fixture. Headwords were `luma00001` through `luma10000`, with suffixes
+`s` (genitive singular) and `n` (dative plural). Three quarters were nominal. The filter
+combined `pos=nom`, `case=gen` and `number=sg`. Each row summarizes 40 sequential HTTP
+requests after five warm-ups, with the default limit of ten.
+
+| Query        | Filters   | p50 ms | p95 ms | SQL statements |
+| ------------ | --------- | -----: | -----: | -------------: |
+| `luma00001s` | none      |   32.6 |   34.7 |             20 |
+| `luma00001s` | all three |   32.3 |   34.6 |             20 |
+| `luma`       | none      |   17.8 |   20.3 |             17 |
+| `luma`       | all three |   18.4 |   22.4 |             17 |
+
+The planner used the folded spelling index and both extension tables' unique `word_id`
+indexes for exact and prefix matching under normal planner settings. These measurements
+cover a small local fixture. Full dictionaries and different value distributions need
+their own measurements.
+
 ## The query-plan guard
 
 ```bash

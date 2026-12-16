@@ -356,6 +356,8 @@ describe('selected dataset search (#652)', () => {
       page: 2,
       limit: 5,
       translation_languages: ['ru', 'de'],
+      filter: ['pos=nom', 'case=gen'],
+      include_schema: true,
     });
     await client.datasets();
     expect(new URL(calls[0].url).searchParams.get('dataset')).toBe('words');
@@ -364,6 +366,8 @@ describe('selected dataset search (#652)', () => {
     expect(grouped.pathname).toBe('/api/v1/search/datasets');
     expect(grouped.searchParams.getAll('datasets')).toEqual(['default', 'words']);
     expect(grouped.searchParams.getAll('translation_languages')).toEqual(['ru', 'de']);
+    expect(grouped.searchParams.getAll('filter')).toEqual(['pos=nom', 'case=gen']);
+    expect(grouped.searchParams.get('include_schema')).toBe('true');
     expect(grouped.searchParams.get('page')).toBe('2');
     expect(new URL(calls[3].url).pathname).toBe('/api/v1/datasets');
   });

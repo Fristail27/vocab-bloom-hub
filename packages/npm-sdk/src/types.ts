@@ -11,6 +11,9 @@ type Schemas = components['schemas'];
 // ------------------------------------------------------------- entities
 export type Word = Schemas['PublicWordV1T'];
 export type SearchWord = Schemas['PublicSearchWordV1T'];
+export type SearchField = Schemas['PublicSearchFieldV1T'];
+export type SearchSchema = Schemas['PublicSearchSchemaV1T'];
+export type SearchMatch = Schemas['PublicSearchMatchV1T'];
 export type Meaning = Schemas['PublicMeaningV1T'];
 export type WordForm = Schemas['PublicWordFormV1T'];
 export type ShortTranslation = Schemas['PublicShortTranslationV1T'];

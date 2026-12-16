@@ -207,3 +207,21 @@ raise `NotFoundError`, without fallback. Grouped search takes 1–5 names and ch
 budget unit per dataset. Ranking, IDs and pagination stay within each group; request just one
 name to advance it. Preserve source terms and the dataset in word-page links. Partial failures
 are not cached; selected reads and the inventory always revalidate.
+
+### Search by grammatical features
+
+Use `include_schema` to discover field IDs and option IDs in `meta.search_schema`.
+Flat, detailed and grouped lexical searches accept `filter`. For a dictionary with
+a searchable case and number, both conditions must match the same inflected spelling.
+
+```python
+result = client.search("taras", dataset="tal", filter=["case=gen", "number=sg"])
+print(result.meta.search_schema)
+for word in result.data:
+    if word.schema_match:
+        print(word.word, word.schema_match.form)
+```
+
+Filters use field and option IDs from the pinned revision. Each successful group
+has its own metadata. The server rejects the request with HTTP 400 if any selected
+dictionary cannot apply a filter.

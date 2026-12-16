@@ -69,7 +69,58 @@ class WordsBatchV1ReqDTO(BaseModel):
     )
 
 
+class Scope(Enum):
+    word = "word"
+    form = "form"
+
+
+class Type(Enum):
+    text = "text"
+    integer = "integer"
+    number = "number"
+    boolean = "boolean"
+    choice = "choice"
+
+
+class Option(BaseModel):
+    id: str
+    label: str
+
+
+class PublicSearchFieldV1T(BaseModel):
+    entity: str
+    scope: Scope
+    filterable: bool
+    id: str
+    label: str
+    type: Type
+    options: list[Option] | None = None
+
+
+class PublicSearchSchemaV1T(BaseModel):
+    id: int | None = Field(...)
+    revision: int | None = Field(...)
+    fields: list[PublicSearchFieldV1T]
+
+
+class Form(BaseModel):
+    id: int
+    word: str
+    fields: dict[str, Any]
+
+
+class PublicSearchMatchV1T(BaseModel):
+    """
+    Values use stable field IDs and choice IDs from the search metadata.
+    """
+
+    entity: str
+    fields: dict[str, Any]
+    form: Form | None = None
+
+
 class PublicSearchV1MetaT(BaseModel):
+    search_schema: PublicSearchSchemaV1T | None = None
     dataset: str | None = Field(None, description="Present only for an explicitly selected dataset.")
     count: int
     fuzzy: bool
@@ -85,7 +136,7 @@ class LicenseRelation(Enum):
     any = "any"
 
 
-class Scope(Enum):
+class Scope1(Enum):
     """
     Dataset means that distribution between individual words is unknown.
     """
@@ -231,7 +282,7 @@ class LanguageRegisterE(Enum):
     slang = "slang"
 
 
-class Type(Enum):
+class Type1(Enum):
     ipa = "ipa"
     enpr = "enpr"
 
@@ -262,6 +313,7 @@ class EnPhrasalObjectPatternE(Enum):
 
 
 class PublicSearchDetailedV1MetaT(BaseModel):
+    search_schema: PublicSearchSchemaV1T | None = None
     dataset: str | None = Field(None, description="Present only for an explicitly selected dataset.")
     page: int
     limit: int
@@ -368,7 +420,7 @@ class PublicHeadwordHistoryV1MetaT(BaseModel):
     variants: list[str] | None = None
 
 
-class Type1(Enum):
+class Type2(Enum):
     text = "text"
     integer = "integer"
     number = "number"
@@ -378,11 +430,6 @@ class Type1(Enum):
     relation = "relation"
 
 
-class Option(BaseModel):
-    id: str
-    label: str
-
-
 class PublicSchemaFieldV1T(BaseModel):
     """
     Public descriptors use stable IDs from the dataset's immutable revision.
@@ -390,7 +437,7 @@ class PublicSchemaFieldV1T(BaseModel):
 
     id: str
     label: str
-    type: Type1
+    type: Type2
     many: bool
     options: list[Option] | None = None
     fields: list[PublicSchemaFieldV1T] | None = None
@@ -535,18 +582,18 @@ class Source(BaseModel):
     license: DictionaryApiLicenseT
 
 
-class Type2(Enum):
+class Type3(Enum):
     ipa = "ipa"
     enpr = "enpr"
 
 
 class Pronunciation(BaseModel):
-    type: Type2
+    type: Type3
     text: str
     tags: list[str]
 
 
-class Form(BaseModel):
+class Form1(BaseModel):
     word: str
     tags: list[str]
 
@@ -634,7 +681,7 @@ class OriginT(BaseModel):
     )
     attribution: str
     notices: list[str]
-    scope: Scope = Field(
+    scope: Scope1 = Field(
         ..., description="Dataset means that distribution between individual words is unknown."
     )
     method: Method
@@ -655,7 +702,7 @@ class PronunciationT(BaseModel):
     audio: list[PronunciationAudioT] | None = Field(
         None, description="Recordings carry their own terms, independent of the word's text."
     )
-    type: Type
+    type: Type1
     text: str | None = Field(...)
     area_variant: EnAreaVariantsE
     sort_order: int
@@ -974,7 +1021,7 @@ class FreeDictionaryEntryT(BaseModel):
     language: FreeDictionaryLanguageT
     partOfSpeech: str
     pronunciations: list[Pronunciation]
-    forms: list[Form]
+    forms: list[Form1]
     senses: list[FreeDictionarySenseT]
     synonyms: list[str]
     antonyms: list[str]
@@ -1044,6 +1091,7 @@ class Meta5(BaseModel):
 
 
 class PublicSearchWordV1T(BaseModel):
+    schema_match: PublicSearchMatchV1T | None = None
     alternatives: list[str] | None = Field(
         None, description="Alternative spellings of this headword, shared by all its parts of speech."
     )
@@ -1214,6 +1262,7 @@ class PublicWordV1T(BaseModel):
     meanings: list[PublicWordV1MeaningT]
     short_translations: list[PublicWordV1ShortTranslationT]
     phrasal_variants: list[str] | None = None
+    schema_match: PublicSearchMatchV1T | None = None
     alternatives: list[str] | None = Field(
         None, description="Alternative spellings of this headword, shared by all its parts of speech."
     )

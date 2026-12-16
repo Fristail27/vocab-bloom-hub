@@ -1,3 +1,4 @@
+import { SchemaSearchQueryDTO } from './SchemaSearchQuery.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { EnEntryTypesE } from '../../../../../../types';
@@ -6,7 +7,7 @@ import { EnEntryTypesE } from '../../../../../../types';
 // term can never match — reject it instead of running the search tiers on it
 export const SEARCH_TERM_MAX_LENGTH = 256;
 
-export class SearchReqDTO {
+export class SearchReqDTO extends SchemaSearchQueryDTO {
   @ApiProperty({
     minLength: 1,
     maxLength: SEARCH_TERM_MAX_LENGTH,

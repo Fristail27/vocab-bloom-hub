@@ -39,6 +39,21 @@ def test_search_flat_and_detailed(client: VocabBloomClient) -> None:
     assert run.short_translations[0].language.value == "ru"
 
 
+def test_search_matched_form(client: VocabBloomClient) -> None:
+    field = "words-forms-form_of_word"
+    value = field + "-past_simple"
+    result = client.search(
+        "ran", filter=["words-part_of_speech=words-part_of_speech-verb", f"{field}={value}"]
+    )
+    assert result.data[0].word == "run"
+    match = result.data[0].schema_match
+    assert match and match.form and match.form.word == "ran"
+    assert match.form.fields[field] == value
+    assert result.meta.search_schema
+    options = next(f.options for f in result.meta.search_schema.fields if f.id == field)
+    assert options and any(o.id == value and o.label == "past_simple" for o in options)
+
+
 def test_headword_reads_and_by_id(client: VocabBloomClient) -> None:
     headword = client.word("run")
     assert (headword.meta.word, headword.meta.count) == ("run", 1)

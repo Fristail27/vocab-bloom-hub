@@ -35,7 +35,42 @@ export type PublicListResT<TItem, TMeta> = { data: TItem[]; meta: TMeta };
 // carries `similarity` (0–1) — the "did you mean" signal.
 // `short_term`: the term has fewer than 3 characters, so only the exact and
 // prefix tiers were searched (issue #292)
+export type PublicSearchFieldV1T = {
+  entity: string;
+  scope: 'word' | 'form';
+  filterable: boolean;
+  id: string;
+  label: string;
+  type: 'text' | 'integer' | 'number' | 'boolean' | 'choice';
+  options?: { id: string; label: string }[];
+};
+
+export type PublicSearchSchemaV1T = {
+  /** @asType integer
+   * @nullable
+   */
+  id: number | null;
+  /** @asType integer
+   * @nullable
+   */
+  revision: number | null;
+  fields: PublicSearchFieldV1T[];
+};
+
+/** Values use stable field IDs and choice IDs from the search metadata. */
+export type PublicSearchMatchV1T = {
+  entity: string;
+  fields: Record<string, unknown>;
+  form?: {
+    /** @asType integer */
+    id: number;
+    word: string;
+    fields: Record<string, unknown>;
+  };
+};
+
 export type PublicSearchV1MetaT = {
+  search_schema?: PublicSearchSchemaV1T;
   /** Present only for an explicitly selected dataset. */
   dataset?: string;
   /** @asType integer */
@@ -46,6 +81,7 @@ export type PublicSearchV1MetaT = {
 export type PublicSearchV1ResT = PublicListResT<PublicSearchWordV1T, PublicSearchV1MetaT>;
 
 export type PublicSearchDetailedV1MetaT = {
+  search_schema?: PublicSearchSchemaV1T;
   /** Present only for an explicitly selected dataset. */
   dataset?: string;
   /** @asType integer */
@@ -126,6 +162,7 @@ export type PublicWordV1FormT = {
 // its forms — no meanings, no translations (the detailed search, the
 // headword and id reads carry those)
 export type PublicSearchWordV1T = {
+  schema_match?: PublicSearchMatchV1T;
   /** Alternative spellings of this headword, shared by all its parts of speech. */
   alternatives?: string[];
   origins?: OriginT[];

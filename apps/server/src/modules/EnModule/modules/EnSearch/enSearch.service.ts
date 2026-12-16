@@ -1,3 +1,4 @@
+import { SchemaSearch } from './schema-search';
 import { Injectable, Optional } from '@nestjs/common';
 import { MetricsService, SearchTierT } from '../../../MetricsModule/metrics.service';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -41,13 +42,16 @@ export class EnSearchService {
     @Optional() private readonly metrics?: MetricsService,
   ) {}
 
-  // the dataset the request works on (issue #540): the active one, or the
-  // one the switch of the admin UI names
+  // Every tier reads through the same dataset scope as the projection.
   private get enWordsRep(): Repository<EnWord> {
     return scoped(this.activeEnWordsRep);
   }
 
-  private async getExactMatchesAndPhrasalVerbsIds(search: string, type: EnEntryTypesE | undefined) {
+  private async getExactMatchesAndPhrasalVerbsIds(
+    search: string,
+    type: EnEntryTypesE | undefined,
+    plan?: SchemaSearch,
+  ) {
     const exactSet = new Set<number>();
     const phrasalSet = new Set<number>();
     const qb = this.enWordsRep
@@ -61,11 +65,14 @@ export class EnSearchService {
       .where(`${foldedWord('entry.word')} = :word`, { word: search });
     // the type filter binds every tier, the exact one included (issue #440)
     if (type) qb.andWhere('entry.type = :type', { type });
+    plan?.constrain(qb);
+    if (plan) qb.orderBy('w.id', 'ASC');
     const exactMatch = await qb.getMany();
-    // phrasal variants are words: with another type asked for they stay out
-    const withPhrasal = !type || type === EnEntryTypesE.word;
+    // Related phrasal suggestions have no matching spelling to validate against a filter.
+    const withPhrasal = !plan?.filtered && (!type || type === EnEntryTypesE.word);
 
     exactMatch?.forEach((w) => {
+      plan?.remember(w.base_form?.id ?? w.id, w.id);
       if (w.base_form) {
         exactSet.add(w.base_form.id);
         if (withPhrasal && w.base_form.phrasal_variants) {
@@ -97,6 +104,7 @@ export class EnSearchService {
     includedTypes: EnEntryTypesE[],
     excludedIds: number[],
     limit: number,
+    plan?: SchemaSearch,
   ): Promise<Set<number>> {
     const ids = new Set<number>();
     if (limit <= 0 || includedTypes.length === 0) return ids;
@@ -117,14 +125,26 @@ export class EnSearchService {
       );
     }
 
+    plan?.constrain(qb);
+    if (plan)
+      qb.addSelect(
+        checkIsPostgres()
+          ? `(array_agg(w.id ORDER BY LENGTH(entry.word), ${foldedWord('entry.word')}, w.id))[1]`
+          : 'MIN(w.id)',
+        'row_id',
+      );
     const rows = await qb
       .addSelect('MIN(LENGTH(entry.word))', 'shortest')
       .groupBy('COALESCE(baseForm.id, w.id)')
       .orderBy('shortest', 'ASC')
       .addOrderBy('first_word', 'ASC')
+      .addOrderBy('COALESCE(baseForm.id, w.id)', 'ASC')
       .limit(limit)
-      .getRawMany<{ id: unknown }>();
-    rows.forEach((row) => ids.add(Number(row.id)));
+      .getRawMany<{ id: unknown; row_id: unknown }>();
+    rows.forEach((row) => {
+      ids.add(Number(row.id));
+      plan?.remember(Number(row.id), Number(row.row_id));
+    });
     return ids;
   }
 
@@ -143,6 +163,7 @@ export class EnSearchService {
     type: EnEntryTypesE | undefined,
     excludedIds: number[],
     limit: number,
+    plan?: SchemaSearch,
   ): Promise<Set<number>> {
     const ids = new Set<number>();
     if (limit <= 0 || (type && type !== EnEntryTypesE.word)) return ids;
@@ -170,6 +191,7 @@ export class EnSearchService {
       if (after) {
         qb.andWhere(`(${word}, w.id) > (:afterWord, :afterId)`, { afterWord: after.word, afterId: after.id });
       }
+      plan?.constrain(qb);
       const rows = await qb
         .orderBy('first_word', 'ASC')
         .addOrderBy('w.id', 'ASC')
@@ -178,6 +200,7 @@ export class EnSearchService {
       for (const row of rows) {
         if (ids.size >= limit) break;
         ids.add(Number(row.id));
+        plan?.remember(Number(row.id), Number(row.row_id));
       }
       if (rows.length < chunk) break;
       const last = rows[rows.length - 1];
@@ -192,6 +215,7 @@ export class EnSearchService {
     type: EnEntryTypesE | undefined,
     excludedIds: number[],
     limit: number,
+    plan?: SchemaSearch,
   ) {
     return this.tierIds(
       {
@@ -201,6 +225,7 @@ export class EnSearchService {
       !type || type === EnEntryTypesE.word ? [EnEntryTypesE.word] : [],
       excludedIds,
       limit,
+      plan,
     );
   }
 
@@ -210,6 +235,7 @@ export class EnSearchService {
     type: EnEntryTypesE | undefined,
     excludedIds: number[],
     limit: number,
+    plan?: SchemaSearch,
   ) {
     return this.tierIds(
       {
@@ -219,11 +245,18 @@ export class EnSearchService {
       type ? [type] : [EnEntryTypesE.grammar_pattern, EnEntryTypesE.phrase, EnEntryTypesE.word],
       excludedIds,
       limit,
+      plan,
     );
   }
 
   /** Phrases and grammar patterns containing the term as a whole word */
-  private getPhrases(search: string, type: EnEntryTypesE | undefined, excludedIds: number[], limit: number) {
+  private getPhrases(
+    search: string,
+    type: EnEntryTypesE | undefined,
+    excludedIds: number[],
+    limit: number,
+    plan?: SchemaSearch,
+  ) {
     const includedTypes = type
       ? [EnEntryTypesE.phrase, EnEntryTypesE.grammar_pattern].filter((t) => t === type)
       : [EnEntryTypesE.phrase, EnEntryTypesE.grammar_pattern];
@@ -246,6 +279,7 @@ export class EnSearchService {
       includedTypes,
       excludedIds,
       limit,
+      plan,
     );
   }
 
@@ -260,6 +294,7 @@ export class EnSearchService {
     search: string,
     type: EnEntryTypesE | undefined,
     limit: number,
+    plan?: SchemaSearch,
   ): Promise<Map<number, number>> {
     const matches = new Map<number, number>();
     if (!checkIsPostgres() || limit <= 0) return matches;
@@ -267,21 +302,25 @@ export class EnSearchService {
     const includedTypes = type
       ? [type]
       : [EnEntryTypesE.grammar_pattern, EnEntryTypesE.phrase, EnEntryTypesE.word];
-    const rows = await this.enWordsRep
+    const qb = this.enWordsRep
       .createQueryBuilder('w')
       .innerJoin('w.word', 'entry')
       .leftJoin('w.base_form', 'baseForm')
       .select('COALESCE(baseForm.id, w.id)', 'id')
       .addSelect('similarity(entry.word, :search)', 'similarity')
       .where('entry.word % :search', { search })
-      .andWhere('entry.type IN (:...includedTypes)', { includedTypes })
+      .andWhere('entry.type IN (:...includedTypes)', { includedTypes });
+    plan?.constrain(qb);
+    if (plan) qb.addSelect('w.id', 'row_id');
+    const rows = await qb
       .orderBy('similarity', 'DESC')
       .addOrderBy('entry.word', 'ASC')
       // several forms may resolve to one base entry; over-fetch, then dedupe
       .limit(limit * 3)
-      .getRawMany<{ id: unknown; similarity: unknown }>();
+      .getRawMany<{ id: unknown; similarity: unknown; row_id: unknown }>();
     for (const row of rows) {
       const id = Number(row.id);
+      plan?.remember(id, Number(row.row_id));
       if (!matches.has(id)) matches.set(id, Number(Number(row.similarity).toFixed(3)));
       if (matches.size >= limit) break;
     }
@@ -299,6 +338,7 @@ export class EnSearchService {
     search: string,
     type: EnEntryTypesE | undefined,
     target: number,
+    plan?: SchemaSearch,
   ): Promise<OrderedIdsT> {
     const ordered: number[] = [];
     // a blank term names nothing; the prefix tier would otherwise match every headword
@@ -315,7 +355,7 @@ export class EnSearchService {
       }
     };
 
-    const { exactSet, phrasalSet } = await this.getExactMatchesAndPhrasalVerbsIds(search, type);
+    const { exactSet, phrasalSet } = await this.getExactMatchesAndPhrasalVerbsIds(search, type, plan);
     pushUpToTarget(exactSet, 'exact');
     pushUpToTarget(phrasalSet, 'phrasal');
     // exact/phrasal ids beyond the target still must not resurface in lower tiers
@@ -326,6 +366,7 @@ export class EnSearchService {
       type,
       excludedIds,
       target - ordered.length,
+      plan,
     );
     pushUpToTarget(wordsStartFromSet, 'prefix');
     excludedIds = [...excludedIds, ...wordsStartFromSet];
@@ -336,7 +377,7 @@ export class EnSearchService {
       return { ids: ordered, similarity: new Map(), fuzzy: false, short_term: true, tier };
     }
 
-    const phrasesExactSet = await this.getPhrases(search, type, excludedIds, target - ordered.length);
+    const phrasesExactSet = await this.getPhrases(search, type, excludedIds, target - ordered.length, plan);
     pushUpToTarget(phrasesExactSet, 'phrase');
     excludedIds = [...excludedIds, ...phrasesExactSet];
 
@@ -345,6 +386,7 @@ export class EnSearchService {
       type,
       excludedIds,
       target - ordered.length,
+      plan,
     );
     pushUpToTarget(wordsEndsFromSet, 'suffix');
     excludedIds = [...excludedIds, ...wordsEndsFromSet];
@@ -354,11 +396,12 @@ export class EnSearchService {
       type,
       excludedIds,
       target - ordered.length,
+      plan,
     );
     pushUpToTarget(anyMatchesWordsSet, 'contains');
 
     if (ordered.length === 0) {
-      const similarity = await this.getFuzzyMatches(search, type, target);
+      const similarity = await this.getFuzzyMatches(search, type, target, plan);
       const fuzzy = similarity.size > 0;
       return {
         ids: [...similarity.keys()],
@@ -383,21 +426,25 @@ export class EnSearchService {
     return ids.map((id) => byId.get(id)).filter((row): row is EnWord => row !== undefined);
   }
 
-  async searchFlat({ search: s, type, limit }: SearchReqDTO): Promise<SearchItemsT> {
+  async searchFlat({ search: s, type, limit, ...query }: SearchReqDTO): Promise<SearchItemsT> {
+    const plan = await SchemaSearch.prepare(query);
     const search = s.trim().toLowerCase();
-    const { ids, similarity, fuzzy, short_term, tier } = await this.collectOrderedIds(search, type, limit);
+    const { ids, similarity, fuzzy, short_term, tier } = await this.collectOrderedIds(
+      search,
+      type,
+      limit,
+      plan,
+    );
     this.metrics?.searchAnswered(tier, short_term);
     // the phrasal base too: the item type promises `base_phrasal` (issue #392)
     const words = await this.findWordsByIdsOrdered(ids, SEARCH_ITEM_RELATIONS);
     // a search answer shows what an entry says, so it says whether that was changed (issue #531)
     const modified = await this.wordRows.modifiedWords(words);
-    return {
-      items: words.map((w) =>
-        toPublicSearchWord(w, { similarity: similarity?.get(w.id), modified: modified.has(w) }),
-      ),
-      fuzzy,
-      short_term,
-    };
+    const items = words.map((w) =>
+      toPublicSearchWord(w, { similarity: similarity?.get(w.id), modified: modified.has(w) }),
+    );
+    await plan?.project(words, items);
+    return { items, ...(plan && { search_schema: plan.metadata }), fuzzy, short_term };
   }
 
   async searchDetailed({
@@ -408,13 +455,16 @@ export class EnSearchService {
     with_meanings = false,
     with_translations = false,
     translation_languages,
+    ...query
   }: SearchDetailedReqDTO): Promise<SearchDetailedItemsT> {
+    const plan = await SchemaSearch.prepare(query);
     const search = s.trim().toLowerCase();
     // one id past the requested page tells whether the next page exists
     const { ids, similarity, fuzzy, short_term, tier } = await this.collectOrderedIds(
       search,
       type,
       page * limit + 1,
+      plan,
     );
     this.metrics?.searchAnswered(tier, short_term);
     const pageIds = ids.slice((page - 1) * limit, page * limit);
@@ -429,16 +479,19 @@ export class EnSearchService {
 
     const words = await this.findWordsByIdsOrdered(pageIds, relations);
     const modified = await this.wordRows.modifiedWords(words);
+    const items = words.map((w) =>
+      toPublicWord(w, {
+        with_meanings,
+        with_translations,
+        translation_languages,
+        similarity: similarity?.get(w.id),
+        modified: modified.has(w),
+      }),
+    );
+    await plan?.project(words, items);
     return {
-      items: words.map((w) =>
-        toPublicWord(w, {
-          with_meanings,
-          with_translations,
-          translation_languages,
-          similarity: similarity?.get(w.id),
-          modified: modified.has(w),
-        }),
-      ),
+      items,
+      ...(plan && { search_schema: plan.metadata }),
       page,
       limit,
       has_more: ids.length > page * limit,

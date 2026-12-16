@@ -1007,7 +1007,10 @@ read back as null, and missing lists as empty arrays. The transaction updates
 the indexed headword and form spellings used by lexical search and public word
 lookup. A custom grammatical category stays in its typed column. The English
 v1 projection uses `unclassified` and `inflected_form` for categories it cannot
-represent. Read the typed record for its full schema-specific values.
+represent. Mark scalar fields as searchable to enable [schema filters and matched
+forms](./api.md#schema-filters-and-matched-forms-712). For example, `filter=case=genitive`
+matches the form `taras` above when `case` is searchable. The filter uses the option ID
+from the pinned revision. Read the typed record for its full schema-specific values.
 
 Choose **Edit its words** on a custom dataset card to edit typed records. Choose
 the entity and an existing record, or create a record with its declared fields.

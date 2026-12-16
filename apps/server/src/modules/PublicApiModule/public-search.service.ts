@@ -1,5 +1,10 @@
 import { ErrorCodes } from '../../../core/constants/error_codes';
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { EnSearchService } from '../EnModule/modules/EnSearch/enSearch.service';
 import { DatasetsService } from '../DatasetsModule/datasets.service';
 import { PublicMetaService } from './public-meta.service';
@@ -75,20 +80,19 @@ export class PublicSearchService {
       const { body, date } = await this.read(name, work);
       return cacheSearch(body, date);
     } catch (error) {
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
       throw new ServiceUnavailableException('dataset_unavailable');
     }
   }
 
   flat(query: SearchV1QueryDTO): Promise<PublicSearchV1ResT> {
     return this.single(query.dataset, async () => {
-      const { items, fuzzy, short_term } = await this.search.searchFlat(query);
+      const { items, ...meta } = await this.search.searchFlat(query);
       return {
         data: items,
         meta: {
           count: items.length,
-          fuzzy,
-          short_term,
+          ...meta,
           dataset: query.dataset,
         },
       };
@@ -127,7 +131,7 @@ export class PublicSearchService {
         dates.push(date);
       } catch (error) {
         // A target closed/deleted during selection must not be named in an error group.
-        if (error instanceof NotFoundException) throw error;
+        if (error instanceof NotFoundException || error instanceof BadRequestException) throw error;
         data.push({
           ...(await this.meta.termsOf(dataset)),
           status: 'unavailable',

@@ -1,37 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
 import { ErrorCodes } from '../../../core/constants/error_codes';
-import { DEFAULT_DATASET_NAME } from '../../../core/constants/datasets';
-import { defaultSpellings } from '../../../core/utils/schema-spellings';
 import { EnPartOfSpeechE, type PublicWordFieldsV1ResT, type PublicWordSchemaEntityV1T } from '../../../types';
 import { currentDatasetScope } from '../../core/utils/dataset-scope';
 import { DatasetsService } from '../DatasetsModule/datasets.service';
 import { WordRowsService } from '../EnModule/word-rows.service';
 import { SEARCH_ITEM_RELATIONS } from '../EnModule/utils/wordRelations';
 import { datasetLayout } from '../SchemasModule/dataset-layout';
-import { pinnedRecordSchema } from '../SchemasModule/dataset-storage';
 import { readTableRecords, type RecordValues } from '../SchemasModule/record-values';
-import { schemaTemplates } from '../SchemasModule/templates';
 import { PublicMetaService } from './public-meta.service';
 import { HeadwordReader, sortRelations } from './utils/headword-reader';
 import { toPublicWord } from './utils/projection';
 import { publicFields, publicValues } from './utils/schema-fields';
-
-async function schemaOf(em: EntityManager, datasetId: number) {
-  if (em.connection.options.type === 'postgres') {
-    const pinned = await pinnedRecordSchema(em, datasetId);
-    if (!pinned) throw new Error('Missing pinned schema for dataset ' + datasetId);
-    return pinned;
-  }
-  const { definition } = schemaTemplates.find((template) => template.key === DEFAULT_DATASET_NAME)!;
-  return {
-    schema_id: null,
-    revision: null,
-    definition,
-    spellings: defaultSpellings(definition)!,
-    template_key: DEFAULT_DATASET_NAME,
-  };
-}
+import { schemaOf } from '../SchemasModule/lexical-schema';
 
 @Injectable()
 export class PublicSchemaFieldsService {

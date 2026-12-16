@@ -777,6 +777,29 @@
         "operationId": "PublicSearchController_searchGet",
         "parameters": [
           {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "include_schema",
+            "required": false,
+            "in": "query",
+            "description": "Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "search",
             "required": true,
             "in": "query",
@@ -887,6 +910,29 @@
         "description": "The detailed search: the same term and tiers, paged, with meanings and translations joined on request; the fields travel in the query string (`translation_languages` as a repeated key). Cacheable like every public GET.",
         "operationId": "PublicSearchController_searchDetailedGet",
         "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "include_schema",
+            "required": false,
+            "in": "query",
+            "description": "Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "search",
             "required": true,
@@ -1051,6 +1097,29 @@
         "description": "Repeat datasets for each target (1–5 unique names). Groups follow installation order. The detailed search filters, limit (1–20) and page (1–20) apply independently to every group. Relevance scores are local to each dataset. Empty matches have status ok and an empty data array; failed readers have status unavailable and no results/pagination. Unknown or closed targets reject the entire request with 404. Partial failures return 200 with meta.partial and Cache-Control: no-store. Each selected dataset costs one unit of the shared public rate budget, including failed reads. Selected searches revalidate their ETag on every use.",
         "operationId": "PublicSearchController_searchDatasetsGet",
         "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "include_schema",
+            "required": false,
+            "in": "query",
+            "description": "Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "search",
             "required": true,
@@ -2793,9 +2862,133 @@
           "words"
         ]
       },
+      "PublicSearchFieldV1T": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "word",
+              "form"
+            ]
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "integer",
+              "number",
+              "boolean",
+              "choice"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "entity",
+          "scope",
+          "filterable",
+          "id",
+          "label",
+          "type"
+        ]
+      },
+      "PublicSearchSchemaV1T": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "nullable": true
+          },
+          "revision": {
+            "type": "integer",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSearchFieldV1T"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "fields"
+        ]
+      },
+      "PublicSearchMatchV1T": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "word": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "word",
+              "fields"
+            ]
+          }
+        },
+        "required": [
+          "entity",
+          "fields"
+        ],
+        "description": "Values use stable field IDs and choice IDs from the search metadata."
+      },
       "PublicSearchV1MetaT": {
         "type": "object",
         "properties": {
+          "search_schema": {
+            "$ref": "#/components/schemas/PublicSearchSchemaV1T"
+          },
           "dataset": {
             "type": "string",
             "description": "Present only for an explicitly selected dataset."
@@ -2837,6 +3030,9 @@
       "PublicSearchWordV1T": {
         "type": "object",
         "properties": {
+          "schema_match": {
+            "$ref": "#/components/schemas/PublicSearchMatchV1T"
+          },
           "alternatives": {
             "type": "array",
             "items": {
@@ -3419,6 +3615,9 @@
       "PublicSearchDetailedV1MetaT": {
         "type": "object",
         "properties": {
+          "search_schema": {
+            "$ref": "#/components/schemas/PublicSearchSchemaV1T"
+          },
           "dataset": {
             "type": "string",
             "description": "Present only for an explicitly selected dataset."
@@ -3503,6 +3702,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "schema_match": {
+            "$ref": "#/components/schemas/PublicSearchMatchV1T"
           },
           "alternatives": {
             "type": "array",

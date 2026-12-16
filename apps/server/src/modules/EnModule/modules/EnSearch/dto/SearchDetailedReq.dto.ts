@@ -1,3 +1,4 @@
+import { SchemaSearchQueryDTO } from './SchemaSearchQuery.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMinSize,
@@ -15,7 +16,7 @@ import {
 import { AvailableTranslationLanguagesE, EnEntryTypesE } from '../../../../../../types';
 import { SEARCH_TERM_MAX_LENGTH } from './SearchReq.dto';
 
-export class SearchDetailedReqDTO {
+export class SearchDetailedReqDTO extends SchemaSearchQueryDTO {
   @ApiProperty({
     minLength: 1,
     maxLength: SEARCH_TERM_MAX_LENGTH,

@@ -121,7 +121,7 @@ For a report from a dataset tab, pass its `dataset` name: `client.suggest({ head
 Provide the dictionary name in the request or on the client. Unknown, closed or deleted targets raise `NotFoundError`;
 the client-wide rate limit is shared across targets.
 
-Every method resolves to the `{ data, meta }` envelope the API answers with and takes an optional last argument `{ signal, headers, timeoutMs }`. The request and response types (`Word`, `Meaning`, `SearchRequest`, `ListWordsQuery`, …) are exported — the request types of the `GET` reads are their query strings, so a `SearchRequest` is `{ search, type?, limit? }` — and so are the raw generated `paths` / `components` / `operations` for anything not aliased. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
+Every method resolves to the `{ data, meta }` envelope the API answers with and takes an optional last argument `{ signal, headers, timeoutMs }`. The request and response types (`Word`, `Meaning`, `SearchRequest`, `ListWordsQuery`, …) are exported — the request types of the `GET` reads are their query strings, so a `SearchRequest` is `{ search, dataset?, type?, limit?, filter?, include_schema? }` — and so are the raw generated `paths` / `components` / `operations` for anything not aliased. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
 
 ### Options
 
@@ -219,3 +219,18 @@ A single-dictionary request needs `dataset` on the client or request. Explicit u
 budget. Pagination and ranking are per group; request only that name to advance one group.
 Both selected searches and inventory revalidate on every read. Partial-failure responses are
 not cached. Preserve each group's source terms and use its dataset when linking to a word page.
+
+### Search by grammatical features
+
+Use `include_schema` to discover field IDs and option IDs in `meta.search_schema`.
+Flat, detailed and grouped lexical searches accept `filter`. For a dictionary with
+a searchable case and number, both conditions must match the same inflected spelling.
+
+```ts
+const result = await client.search({ dataset: 'tal', search: 'taras', filter: ['case=gen', 'number=sg'] });
+console.log(result.meta.search_schema, result.data[0]?.schema_match?.form);
+```
+
+Filters use field and option IDs from the pinned revision. Each successful group
+has its own metadata. The server rejects the request with HTTP 400 if any selected
+dictionary cannot apply a filter.

@@ -82,7 +82,10 @@ const main = async (): Promise<number> => {
   const token = await adminToken();
 
   const call = async (scenario: ScenarioT): Promise<number> => {
-    const res = await fetch(`${base}${scenario.path}`, {
+    const url = new URL(scenario.path, base);
+    // Bench scenarios (including the verb fixture) target the project dictionary.
+    url.searchParams.set('dataset', 'default');
+    const res = await fetch(url, {
       method: scenario.method,
       headers: {
         'Content-Type': 'application/json',
@@ -95,7 +98,7 @@ const main = async (): Promise<number> => {
   };
 
   try {
-    const run = await fetch(`${base}/api/v1/words/run`).then((r) => r.json());
+    const run = await fetch(`${base}/api/v1/words/run?dataset=default`).then((r) => r.json());
     const runVerbId = (run.data as Array<{ id: number; part_of_speech: string }>).find(
       (w) => w.part_of_speech === 'verb',
     )?.id;

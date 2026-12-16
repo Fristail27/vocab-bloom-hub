@@ -71,27 +71,27 @@ public, max-age=<PUBLIC_API_CACHE_MAX_AGE>, stale-while-revalidate=<the same>`; 
 Every successful answer is an envelope: the payload under `data`, paging and counts under
 `meta`. The response types are in `apps/server/types/public/v1/index.ts`.
 
-| Method | Path                                              | Query / body                                                                                                       | Response                                                                                                            |
-| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/meta`                                    | —                                                                                                                  | `{ data: { api_version, app_version, dataset, source, dataset_version, license, …, counts, available_languages } }` |
-| `GET`  | `/api/v1/openapi.json`                            | —                                                                                                                  | the OpenAPI 3 document of this contract (no envelope; see [OpenAPI document](#openapi-document))                    |
-| `GET`  | `/api/v1/search`                                  | `search`, `dataset?`, `type?`, `limit?`                                                                            | `{ data: PublicSearchWordV1T[], meta: { count, fuzzy, short_term } }`                                               |
-| `GET`  | `/api/v1/search/detailed`                         | `search`, `dataset?`, `type?`, `limit?`, `page?`, `with_meanings?`, `with_translations?`, `translation_languages?` | `{ data: PublicWordV1T[], meta: { page, limit, has_more, fuzzy, short_term } }`                                     |
-| `GET`  | `/api/v1/words/{word}`                            | —                                                                                                                  | `{ data: PublicWordV1T[], meta: { word, count } }`                                                                  |
-| `GET`  | `/api/v1/words/{word}/meanings`                   | —                                                                                                                  | `{ data: PublicMeaningV1T[], meta: { word, count } }`                                                               |
-| `GET`  | `/api/v1/words/{word}/translations`               | `language?`                                                                                                        | `{ data: { short_translations, meaning_translations }, meta }`                                                      |
-| `GET`  | `/api/v1/words/{word}/forms`                      | —                                                                                                                  | `{ data: PublicWordFormV1T[], meta: { word, count } }`                                                              |
-| `GET`  | `/api/v1/words/{word}/synonyms`                   | —                                                                                                                  | `{ data: PublicWordLinkV1T[], meta: { word, count } }`                                                              |
-| `GET`  | `/api/v1/words/{word}/antonyms`                   | —                                                                                                                  | `{ data: PublicWordLinkV1T[], meta: { word, count } }`                                                              |
-| `GET`  | `/api/v1/words/{word}/history`                    | —                                                                                                                  | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
-| `GET`  | `/api/v1/words/{word}/datasets`                   | —                                                                                                                  | `{ data: PublicWordDatasetV1T[], meta: { word, datasets, found } }`                                                 |
-| `GET`  | `/api/v1/words/{word}/datasets/{dataset}/history` | —                                                                                                                  | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
-| `GET`  | `/api/v1/words/{word}/datasets/{dataset}/fields`  | —                                                                                                                  | `{ data: PublicSchemaEntryV1T[], meta: { dataset, schema, variants, … } }`                                          |
-| `GET`  | `/api/v1/words/id/{id}`                           | —                                                                                                                  | `{ data: PublicWordV1T }`                                                                                           |
-| `GET`  | `/api/v1/words`                                   | filters, `cursor?`, `limit?`, `with_meanings?`, `with_translations?`                                               | `{ data: PublicWordV1T[], meta: { limit, has_more, next_cursor } }`                                                 |
-| `GET`  | `/api/v1/random`                                  | filters                                                                                                            | `{ data: PublicWordV1T }`                                                                                           |
-| `POST` | `/api/v1/words/batch`                             | `{ words: string[] }` (1–50)                                                                                       | `{ data: { word, count, entries: PublicWordV1T[] }[], meta: { count, not_found } }`                                 |
-| `POST` | `/api/v1/suggestions`                             | `{ headword, dataset?, word_id?, message?, kind?, edits?, author_name?, author_consent? }`                         | `201 { data: { id, status } }`                                                                                      |
+| Method | Path                                              | Query / body                                                                                                                                    | Response                                                                                                            |
+| ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/meta`                                    | —                                                                                                                                               | `{ data: { api_version, app_version, dataset, source, dataset_version, license, …, counts, available_languages } }` |
+| `GET`  | `/api/v1/openapi.json`                            | —                                                                                                                                               | the OpenAPI 3 document of this contract (no envelope; see [OpenAPI document](#openapi-document))                    |
+| `GET`  | `/api/v1/search`                                  | `search`, `dataset`, `filter?`, `include_schema?`, `type?`, `limit?`                                                                            | `{ data: PublicSearchWordV1T[], meta: { count, fuzzy, short_term } }`                                               |
+| `GET`  | `/api/v1/search/detailed`                         | `search`, `dataset`, `filter?`, `include_schema?`, `type?`, `limit?`, `page?`, `with_meanings?`, `with_translations?`, `translation_languages?` | `{ data: PublicWordV1T[], meta: { page, limit, has_more, fuzzy, short_term } }`                                     |
+| `GET`  | `/api/v1/words/{word}`                            | —                                                                                                                                               | `{ data: PublicWordV1T[], meta: { word, count } }`                                                                  |
+| `GET`  | `/api/v1/words/{word}/meanings`                   | —                                                                                                                                               | `{ data: PublicMeaningV1T[], meta: { word, count } }`                                                               |
+| `GET`  | `/api/v1/words/{word}/translations`               | `language?`                                                                                                                                     | `{ data: { short_translations, meaning_translations }, meta }`                                                      |
+| `GET`  | `/api/v1/words/{word}/forms`                      | —                                                                                                                                               | `{ data: PublicWordFormV1T[], meta: { word, count } }`                                                              |
+| `GET`  | `/api/v1/words/{word}/synonyms`                   | —                                                                                                                                               | `{ data: PublicWordLinkV1T[], meta: { word, count } }`                                                              |
+| `GET`  | `/api/v1/words/{word}/antonyms`                   | —                                                                                                                                               | `{ data: PublicWordLinkV1T[], meta: { word, count } }`                                                              |
+| `GET`  | `/api/v1/words/{word}/history`                    | —                                                                                                                                               | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
+| `GET`  | `/api/v1/words/{word}/datasets`                   | —                                                                                                                                               | `{ data: PublicWordDatasetV1T[], meta: { word, datasets, found } }`                                                 |
+| `GET`  | `/api/v1/words/{word}/datasets/{dataset}/history` | —                                                                                                                                               | `{ data: PublicChangeV1T[], meta: { word, count } }`                                                                |
+| `GET`  | `/api/v1/words/{word}/datasets/{dataset}/fields`  | —                                                                                                                                               | `{ data: PublicSchemaEntryV1T[], meta: { dataset, schema, variants, … } }`                                          |
+| `GET`  | `/api/v1/words/id/{id}`                           | —                                                                                                                                               | `{ data: PublicWordV1T }`                                                                                           |
+| `GET`  | `/api/v1/words`                                   | filters, `cursor?`, `limit?`, `with_meanings?`, `with_translations?`                                                                            | `{ data: PublicWordV1T[], meta: { limit, has_more, next_cursor } }`                                                 |
+| `GET`  | `/api/v1/random`                                  | filters                                                                                                                                         | `{ data: PublicWordV1T }`                                                                                           |
+| `POST` | `/api/v1/words/batch`                             | `{ words: string[] }` (1–50)                                                                                                                    | `{ data: { word, count, entries: PublicWordV1T[] }[], meta: { count, not_found } }`                                 |
+| `POST` | `/api/v1/suggestions`                             | `{ headword, dataset?, word_id?, message?, kind?, edits?, author_name?, author_consent? }`                                                      | `201 { data: { id, status } }`                                                                                      |
 
 The same endpoints can be tried on the website's playground and the admin's _Documentation_
 pages ([api-tools.md](./api-tools.md)); the machine-readable contract is the
@@ -188,6 +188,64 @@ curl 'http://localhost:3010/api/v1/search/datasets?search=run&datasets=default&d
 On the website, open **Dictionaries**, select up to five, and submit the search. The query and selection travel in `q`, `dataset` (one selection)
 or repeated `datasets` keys (several), including when switching interface language. Results
 link to their originating dictionary's word-page tab; unsuccessful groups are shown separately.
+
+#### Schema filters and matched forms (#712)
+
+Use `include_schema=true` on a flat, detailed or grouped lexical search to discover
+`meta.search_schema`, even when the result page is empty. Custom schemas and requests with
+filters include this metadata automatically. Built-in searches keep their usual response
+unless requested. A PostgreSQL dictionary reports its pinned schema ID and revision. The
+SQLite development template reports null for both. In grouped responses look inside each
+successful group's `meta`.
+
+For example, a dictionary named `tal` defines a nominal part of speech (`pos=nom`) and
+forms with case and number. The same filters work on `/search/detailed`.
+
+```bash
+curl 'http://localhost:3010/api/v1/search?dataset=tal&search=taras&include_schema=true'
+curl -G 'http://localhost:3010/api/v1/search' --data-urlencode 'dataset=tal' --data-urlencode 'search=taras' \
+  --data-urlencode 'filter=pos=nom' --data-urlencode 'filter=case=gen' --data-urlencode 'filter=number=sg'
+curl -G 'http://localhost:3010/api/v1/search/datasets' --data-urlencode 'search=taras' \
+  --data-urlencode 'datasets=tal' --data-urlencode 'datasets=tal_copy' --data-urlencode 'filter=case=gen'
+```
+
+An excerpt of one result shows how to identify the matching spelling.
+
+```json
+{
+  "id": 1,
+  "word": "tara",
+  "schema_match": {
+    "entity": "lexeme",
+    "fields": { "pos": "nom" },
+    "form": { "id": 2, "word": "taras", "fields": { "case": "gen", "number": "sg" } }
+  }
+}
+```
+
+Resolve `case` and `gen` against `search_schema.fields` and that field's `options` for the
+display labels. Each field describes its entity, scope (`word` or `form`), type and
+`filterable` flag. A headword or phrase match omits `form`. When several spellings
+qualify, the entry appears once with one matching spelling from its highest ranking tier.
+The IDs of entries and forms are local to the dictionary.
+
+- Repeat `filter=FIELD_ID=VALUE` up to eight times with distinct field IDs. All conditions
+  must hold. Word conditions apply to the base entry. Form conditions apply to the
+  **same spelling that matched the query**. A second form cannot supply a missing property.
+  Filters run before deduplication and pagination, including during typo matching. A filtered
+  search skips automatic suggestions of related phrasal verbs. Phrases still match directly.
+- Use stable option IDs for choices, `true` or `false` for booleans, decimal integers for
+  integer fields, finite numbers for numeric fields and exact case-sensitive values for text.
+  Values must be nonempty and at most 256 characters. For the project dictionary, try
+  `filter=words-part_of_speech=words-part_of_speech-verb` with `search=run`.
+- Custom fields must be public, searchable scalar properties on the word, phrase or
+  mapped form. Other choice fields may provide labels with `filterable=false`.
+  Unknown fields, invalid types, unsupported filters and unknown options return HTTP 400.
+- A grouped request applies the same filters to every pinned revision. Labels can differ.
+  If a selected dictionary lacks a requested field or option, the entire request returns
+  HTTP 400. This includes a form filter on a dictionary without forms. Use separate
+  requests for incompatible schemas. A valid filter with no matches yields an empty group.
+  Visibility, group order, partial outages and per-group pagination follow the rules above.
 
 #### Search tiers and typo tolerance
 

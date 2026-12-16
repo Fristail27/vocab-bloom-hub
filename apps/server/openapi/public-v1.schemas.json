@@ -1,7 +1,131 @@
 {
+  "PublicSearchFieldV1T": {
+    "type": "object",
+    "properties": {
+      "entity": {
+        "type": "string"
+      },
+      "scope": {
+        "type": "string",
+        "enum": [
+          "word",
+          "form"
+        ]
+      },
+      "filterable": {
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "text",
+          "integer",
+          "number",
+          "boolean",
+          "choice"
+        ]
+      },
+      "options": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ]
+        }
+      }
+    },
+    "required": [
+      "entity",
+      "scope",
+      "filterable",
+      "id",
+      "label",
+      "type"
+    ]
+  },
+  "PublicSearchSchemaV1T": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "nullable": true
+      },
+      "revision": {
+        "type": "integer",
+        "nullable": true
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PublicSearchFieldV1T"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "revision",
+      "fields"
+    ]
+  },
+  "PublicSearchMatchV1T": {
+    "type": "object",
+    "properties": {
+      "entity": {
+        "type": "string"
+      },
+      "fields": {
+        "type": "object",
+        "additionalProperties": {}
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "word": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "word",
+          "fields"
+        ]
+      }
+    },
+    "required": [
+      "entity",
+      "fields"
+    ],
+    "description": "Values use stable field IDs and choice IDs from the search metadata."
+  },
   "PublicSearchV1MetaT": {
     "type": "object",
     "properties": {
+      "search_schema": {
+        "$ref": "#/components/schemas/PublicSearchSchemaV1T"
+      },
       "dataset": {
         "type": "string",
         "description": "Present only for an explicitly selected dataset."
@@ -43,6 +167,9 @@
   "PublicSearchWordV1T": {
     "type": "object",
     "properties": {
+      "schema_match": {
+        "$ref": "#/components/schemas/PublicSearchMatchV1T"
+      },
       "alternatives": {
         "type": "array",
         "items": {
@@ -625,6 +752,9 @@
   "PublicSearchDetailedV1MetaT": {
     "type": "object",
     "properties": {
+      "search_schema": {
+        "$ref": "#/components/schemas/PublicSearchSchemaV1T"
+      },
       "dataset": {
         "type": "string",
         "description": "Present only for an explicitly selected dataset."
@@ -709,6 +839,9 @@
         "items": {
           "type": "string"
         }
+      },
+      "schema_match": {
+        "$ref": "#/components/schemas/PublicSearchMatchV1T"
       },
       "alternatives": {
         "type": "array",

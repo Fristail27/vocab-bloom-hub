@@ -5,6 +5,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { QueryRecorder } from '../src/bench/query-recorder';
+import { findSeqScans, type PlanNodeT } from '../src/bench/explain';
 import { createJwt } from '../core/utils/auth';
 import { hashLoginString } from '../core/utils/crypto';
 import { AppModule } from '../src/modules/AppModule/app.module';
@@ -612,5 +614,196 @@ import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
       .set(auth)
       .send({ ...body, schema: { definition, spellings } })
       .expect(201);
+  });
+
+  it('filters a single matched spelling against each pinned revision before pagination (#712)', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: authorization };
+    const create = (name: string, schema: object) =>
+      http
+        .post(base)
+        .set(auth)
+        .send({ ...terms(name), schema })
+        .expect(201);
+    const open = (name: string) =>
+      http
+        .patch(base + '/' + name + '/visibility')
+        .set(auth)
+        .send({ is_public: true })
+        .expect(200);
+    const write = (name: string, values: object, entity = 'lexeme') =>
+      http
+        .post(base + '/' + name + '/records/' + entity)
+        .set(auth)
+        .send({ values })
+        .expect(201);
+    const grammar = structuredClone(definition);
+    grammar.name = 'Search grammar';
+    const fields = grammar.entities[0]!.fields;
+    const cases = fields.find((f) => f.id === 'cases')!.fields!;
+    cases.push(
+      field('number', 'choice', {
+        options: [
+          { id: 'sg', label: 'Singular' },
+          { id: 'pl', label: 'Plural' },
+        ],
+      }),
+    );
+    fields.push(
+      field('pos', 'choice', {
+        options: [
+          { id: 'nom', label: 'Nominal' },
+          { id: 'act', label: 'Action' },
+        ],
+      }),
+      field('generated', 'boolean'),
+      field('weight', 'number'),
+      field('dialect', 'text'),
+      field('note', 'text', { searchable: false }),
+    );
+    grammar.entities.push({
+      id: 'phrases',
+      label: 'Phrases',
+      fields: [field('phrases-phrase', 'text'), field('fixed', 'boolean')],
+    });
+    const first = 'search_first',
+      second = 'search_second',
+      brief = 'search_brief';
+    const {
+      body: { schema },
+    } = await create(first, { definition: grammar, spellings });
+    cases[1]!.options![1]!.label = 'Possessive';
+    await http
+      .put('/api/schemas/' + schema.id)
+      .set(auth)
+      .send({ revision: 1, definition: grammar })
+      .expect(200);
+    await create(second, { id: schema.id, revision: 2, spellings });
+    await create(brief, {
+      definition: {
+        name: 'Search without forms',
+        entities: [{ id: 'lexeme', label: 'Word', fields: [field('lemma', 'text')] }],
+      },
+    });
+    const row = {
+      ...values,
+      pos: 'nom',
+      weight: 1.25,
+      dialect: 'West=1',
+      note: 'internal',
+      generated: false,
+      cases: [
+        { written: 'taras', case: 'gen', number: 'sg' },
+        { written: 'doru', case: 'dat', number: 'pl' },
+      ],
+    };
+    for (const name of [first, second]) {
+      await write(name, row);
+      await open(name);
+    }
+    await write(brief, { lemma: 'taras' });
+    await write(first, { 'phrases-phrase': 'tara rose', fixed: true }, 'phrases');
+    await write(first, { ...row, lemma: 'tarax', cases: [{ written: 'tarass', case: 'gen', number: 'sg' }] });
+    const search = (filter: string | string[], term = 'taras') =>
+      http.get('/api/v1/search').query({ dataset: first, search: term, filter });
+    const filter = ['case=gen', 'number=sg', 'pos=nom', 'count=3', 'proper=false'];
+    const grouped = (datasets: string[], extra: object = {}) =>
+      http.get('/api/v1/search/datasets').query({ search: 'taras', datasets, filter, limit: 1, ...extra });
+    await grouped([first, brief]).expect(404);
+    await open(brief);
+    await grouped([first, brief]).expect(400);
+    const all = await grouped([second, first]).expect(200);
+    expect(all.body.data).toMatchObject(
+      [first, second].map((dataset, i) => ({
+        dataset,
+        status: 'ok',
+        meta: {
+          has_more: i === 0,
+          search_schema: {
+            id: schema.id,
+            revision: i + 1,
+            fields: expect.arrayContaining([
+              expect.objectContaining({
+                id: 'case',
+                scope: 'form',
+                options: expect.arrayContaining([{ id: 'gen', label: i ? 'Possessive' : 'Genitive' }]),
+              }),
+            ]),
+          },
+        },
+        data: [
+          {
+            id: 1,
+            word: 'tara',
+            schema_match: {
+              entity: 'lexeme',
+              fields: { pos: 'nom', proper: false },
+              form: { id: 2, word: 'taras', fields: { case: 'gen', number: 'sg' } },
+            },
+          },
+        ],
+      })),
+    );
+    expect(all.body.data[0].data[0].schema_match.fields).not.toHaveProperty('generated');
+    const page = await grouped([first, second], { page: 2 }).expect(200);
+    expect(page.body.data).toMatchObject([
+      { data: [{ word: 'tarax' }], meta: { has_more: false } },
+      { data: [] },
+    ]);
+    const db = app.get(DataSource);
+    const logger = db.logger;
+    const recorder = new QueryRecorder();
+    recorder.attach(db);
+    recorder.start();
+    try {
+      const detailed = await http
+        .get('/api/v1/search/detailed')
+        .query({ dataset: first, search: 'taras', filter })
+        .expect(200);
+      expect(detailed.body.data[0].schema_match).toEqual(all.body.data[0].data[0].schema_match);
+    } finally {
+      db.logger = logger;
+    }
+    const statements = recorder.stop().filter((q) => q.sql.includes(' attr WHERE attr.word_id'));
+    expect(statements.length).toBeGreaterThan(0);
+    await db.transaction(async (em) => {
+      // The fixture is tiny. Verify an index path is available on both typed tables.
+      await em.query('SET LOCAL enable_seqscan = off');
+      for (const q of statements) {
+        const [row] = await em.query('EXPLAIN (FORMAT JSON) ' + q.sql, q.parameters);
+        const plan: PlanNodeT = row['QUERY PLAN'][0].Plan;
+        expect(findSeqScans(plan, q.sql, ['en_t1', 'en_t2', 'en_words', 'en_entries'])).toEqual([]);
+      }
+    });
+    const plain = await http.get('/api/v1/search').query({ dataset: second, search: 'taras' }).expect(200);
+    expect(plain.body.data[0].schema_match.form.fields.case).toBe('gen');
+    expect((await search(['case=gen', 'number=pl']).expect(200)).body.data).toEqual([]);
+    expect((await search('pos=act').expect(200)).body.data).toEqual([]);
+    expect((await search('pos=nom', 'tara').expect(200)).body.data[0].schema_match).not.toHaveProperty('form');
+    expect((await search('fixed=true', 'tara rose').expect(200)).body.data[0]).toMatchObject({
+      word: 'tara rose',
+      schema_match: { entity: 'phrases', fields: { fixed: true } },
+    });
+    const scalar = await search(['weight=1.25', 'dialect=West=1'], 'aras').expect(200);
+    expect(scalar.body.data[0].schema_match.form.word).toBe('taras');
+    expect(scalar.body.data[0].schema_match.fields).not.toHaveProperty('note');
+    expect((await search("dialect=x' OR true --").expect(200)).body.data).toEqual([]);
+    const fuzzy = await search('case=gen', 'taraz').expect(200);
+    expect(fuzzy.body.meta.fuzzy).toBe(true);
+    expect(fuzzy.body.data[0].schema_match.form.fields.case).toBe('gen');
+    for (const bad of [
+      'weight=NaN',
+      'note=internal',
+      'count=2147483648',
+      'case=Genitive',
+      'proper=0',
+      'count=3.1',
+      'unknown=x',
+      'generated=true',
+      'case=',
+      ['case=gen', 'case=dat'],
+    ]) {
+      await search(bad).expect(400);
+    }
   });
 });
