@@ -318,6 +318,17 @@ export default {
     admin_panel_sign_in: "Connexion au panneau d'administration",
   },
   schema_editor: {
+    find_record: 'Chercher une fiche',
+    earlier: 'Monter',
+    coverage: 'Remplissage · {count} fiches',
+    missing: 'Vides {count}',
+    bulk_edit: 'Modifier plusieurs fiches',
+    apply_count: 'Appliquer à {count} fiches',
+    reviewed: 'Vérifié',
+    record_history: 'Historique de la fiche',
+    moderation_hint:
+      'Seuls les champs associés aux mots et aux sens peuvent être appliqués. Vérifiez les autres propositions manuellement.',
+    invalid_mapping: 'Choisissez les champs de cette révision et vérifiez les variables.',
     mapping: 'Recherche par sens',
     mapping_hint:
       'Sélectionnez une entité de sens, la graphie exacte du mot ou de l’expression et au moins un titre ou une définition. Les autres champs sont facultatifs.',

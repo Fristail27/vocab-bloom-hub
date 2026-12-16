@@ -12,6 +12,7 @@ const { Text, Title } = Typography;
 
 type RunPanelP = {
   sourceKind: SourceKindE;
+  selectedOnly?: boolean;
   scope: RunScopeE;
   onScopeChange: (scope: RunScopeE) => void;
   selectedCount: number;
@@ -33,6 +34,7 @@ type RunPanelP = {
 
 export const RunPanel: React.FC<RunPanelP> = ({
   sourceKind,
+  selectedOnly,
   scope,
   onScopeChange,
   selectedCount,
@@ -67,10 +69,15 @@ export const RunPanel: React.FC<RunPanelP> = ({
   })();
 
   const failureColumns: ColumnsType<RunFailureT> = [
-    { title: t('col_word'), key: 'word', render: (_, f) => f.identity.word },
-    { title: t('col_part_of_speech'), key: 'part_of_speech', render: (_, f) => f.identity.part_of_speech },
+    { title: t('col_word'), key: 'word', hidden: selectedOnly, render: (_, f) => String(f.identity.word) },
+    {
+      title: t('col_part_of_speech'),
+      key: 'part_of_speech',
+      hidden: selectedOnly,
+      render: (_, f) => String(f.identity.part_of_speech),
+    },
     // meanings and translations are told apart by their title
-    ...(sourceKind !== SourceKindE.words
+    ...(selectedOnly || sourceKind !== SourceKindE.words
       ? [
           {
             title: t('col_record'),
@@ -87,7 +94,9 @@ export const RunPanel: React.FC<RunPanelP> = ({
     <div className={styles.panel}>
       <Radio.Group value={scope} onChange={(e) => onScopeChange(e.target.value as RunScopeE)} disabled={busy}>
         <Radio value={RunScopeE.selected}>{t('scope_selected', { count: selectedCount })}</Radio>
-        <Radio value={RunScopeE.filtered}>{t('scope_filtered', { count: filteredTotal })}</Radio>
+        {!selectedOnly && (
+          <Radio value={RunScopeE.filtered}>{t('scope_filtered', { count: filteredTotal })}</Radio>
+        )}
       </Radio.Group>
 
       <div className={styles.actions}>

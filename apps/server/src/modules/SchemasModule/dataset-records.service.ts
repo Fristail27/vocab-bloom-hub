@@ -1,16 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, QueryFailedError } from 'typeorm';
-import { isDeepStrictEqual } from 'node:util';
-import { ChangeActionE, ChangeEntityE } from '../../../types';
+import { listRecords, recordStats } from './record-list';
+import { ChangeActionE } from '../../../types';
 import { ErrorCodes } from '../../../core/constants/error_codes';
 import { selectDictionary } from '../../db/shared-dictionary/connection';
 import { withDatasetScope } from '../../core/utils/dataset-scope';
 import { Dataset } from '../DatasetsModule/entities/dataset.entity';
 import { DatasetsService } from '../DatasetsModule/datasets.service';
-import { recordChange } from '../EnModule/utils/changes/recordChange';
+import { writeRecord } from './record-write';
 import { SchemaRecords } from './record-transfer';
-import { normalizeRecord, readRecord, replaceRecord, type RecordValues } from './record-values';
-import { recordOwner } from './record-index';
+import { invalidRecord, readTableRecords, readRecord, type RecordValues } from './record-values';
+import { recordActivity, reviewRecord, revertRecord, type RecordContext } from './record-activity';
+import type { RecordBulkT, RecordRequestT, RecordSelectionT } from '../../../types/dictionary-schema';
 
 @Injectable()
 export class DatasetRecordsService {
@@ -41,66 +42,85 @@ export class DatasetRecordsService {
     });
   }
 
-  async list(name: string, key: string, after: number) {
-    if (!this.datasets.supported) throw new ConflictException(ErrorCodes.datasets_not_supported);
-    if (!Number.isSafeInteger(after) || after < 0) throw new BadRequestException('dataset_record_invalid');
-    return this.db.transaction(async (em) => {
-      const dataset = await em.findOne(Dataset, { where: { name }, lock: { mode: 'pessimistic_read' } });
-      if (!dataset) throw new NotFoundException(ErrorCodes.dataset_not_found);
-      await selectDictionary(em.queryRunner!, dataset.id);
-      const table = (await SchemaRecords.on(em))?.roots.get(key);
-      if (!table) throw new NotFoundException('dataset_schema_invalid');
-      const sql = table.spelling
-        ? 'SELECT t.id,w.word AS label FROM ' + table.name + ' t JOIN en_words w ON w.id=t.word_id'
-        : 'SELECT t.id,t.id::text AS label FROM ' + table.name + ' t';
-      const rows = await em.query(sql + ' WHERE t.id>$1 ORDER BY t.id LIMIT 51', [after]);
-      return { records: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
+  list(name: string, key: string, after: number, q?: string, missing?: string) {
+    return this.run(name, key, 'read', ({ em, table }) => listRecords(em, table, after, q, missing));
+  }
+  stats(name: string, key: string) {
+    return this.run(name, key, 'read', ({ em, table }) => recordStats(em, table));
+  }
+  record(name: string, key: string, action: 'read' | ChangeActionE, id?: number, values?: RecordValues) {
+    return this.run(name, key, action === 'read' ? 'read' : 'write', async ({ em, schema, table }) => {
+      const before = id === undefined ? null : await readRecord(em, table, id);
+      if (action === 'read') return { id, values: before };
+      return writeRecord(em, schema, table, action, id, before, values);
     });
   }
-
-  async record(name: string, key: string, action: 'read' | ChangeActionE, id?: number, values?: RecordValues) {
+  private checkRevision(schema: SchemaRecords, body: RecordSelectionT) {
+    if (schema.schemaId !== body.schema_id || schema.revision !== body.revision) throw invalidRecord();
+  }
+  selection(name: string, key: string, body: RecordRequestT) {
+    return this.run(name, key, 'read', async (ctx) => {
+      this.checkRevision(ctx.schema, body);
+      const { em, table } = ctx;
+      const keys = new Set([...table.columns.map((c) => c.field.id), ...table.children.map((c) => c.key)]);
+      if (body.fields.some((field) => !keys.has(field))) throw invalidRecord();
+      const rows = await readTableRecords(em, table, 'id', body.ids);
+      if (rows.length !== body.ids.length) throw new NotFoundException();
+      return rows.map(({ id, values }) => ({
+        id,
+        values: Object.fromEntries(body.fields.map((field) => [field, values[field]])),
+      }));
+    });
+  }
+  bulk(name: string, key: string, body: RecordBulkT) {
+    return this.run(name, key, 'write', async ({ em, schema, table }) => {
+      this.checkRevision(schema, body);
+      if (!table.columns.some((c) => c.field.id === body.field) || body.value === undefined)
+        throw invalidRecord();
+      for (const id of body.ids) {
+        const before = await readRecord(em, table, id);
+        await writeRecord(em, schema, table, ChangeActionE.update, id, before, {
+          ...before,
+          [body.field]: body.value,
+        });
+      }
+      return { success: true };
+    });
+  }
+  activity(name: string, key: string, id: number) {
+    return this.run(name, key, 'read', (ctx) => recordActivity(ctx, id));
+  }
+  review(name: string, key: string, id: number, token: string, checked: boolean) {
+    return this.run(name, key, 'review', (ctx) => reviewRecord(ctx, id, token, checked));
+  }
+  revert(name: string, key: string, id: number, change: number) {
+    return this.run(name, key, 'write', (ctx) => revertRecord(ctx, id, change));
+  }
+  private async run<T>(
+    name: string,
+    key: string,
+    mode: 'read' | 'write' | 'review',
+    work: (ctx: RecordContext) => Promise<T>,
+  ) {
     if (!this.datasets.supported) throw new ConflictException(ErrorCodes.datasets_not_supported);
     try {
       const result = await this.db.transaction(async (em) => {
         const dataset = await em.findOne(Dataset, {
           where: { name },
-          lock: { mode: action === 'read' ? 'pessimistic_read' : 'pessimistic_write' },
+          lock: { mode: mode === 'read' ? 'pessimistic_read' : 'pessimistic_write' },
         });
         if (!dataset) throw new NotFoundException(ErrorCodes.dataset_not_found);
-        if (action !== 'read') await em.query('SELECT pg_advisory_xact_lock(691,$1)', [dataset.id]);
+        if (mode !== 'read') await em.query('SELECT pg_advisory_xact_lock(691,$1)', [dataset.id]);
         await selectDictionary(em.queryRunner!, dataset.id);
         const schema = await SchemaRecords.on(em);
         const table = schema?.roots.get(key);
         if (!schema || !table) throw new NotFoundException('dataset_schema_invalid');
-        const before = id === undefined ? null : await readRecord(em, table, id);
-        if (action === 'read') return { dataset, record: { id, values: before } };
-        const after = action === ChangeActionE.delete ? null : normalizeRecord(table, values);
-        if (isDeepStrictEqual(before, after)) return { dataset, record: { id, values: before } };
-        const portableBefore = before && (await schema.portableValues(table.key, before));
-        const previous = id === undefined ? undefined : await recordOwner(em, table, id);
-        const identity = async (recordId: number) =>
-          (await em.query('SELECT sync_id FROM ' + table.name + ' WHERE id=$1', [recordId]))[0]
-            .sync_id as string;
-        let syncId = id === undefined ? undefined : await identity(id);
-        id = await replaceRecord(em, table, after, id);
-        const portableAfter = after && (await schema.portableValues(table.key, after));
-        const word = after ? await recordOwner(em, table, id!) : previous;
-        syncId ??= await identity(id!);
-        await withDatasetScope({ dataset, dataSource: this.db, manager: em }, () =>
-          recordChange(em, {
-            headword: word?.headword ?? syncId!,
-            part_of_speech: word?.part_of_speech ?? null,
-            entity: ChangeEntityE.word,
-            action,
-            diff: {
-              schema_record_id: { before: syncId, after: syncId },
-              schema_record: { before: portableBefore, after: portableAfter },
-            },
-          }),
+        const record = await withDatasetScope({ dataset, dataSource: this.db, manager: em }, () =>
+          work({ em, schema, table }),
         );
-        return { dataset, record: { id, values: after } };
+        return { dataset, record };
       });
-      if (action !== 'read') this.datasets.contentChanged(result.dataset);
+      if (mode === 'write') this.datasets.contentChanged(result.dataset);
       return result.record;
     } catch (error) {
       if (

@@ -320,6 +320,17 @@ export default {
     admin_panel_sign_in: 'Anmeldung am Admin-Panel',
   },
   schema_editor: {
+    find_record: 'Eintrag suchen',
+    earlier: 'Nach oben',
+    coverage: 'Feldbelegung · {count} Einträge',
+    missing: 'Leer {count}',
+    bulk_edit: 'Mehrere Einträge bearbeiten',
+    apply_count: 'Auf {count} Einträge anwenden',
+    reviewed: 'Geprüft',
+    record_history: 'Eintragsverlauf',
+    moderation_hint:
+      'Nur zugeordnete Wort- und Bedeutungsfelder können übernommen werden. Andere Vorschläge bitte manuell prüfen.',
+    invalid_mapping: 'Felder dieser Revision auswählen und Platzhalter prüfen.',
     mapping: 'Suche nach Bedeutung',
     mapping_hint:
       'Wähle die Bedeutungseinheit, die genaue Schreibweise des Wortes oder Ausdrucks und mindestens Titel oder Definition. Die übrigen Felder sind optional.',

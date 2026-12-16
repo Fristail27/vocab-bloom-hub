@@ -1,5 +1,7 @@
 'use client';
 
+import { useEditedDataset } from '@/components/EditedDataset';
+import { DatasetRecordsEditor } from '../../datasets/_components/DatasetsSection/components/DatasetRecordsEditor';
 import { ReviewBrowser } from '@/components/ContentReview/ReviewBrowser';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -13,6 +15,20 @@ import { FoundWord } from './components/FoundWord';
 import styles from './styles.module.scss';
 
 export const SearchModule: React.FC = () => {
+  const { edited } = useEditedDataset();
+  if (edited?.schema && !edited.schema.template)
+    return (
+      <DatasetRecordsEditor
+        inline
+        key={edited.name}
+        dataset={edited.name}
+        title={edited.title}
+        schema={edited.schema}
+      />
+    );
+  return <EnglishSearch />;
+};
+const EnglishSearch: React.FC = () => {
   const t = useTranslations('en_managing_words');
   const tErr = useTranslations('errors');
   const { message } = App.useApp();

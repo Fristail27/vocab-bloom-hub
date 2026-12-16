@@ -314,6 +314,17 @@ export default {
     admin_panel_sign_in: 'Acesso ao painel de administração',
   },
   schema_editor: {
+    find_record: 'Pesquisar registro',
+    earlier: 'Mover para cima',
+    coverage: 'Preenchimento · {count} registros',
+    missing: 'Vazios {count}',
+    bulk_edit: 'Editar vários registros',
+    apply_count: 'Aplicar a {count} registros',
+    reviewed: 'Revisado',
+    record_history: 'Histórico do registro',
+    moderation_hint:
+      'Só é possível aplicar campos vinculados a palavras e acepções. Revise as outras sugestões manualmente.',
+    invalid_mapping: 'Escolha campos desta revisão e verifique as variáveis.',
     mapping: 'Busca por significado',
     mapping_hint:
       'Selecione a entidade de sentidos, a grafia exata da palavra ou expressão e pelo menos o título ou a definição. Os demais campos são opcionais.',

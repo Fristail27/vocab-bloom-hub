@@ -35,6 +35,7 @@ type RequestConfigFormP = {
   sourceKind: SourceKindE;
   onSourceKindChange: (kind: SourceKindE) => void;
   // the first listed row of the chosen table, used to render the request preview
+  variables?: string[] | undefined;
   previewItem?: BulkItemT | undefined;
 };
 
@@ -64,6 +65,7 @@ export const RequestConfigForm: React.FC<RequestConfigFormP> = ({
   sourceKind,
   onSourceKindChange,
   previewItem,
+  variables,
 }) => {
   const t = useTranslations('bulk_request');
   const tWords = useTranslations('en_managing_words');
@@ -71,7 +73,7 @@ export const RequestConfigForm: React.FC<RequestConfigFormP> = ({
     () => renderPreview(config, sourceKind, previewItem),
     [config, sourceKind, previewItem],
   );
-  const placeholders = SOURCE_PLACEHOLDERS[sourceKind].map((p) => `{{${p}}}`).join(', ');
+  const placeholders = (variables ?? SOURCE_PLACEHOLDERS[sourceKind]).map((p) => `{{${p}}}`).join(', ');
   const responsePathValid = parseResponsePath(config.responsePath) !== null;
   // the preset the prompt still is; none once the admin has edited it
   const activePreset = findPromptPreset(sourceKind, config.promptTemplate);
@@ -87,21 +89,23 @@ export const RequestConfigForm: React.FC<RequestConfigFormP> = ({
 
   return (
     <div className={styles.form}>
-      <div className={styles.field}>
-        <Text strong>{t('source_table')}</Text>
-        <Radio.Group
-          value={sourceKind}
-          onChange={(e) => onSourceKindChange(e.target.value as SourceKindE)}
-          data-testid="bulk-source"
-        >
-          {SOURCE_KINDS.map((kind) => (
-            <Radio key={kind} value={kind} data-testid={`bulk-source-${kind}`}>
-              {t(`source_${kind}`)}
-            </Radio>
-          ))}
-        </Radio.Group>
-        <Text type="secondary">{t('source_hint')}</Text>
-      </div>
+      {!variables && (
+        <div className={styles.field}>
+          <Text strong>{t('source_table')}</Text>
+          <Radio.Group
+            value={sourceKind}
+            onChange={(e) => onSourceKindChange(e.target.value as SourceKindE)}
+            data-testid="bulk-source"
+          >
+            {SOURCE_KINDS.map((kind) => (
+              <Radio key={kind} value={kind} data-testid={`bulk-source-${kind}`}>
+                {t(`source_${kind}`)}
+              </Radio>
+            ))}
+          </Radio.Group>
+          <Text type="secondary">{t('source_hint')}</Text>
+        </div>
+      )}
 
       <Input
         label={t('url')}
@@ -157,18 +161,20 @@ export const RequestConfigForm: React.FC<RequestConfigFormP> = ({
 
       <div className={styles.field}>
         <Text strong>{t('prompt_template')}</Text>
-        <Radio.Group
-          size="small"
-          value={activePreset?.id}
-          onChange={(e) => applyPreset(e.target.value as string)}
-          data-testid="bulk-prompt-presets"
-        >
-          {PROMPT_PRESETS[sourceKind].map((preset) => (
-            <Radio.Button key={preset.id} value={preset.id} data-testid={`bulk-prompt-preset-${preset.id}`}>
-              {presetLabel(preset)}
-            </Radio.Button>
-          ))}
-        </Radio.Group>
+        {!variables && (
+          <Radio.Group
+            size="small"
+            value={activePreset?.id}
+            onChange={(e) => applyPreset(e.target.value as string)}
+            data-testid="bulk-prompt-presets"
+          >
+            {PROMPT_PRESETS[sourceKind].map((preset) => (
+              <Radio.Button key={preset.id} value={preset.id} data-testid={`bulk-prompt-preset-${preset.id}`}>
+                {presetLabel(preset)}
+              </Radio.Button>
+            ))}
+          </Radio.Group>
+        )}
         <TextArea
           value={config.promptTemplate}
           autoSize={{ minRows: 2, maxRows: 8 }}
@@ -178,7 +184,7 @@ export const RequestConfigForm: React.FC<RequestConfigFormP> = ({
         <Text type="secondary" data-testid="bulk-placeholders">
           {t('prompt_template_hint', { placeholders })}
         </Text>
-        <Text type="secondary">{t('prompt_presets_hint')}</Text>
+        {!variables && <Text type="secondary">{t('prompt_presets_hint')}</Text>}
       </div>
 
       <div className={styles.field}>

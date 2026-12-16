@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { currentDatasetScope, withDatasetScope } from '../../core/utils/dataset-scope';
+import { Dataset } from '../DatasetsModule/entities/dataset.entity';
+import { SchemaRecords } from '../SchemasModule/record-transfer';
+import { applyRecordSuggestion } from '../SchemasModule/record-suggestion';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ApplySuggestionResT, ChangeOriginE, SuggestionStatusE, SuggestionTargetE } from '../../../types';
 import { withChangeSource } from '../EnModule/utils/changes/context';
 import { EnService } from '../EnModule/en.service';
@@ -28,6 +32,27 @@ export class SuggestionApplyService {
   ) {}
 
   async apply(id: number): Promise<ApplySuggestionResT> {
+    const scope = currentDatasetScope();
+    if (scope?.dataset.own && scope.dataSource.options.type === 'postgres') {
+      const applied = await scope.dataSource.transaction(async (em) => {
+        const { id: datasetId, name } = scope.dataset;
+        const dataset = await em.findOne(Dataset, {
+          where: { id: datasetId, name },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!dataset) throw new NotFoundException();
+        const schema = await SchemaRecords.on(em);
+        if (!schema) return false;
+        await em.query('SELECT pg_advisory_xact_lock(691,$1)', [datasetId]);
+        return withDatasetScope({ ...scope, manager: em }, async () => {
+          const suggestion = await this.suggestionsService.getApplicable(id);
+          await applyRecordSuggestion(em, schema, suggestion);
+          await this.suggestionsService.updateStatus(id, SuggestionStatusE.resolved);
+          return true;
+        });
+      });
+      if (applied) return { success: true };
+    }
     const suggestion = await this.suggestionsService.getApplicable(id);
 
     // one edit service call per touched target, in the stored order. A
