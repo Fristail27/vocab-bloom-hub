@@ -639,3 +639,23 @@ async def test_grouped_search_query_and_uncacheable_failures() -> None:
         assert req.url.params["include_schema"] == "true"
         assert req.url.params["page"] == "2"
         assert "if-none-match" not in req.headers
+
+
+async def test_dataset_semantic_status() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["dataset"] == "es"
+        return json_response(
+            {
+                "data": {
+                    "enabled": True,
+                    "dataset": "es",
+                    "available": False,
+                    "reason": "semantic_vectors_unavailable",
+                }
+            }
+        )
+
+    with VocabBloomClient("https://dictionary.example", transport=transport(handle)) as sync:
+        assert sync.semantic_status(dataset="es").data.reason == "semantic_vectors_unavailable"
+    async with AsyncVocabBloomClient("https://dictionary.example", transport=transport(handle)) as client:
+        assert (await client.semantic_status(dataset="es")).data.available is False

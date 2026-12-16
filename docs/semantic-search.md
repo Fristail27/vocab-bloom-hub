@@ -224,12 +224,95 @@ synchronization and persistence. Dataset tests exercise existing and freshly cre
 image, checks preserved rows and explicit extension activation, and exercises the real Ollama
 container without downloading weights. Compose tests cover the independent flag/profile matrix.
 
+## Custom meanings and query profiles (#713)
+
+In **Schemas**, expand **Meaning search**. Select the entity that holds one record per
+sense, the field containing the spelling of its owner, and a title or definition. Both
+text fields can be mapped. The schema API accepts the same mapping under `definition.meaning`.
+For example, this fragment maps the fields of a Spanish dictionary.
+
+```json
+{
+  "meaning": {
+    "entity": "acepciones",
+    "word": "lema",
+    "title": "resumen",
+    "definition": "glosa",
+    "sort_order": "orden"
+  }
+}
+```
+
+The mapping belongs to the immutable revision pinned at dataset creation. Editing a
+schema creates a revision for future datasets. Existing datasets retain their original
+tables and mappings. A fork copies its parent's revision. Without a mapping the standard
+`meanings` entity keeps its automatic English field mapping. A custom schema without
+either mapping still supports lexical search.
+
+Use distinct stable field IDs on one top-level sense entity. Each field must be a scalar.
+Choose the headword of the dataset from a different entity.
+
+| Role             | Type    | How the value is used                                                                                                           |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `word`           | text    | Required exact spelling of one base word or phrase, including case. Missing and ambiguous owners are rejected.                  |
+| `part_of_speech` | choice  | Optional disambiguation. The selected option label must match the owner's projected part of speech, such as `noun` or `phrase`. |
+| `title`          | text    | First text slot. An absent mapping or null value gives an empty string.                                                         |
+| `definition`     | text    | Second text slot. An absent mapping or null value gives an empty string. Map at least one of the two text slots.                |
+| `sort_order`     | integer | Defaults to 1. Order is independent of the UUID and the document hash.                                                          |
+
+### Preparing a mapped dictionary
+
+1. Create the owning words or phrases, then the senses. Export the native dictionary.
+   In `schema-records.jsonl` the first line contains the pinned definition and spelling
+   mapping. For each sense, use the record's `headword` UUID as `meaning_sync_id`.
+   That UUID identifies the sense across edits, transfer and forks. Local numeric IDs
+   may change.
+2. Resolve the parent spelling and its projected part of speech. For a custom word
+   without a standard part of speech use `unclassified`. A phrase uses `phrase`.
+   Always assemble `meaning-v1` in the order spelling, part of speech, title, definition,
+   regardless of the order of the fields in the schema. For `sol` with a null title and
+   the definition `Estrella del día` the exact input is
+   `title: sol (unclassified) | text: . Estrella del día`. Preserve both spaces and
+   the period around the empty title. Hash the exact UTF-8 bytes with SHA-256.
+3. Compute and L2-normalize vectors externally using a model that supports the document
+   and query prompts in [Portable files](#portable-files). Use its exact digest,
+   dimensions and profile ID. Build `meaning-embeddings.jsonl` and `manifest.json`
+   as above, using the receiving dictionary's source and terms. Import those files
+   into that same dictionary. Import and export need no running model.
+4. Configure the query model, open the dictionary for public reads and check
+   `GET /api/v1/search/semantic/status?dataset=spanish`. Edits to the input exclude
+   stale vectors from search and export. Unrelated notes leave the input unchanged.
+   Import replacement vectors after a change, or restore the exact original input.
+
+### Selecting models per dataset
+
+`SEMANTIC_DATASET_PROFILES` is an optional JSON object keyed by the exact installed
+dictionary name. Use complete entries. Replace both example digests with real values.
+
+```dotenv
+SEMANTIC_DATASET_PROFILES='{"spanish":{"model":"es:latest","revision":"<64 lowercase hex characters>","dimensions":768},"russian":{"model":"ru:latest","revision":"<64 lowercase hex characters>","dimensions":1024}}'
+```
+
+An entry selects exactly one imported profile using the three configured values plus
+`l2`, `meaning-v1` and `search-query-v1`. All models use the operator's `EMBEDDINGS_URL`.
+Only the operator can select models. An archive cannot redirect inference. A dictionary
+without an entry uses the instance configuration below, including a fork under a new
+name. Add a separate entry for a fork that needs its parent's model. A malformed entry
+fails for its dataset, and malformed JSON makes the selection unavailable. Missing or
+incompatible profiles never trigger a search with a different model. The multilingual
+fixture in `test/semantic-search.pg-spec.ts` uses two distinct model digests and dimensions
+to rank Spanish words and Russian phrases against a local HTTP model stub.
+
 ## Runtime search and website mode
 
 `SEMANTIC_SEARCH_ENABLED=true` enables a separate `GET /api/v1/search/semantic` route
 and the website's “By meaning” selector. Unset/false disables them. The website reads
 `GET /api/v1/search/semantic/status` from its configured API at mount time; this returns
 `{ "data": { "enabled": false } }` by default, without contacting Ollama or probing vectors.
+After the user selects meaning mode for one dictionary, the site also checks its named
+status. That request verifies the mapping, extension, imported profile, current input
+hashes and Ollama tag digest without generating a vector. It provides an availability
+hint. Actual searches recheck compatibility and can still fail if the service changes.
 The flag is owned by the API, so an already-built website needs no separate flag/rebuild.
 A restored `mode=meaning` URL while disabled shows unavailable, never lexical results.
 

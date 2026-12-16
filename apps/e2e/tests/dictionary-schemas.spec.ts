@@ -74,3 +74,33 @@ test('inspect a built-in schema and save an editable copy', async ({ page }, tes
   await expect(dialog.getByLabel('Entity name')).toHaveValue('words');
   await expect(dialog.getByLabel('Schema name')).toHaveValue('Copy of Open English WordNet');
 });
+
+test('save and reopen a sense mapping with custom field IDs (#713)', async ({ page }, testInfo) => {
+  const name = `Mapped senses ${testInfo.retry}`;
+  await page.goto('/en/schemas');
+  await page.getByRole('button', { name: 'Create schema' }).click();
+  const dialog = page.getByRole('dialog');
+  const field = dialog.getByRole('textbox', { name: 'Field name', exact: true });
+  const untitled = dialog.getByRole('button', { name: /^Untitled field/ });
+  const pick = (name: string) => dialog.getByRole('combobox', { name, exact: true });
+  await dialog.getByLabel('Schema name').fill(name);
+  await dialog.getByLabel('Entity name').fill('Word');
+  await untitled.click();
+  await field.fill('Lemma');
+  await dialog.getByRole('button', { name: 'Add entity', exact: true }).click();
+  await dialog.getByLabel('Entity name').fill('Sense');
+  await untitled.click();
+  await field.fill('Owner');
+  await dialog.getByRole('button', { name: 'Add field at this level' }).click();
+  await field.fill('Gloss');
+  await dialog.getByText('Meaning search', { exact: true }).click();
+  await pick('Sense entity').selectOption({ label: 'Sense' });
+  await pick('Word or phrase').selectOption({ label: 'Owner' });
+  await pick('Definition').selectOption({ label: 'Gloss' });
+  await dialog.getByRole('button', { name: 'Save revision' }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.getByRole('region', { name, exact: true }).getByRole('button', { name: 'Open schema' }).click();
+  await expect(pick('Word or phrase').locator('option:checked')).toHaveText('Owner');
+  await expect(pick('Definition').locator('option:checked')).toHaveText('Gloss');
+});

@@ -157,7 +157,7 @@ export class SchemaRecords {
     if (table.meaning)
       return {
         kind: 'meaning' as const,
-        word: String(values['meanings-word']),
+        word: String(values[table.meaning.word]),
         part: meaningPart(table, values),
       };
   }
@@ -275,7 +275,7 @@ export class SchemaRecords {
             id: ref.id,
             sync_id: row.headword,
           },
-          table.meaning ? excluded.get(String(values['meanings-word'])) : undefined,
+          table.meaning ? excluded.get(String(values[table.meaning.word])) : undefined,
         );
         if (table.spelling) {
           const [word] = await this.em.query(
@@ -295,8 +295,9 @@ export class SchemaRecords {
       for await (const row of finalRecords()) {
         if (row.content === null || changed.has(row.headword)) continue;
         const { table, values } = this.document(row.content);
-        const spelling = String(values['meanings-word']);
-        if (!table.meaning || !affected.has(spelling)) continue;
+        if (!table.meaning) continue;
+        const spelling = String(values[table.meaning.word]);
+        if (!affected.has(spelling)) continue;
         const owner = await meaningOwner(this.em, table, values, excluded.get(spelling));
         await this.em.query(
           'UPDATE en_meanings m SET word=$1 FROM ' +

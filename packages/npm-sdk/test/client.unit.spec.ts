@@ -345,6 +345,22 @@ describe('VocabBloomClient without a server (issue #275)', () => {
 });
 
 describe('selected dataset search (#652)', () => {
+  it('probes only an explicitly named semantic dataset', async () => {
+    const { fetch, calls } = fakeFetch([
+      () => json({ data: { enabled: true } }),
+      () =>
+        json({
+          data: { enabled: true, dataset: 'es', available: false, reason: 'semantic_vectors_unavailable' },
+        }),
+    ]);
+    const client = new VocabBloomClient({ baseUrl: 'https://dictionary.example', dataset: 'default', fetch });
+    await client.semanticStatus();
+    const result = await client.semanticStatus({ dataset: 'es' });
+    expect(new URL(calls[0].url).search).toBe('');
+    expect(new URL(calls[1].url).searchParams.get('dataset')).toBe('es');
+    expect(result.data.reason).toBe('semantic_vectors_unavailable');
+  });
+
   it('encodes single selectors, repeated group selectors, filters and inventory reads', async () => {
     const { fetch, calls } = fakeFetch(Array.from({ length: 4 }, () => () => json({ data: [], meta: {} })));
     const client = new VocabBloomClient({ baseUrl: 'https://dictionary.example', fetch });

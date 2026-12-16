@@ -1096,7 +1096,30 @@ It has its own port and configuration and does not change these HTTP contracts.
 ## Semantic search (#655)
 
 `GET /api/v1/search/semantic/status` returns whether the independent
-`SEMANTIC_SEARCH_ENABLED` switch is on; it never invokes a model.
+`SEMANTIC_SEARCH_ENABLED` switch is on without contacting a model.
+
+For one public dictionary use `GET /api/v1/search/semantic/status?dataset=spanish`.
+Unknown and closed dictionaries return 404. A named response includes `enabled`,
+`dataset`, `available` and either `profile_id` or an unavailable `reason`. For example,
+
+```json
+{
+  "data": {
+    "enabled": true,
+    "dataset": "spanish",
+    "available": false,
+    "reason": "semantic_vectors_unavailable"
+  }
+}
+```
+
+`semantic_mapping_unavailable` means the revision has no sense mapping.
+`semantic_vectors_unavailable` means the exact profile or its current vectors are missing.
+`semantic_model_incompatible` and `semantic_model_unavailable` distinguish a digest
+mismatch from an unreachable model. Configuration, storage and disabled search have
+separate reasons. The probe checks model tags without embedding a query. See
+[custom meanings and profiles](./semantic-search.md#custom-meanings-and-query-profiles-713).
+
 `GET /api/v1/search/semantic?query=<description>&dataset=<name>&limit=10` returns matching
 existing senses from one public dataset, each with its word, definition, cosine score,
 source and modification marker. The response metadata includes the dataset's terms.

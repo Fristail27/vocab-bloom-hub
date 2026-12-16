@@ -2,11 +2,13 @@ import type { SchemaDefinitionT, SchemaSpellingsT } from '../../types/dictionary
 
 /** A headword lives on an entity; a spelling of its inflected form lives on a repeated object of that entity. */
 export function spellingFields(definition: SchemaDefinitionT, selected?: string) {
-  const headwords = definition.entities.flatMap((entity) =>
-    entity.fields
-      .filter((field) => field.type === 'text' && !field.many)
-      .map((field) => ({ id: field.id, label: entity.label + ' / ' + field.label, entity })),
-  );
+  const headwords = definition.entities
+    .filter((entity) => entity.id !== definition.meaning?.entity)
+    .flatMap((entity) =>
+      entity.fields
+        .filter((field) => field.type === 'text' && !field.many)
+        .map((field) => ({ id: field.id, label: entity.label + ' / ' + field.label, entity })),
+    );
   const headword =
     headwords.find((field) => field.id === selected) ??
     headwords.find((field) => field.id === 'words-word') ??

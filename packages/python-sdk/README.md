@@ -225,3 +225,18 @@ for word in result.data:
 Filters use field and option IDs from the pinned revision. Each successful group
 has its own metadata. The server rejects the request with HTTP 400 if any selected
 dictionary cannot apply a filter.
+
+### Check meaning search availability
+
+Omit the dataset for the instance switch. An explicit dataset checks the pinned
+mapping, current vectors and model digest without embedding a query.
+
+```python
+status = client.semantic_status(dataset="spanish").data
+if status.available:
+    result = client.search_semantic("estrella del día", dataset="spanish")
+    for hit in result.data:
+        print(hit.meaning.definition)
+else:
+    print(status.reason)
+```

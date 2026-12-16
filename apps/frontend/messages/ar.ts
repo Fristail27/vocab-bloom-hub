@@ -299,6 +299,16 @@ export default {
     admin_panel_sign_in: 'تسجيل الدخول إلى لوحة الإدارة',
   },
   schema_editor: {
+    mapping: 'البحث بالمعنى',
+    mapping_hint:
+      'اختر كيان المعنى وحقل الكتابة الدقيقة للكلمة أو العبارة وأحد الحقلين على الأقل، العنوان أو التعريف. بقية الحقول اختيارية.',
+    mapping_entity: 'كيان المعنى',
+    mapping_auto: 'اكتشاف تلقائي',
+    mapping_word: 'كلمة أو عبارة',
+    mapping_title: 'عنوان المعنى',
+    mapping_definition: 'التعريف',
+    mapping_sort_order: 'ترتيب المعنى',
+    mapping_part_of_speech: 'قسم الكلام',
     new_record: 'سجل جديد',
     save_record: 'حفظ السجل',
     choose_record: 'اختر سجلًا',

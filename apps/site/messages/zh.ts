@@ -278,6 +278,7 @@ export default {
     semantic_dataset_hint: '含义搜索每次仅使用一本词典。',
     semantic_placeholder: '研究鸟类的科学家',
     semantic_label: '描述含义',
+    semantic_missing_data: '该词典需要映射义项字段并提供兼容的最新向量才能进行语义搜索。',
     semantic_unavailable: '含义搜索暂不可用。你可以选择按拼写搜索。',
     semantic_results: '相近含义',
     semantic_modified: '已在此实例修改',

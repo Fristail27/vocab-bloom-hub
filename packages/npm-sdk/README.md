@@ -234,3 +234,16 @@ console.log(result.meta.search_schema, result.data[0]?.schema_match?.form);
 Filters use field and option IDs from the pinned revision. Each successful group
 has its own metadata. The server rejects the request with HTTP 400 if any selected
 dictionary cannot apply a filter.
+
+### Check meaning search availability
+
+Omit the dataset for the instance switch. An explicit dataset checks the pinned
+mapping, current vectors and model digest without embedding a query.
+
+```ts
+const { data } = await client.semanticStatus({ dataset: 'spanish' });
+if (data.available) {
+  const result = await client.searchSemantic({ dataset: 'spanish', query: 'estrella del día' });
+  console.log(result.data[0]?.meaning.definition);
+} else console.log(data.reason);
+```

@@ -293,6 +293,8 @@ export default {
     semantic_dataset_hint: 'La recherche par sens utilise un seul dictionnaire à la fois.',
     semantic_placeholder: 'Un scientifique qui étudie les oiseaux',
     semantic_label: 'Décrivez un sens',
+    semantic_missing_data:
+      'Ce dictionnaire nécessite des champs de sens associés et des vecteurs compatibles à jour.',
     semantic_unavailable:
       'La recherche par sens est indisponible. Vous pouvez choisir la recherche par orthographe.',
     semantic_results: 'Sens proches',

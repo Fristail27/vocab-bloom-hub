@@ -310,6 +310,16 @@ export default {
     admin_panel_sign_in: 'Admin Panel Sign In',
   },
   schema_editor: {
+    mapping: 'Meaning search',
+    mapping_hint:
+      'Choose a sense entity, the exact spelling of its word or phrase, and at least one of title or definition. Other fields are optional.',
+    mapping_entity: 'Sense entity',
+    mapping_auto: 'Automatic detection',
+    mapping_word: 'Word or phrase',
+    mapping_title: 'Sense title',
+    mapping_definition: 'Definition',
+    mapping_sort_order: 'Sense order',
+    mapping_part_of_speech: 'Part of speech',
     new_record: 'New record',
     save_record: 'Save record',
     choose_record: 'Choose a record',

@@ -288,6 +288,8 @@ export default {
     semantic_dataset_hint: 'Meaning search uses one dictionary at a time.',
     semantic_placeholder: 'A scientist who studies birds',
     semantic_label: 'Describe a meaning',
+    semantic_missing_data:
+      'This dictionary needs a meaning mapping and compatible, up-to-date vectors for meaning search.',
     semantic_unavailable: 'Meaning search is unavailable. You can select spelling search.',
     semantic_results: 'Closest meanings',
     semantic_modified: 'Modified on this instance',

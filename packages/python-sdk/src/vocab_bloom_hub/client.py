@@ -124,9 +124,11 @@ class VocabBloomClient:
             options,
         )
 
-    def semantic_status(self, *, options: RequestOptions | None = None) -> m.SemanticStatusResponse:
-        """Read the feature switch without invoking the model."""
-        return self._get("/search/semantic/status", None, m.SemanticStatusResponse, options)
+    def semantic_status(
+        self, *, dataset: str | None = None, options: RequestOptions | None = None
+    ) -> m.SemanticStatusResponse:
+        """Read the feature switch or check one public dataset without inference."""
+        return self._get("/search/semantic/status", {"dataset": dataset}, m.SemanticStatusResponse, options)
 
     def search_detailed(
         self,

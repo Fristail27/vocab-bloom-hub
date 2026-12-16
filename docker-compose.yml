@@ -96,6 +96,7 @@ services:
       EMBEDDINGS_URL: ${EMBEDDINGS_URL:-http://embeddings:11434}
       EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-embeddinggemma-2:latest}
       EMBEDDINGS_REVISION: ${EMBEDDINGS_REVISION:-}
+      SEMANTIC_DATASET_PROFILES: ${SEMANTIC_DATASET_PROFILES:-}
       EMBEDDINGS_DIMENSIONS: ${EMBEDDINGS_DIMENSIONS:-768}
     volumes:
       - ./imports:/data/dictionary-imports:ro

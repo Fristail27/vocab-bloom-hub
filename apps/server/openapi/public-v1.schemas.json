@@ -4240,6 +4240,19 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "dataset": {
+            "type": "string",
+            "description": "Present when the caller supplied a dataset."
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "profile_id": {
+            "type": "string"
           }
         },
         "required": [

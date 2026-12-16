@@ -316,6 +316,16 @@ export default {
     admin_panel_sign_in: 'Acceso al panel de administración',
   },
   schema_editor: {
+    mapping: 'Búsqueda por significado',
+    mapping_hint:
+      'Selecciona la entidad de acepciones, la grafía exacta de la palabra o frase y al menos el título o la definición. Los demás campos son opcionales.',
+    mapping_entity: 'Entidad de acepciones',
+    mapping_auto: 'Detección automática',
+    mapping_word: 'Palabra o frase',
+    mapping_title: 'Título de la acepción',
+    mapping_definition: 'Definición',
+    mapping_sort_order: 'Orden de la acepción',
+    mapping_part_of_speech: 'Categoría gramatical',
     new_record: 'Nuevo registro',
     save_record: 'Guardar registro',
     choose_record: 'Seleccionar un registro',

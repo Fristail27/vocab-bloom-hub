@@ -27,7 +27,9 @@ describe('WordSearch status', () => {
   let root: Root;
   let fetchMock: jest.Mock;
   const originalFetch = globalThis.fetch;
+  let enabled = false;
   beforeEach(() => {
+    enabled = false;
     window.history.replaceState(null, '', '/');
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -37,7 +39,7 @@ describe('WordSearch status', () => {
       url.endsWith('/datasets') && !url.includes('search/')
         ? Promise.resolve({ ok: true, json: async () => ({ data: [{ dataset: 'default' }] }) } as Response)
         : url.endsWith('/search/semantic/status')
-          ? Promise.resolve({ ok: true, json: async () => ({ data: { enabled: false } }) } as Response)
+          ? Promise.resolve({ ok: true, json: async () => ({ data: { enabled } }) } as Response)
           : fetchMock(url, ...(init ? [init] : []))) as typeof fetch;
   });
   afterEach(() => {
@@ -60,6 +62,22 @@ describe('WordSearch status', () => {
     });
   };
   const status = () => container.querySelector('[role="status"]')!;
+
+  it('checks readiness for the selected dataset in meaning mode without a lexical request', async () => {
+    enabled = true;
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { enabled: true, dataset: 'default', available: false, reason: 'semantic_vectors_unavailable' },
+      }),
+    });
+    await render();
+    await act(async () => container.querySelectorAll<HTMLInputElement>('input[name="search-mode"]')[1].click());
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/search/semantic/status?dataset=default',
+    ]);
+    expect(container.textContent).toContain('compatible, up-to-date vectors');
+  });
 
   it('keeps an empty live region mounted, announces loading and results, and preserves focus', async () => {
     let resolve!: (value: Response) => void;

@@ -166,7 +166,7 @@ export async function publishPlan(
       if (!root) continue;
       const table = schema.roots.get(String(root.entity))!;
       const values = doc ? object(doc.values) : null;
-      const spelling = table.spelling ?? (table.meaning ? 'meanings-word' : undefined);
+      const spelling = table.spelling ?? table.meaning?.word;
       const headword = spelling ? String(object(root.values)[spelling]) : item.headword;
       const [word] = await em.query(
         'SELECT part_of_speech FROM en_words WHERE word=$1 AND "baseFormId" IS NULL ORDER BY id LIMIT 1',

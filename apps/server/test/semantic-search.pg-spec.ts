@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import type { SchemaFieldT } from '../types/dictionary-schema';
 import { SchemaRecords } from '../src/modules/SchemasModule/record-transfer';
 import { bindTemplate } from '../src/modules/SchemasModule/dataset-storage';
@@ -20,7 +24,12 @@ import { EnMeaning } from '../src/modules/EnModule/entities/en_meaning.entity';
 import { EnMeaningEmbedding } from '../src/modules/EnModule/entities/en_meaning_embedding.entity';
 import { EnEmbeddingProfile } from '../src/modules/EnModule/entities/en_embedding_profile.entity';
 import { EnChange } from '../src/modules/EnModule/entities/en_change.entity';
-import { embeddingDocument, currentEmbeddingLines } from '../src/core/embeddings/transfer';
+import {
+  embeddingDocument,
+  currentEmbeddingLines,
+  importMeaningEmbeddings,
+  exportMeaningEmbeddings,
+} from '../src/core/embeddings/transfer';
 import { embeddingInputHash, embeddingProfileId } from '../src/core/embeddings/profile';
 import { createJwt } from '../core/utils/auth';
 import { hashLoginString } from '../core/utils/crypto';
@@ -39,6 +48,7 @@ pg('separate semantic API with a local fixture model', () => {
     query_format: 'search-query-v1',
   };
   const profileId = embeddingProfileId(profile);
+  const bilingual = { ...profile, model: 'bilingual:fixture', revision: 'd'.repeat(64), dimensions: 2 };
   let admin: DataSource;
   let ds: DataSource;
   let other: DataSource;
@@ -136,13 +146,25 @@ pg('separate semantic API with a local fixture model', () => {
         res.end('{}');
         return;
       }
-      res.end(
-        JSON.stringify(
-          req.url === '/api/tags'
-            ? { models: [{ name: profile.model, digest: modelMismatch ? 'b'.repeat(64) : servingRevision }] }
-            : { model: profile.model, embeddings: [[1, 0, 0]] },
-        ),
-      );
+      if (req.url === '/api/tags') {
+        res.end(
+          JSON.stringify({
+            models: [
+              { name: profile.model, digest: modelMismatch ? 'b'.repeat(64) : servingRevision },
+              { name: bilingual.model, digest: bilingual.revision },
+            ],
+          }),
+        );
+      } else {
+        const input = JSON.parse(body);
+        res.end(
+          JSON.stringify(
+            input.model === bilingual.model
+              ? { model: bilingual.model, embeddings: [input.input.endsWith('ночное небо') ? [0, 1] : [1, 0]] }
+              : { model: profile.model, embeddings: [[1, 0, 0]] },
+          ),
+        );
+      }
     });
     await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve));
     process.env.EMBEDDINGS_URL = `http://127.0.0.1:${(model.address() as { port: number }).port}`;
@@ -167,6 +189,7 @@ pg('separate semantic API with a local fixture model', () => {
       'UPDATE_CHECK',
       'EMBEDDINGS_MODEL',
       'EMBEDDINGS_REVISION',
+      'SEMANTIC_DATASET_PROFILES',
       'EMBEDDINGS_DIMENSIONS',
       'EMBEDDINGS_URL',
       'PUBLIC_API_RATE_LIMIT',
@@ -178,6 +201,7 @@ pg('separate semantic API with a local fixture model', () => {
     }
   });
   beforeEach(() => {
+    delete process.env.SEMANTIC_DATASET_PROFILES;
     calls.length = 0;
     modelFailure = false;
     modelMismatch = false;
@@ -358,6 +382,227 @@ pg('separate semantic API with a local fixture model', () => {
     const updated = await api().get(endpoint).query({ query: 'birds', dataset: name }).expect(503);
     expect(updated.body.message).toBe('semantic_vectors_unavailable');
   });
+  it('resolves multilingual records and exact imported profiles by dataset (#713)', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'semantic-713-'));
+    const status = (dataset: string) =>
+      api()
+        .get(endpoint + '/status')
+        .query({ dataset });
+    const field = (id: string, required = true): SchemaFieldT => ({
+      id,
+      label: id,
+      type: 'text',
+      required,
+      many: false,
+      searchable: true,
+    });
+    const configure = (revision: string) => {
+      process.env.SEMANTIC_DATASET_PROFILES = JSON.stringify({
+        russian: { model: bilingual.model, revision, dimensions: bilingual.dimensions },
+      });
+    };
+    configure(bilingual.revision);
+    try {
+      for (const fixture of [
+        {
+          name: 'spanish',
+          language: 'es',
+          key: 'entrada',
+          owner: 'lema',
+          body: 'glosa',
+          query: 'estrella del día',
+          words: ['sol', 'luna'],
+          texts: ['Estrella del día', 'Satélite nocturno'],
+          model: profile,
+          expected: 0,
+        },
+        {
+          name: 'russian',
+          language: 'ru',
+          key: 'phrases',
+          owner: 'fraza',
+          body: 'smysl',
+          query: 'ночное небо',
+          words: ['яркое солнце', 'полная луна'],
+          texts: ['Солнце днём', 'Луна ночью'],
+          model: bilingual,
+          expected: 1,
+        },
+      ]) {
+        const { name, language, key, owner, body, query, words, texts, model, expected } = fixture;
+        const spelling = key === 'phrases' ? 'phrases-phrase' : 'nombre';
+        const entity = 'senses_' + language;
+        const definition = {
+          name,
+          meaning: { entity, word: owner, title: 'caption', definition: body },
+          entities: [
+            { id: key, label: key, fields: [field(spelling)] },
+            {
+              id: entity,
+              label: entity,
+              fields: [field(owner), field(body), field('caption', false), field('note')],
+            },
+          ],
+        };
+        const base = '/api/en/datasets/' + name;
+        await api()
+          .post('/api/en/datasets')
+          .set(auth)
+          .send({
+            name,
+            title: name,
+            language,
+            attribution: 'Fixture',
+            license: { spdx: 'CC0-1.0' },
+            schema: { definition },
+          })
+          .expect(201);
+        await status(name).expect(404);
+        await api()
+          .patch(base + '/visibility')
+          .set(auth)
+          .send({ is_public: true })
+          .expect(200);
+        const records = base + '/records/';
+        const values = words.map((word, i) => ({ [owner]: word, [body]: texts[i], caption: null, note: 'v1' }));
+        for (const [i, word] of words.entries()) {
+          await api()
+            .post(records + key)
+            .set(auth)
+            .send({ values: { [spelling]: word } })
+            .expect(201);
+          await api()
+            .post(records + entity)
+            .set(auth)
+            .send({ values: values[i] })
+            .expect(201);
+        }
+        expect((await status(name).expect(200)).body.data.reason).toBe('semantic_vectors_unavailable');
+        const target = dictionaryConnection(ds, (await ds.manager.findOneByOrFail(Dataset, { name })).id);
+        const rows = await target.manager.find(EnMeaning, {
+          order: { id: 'ASC' },
+          relations: { word: { word: true } },
+        });
+        const id = embeddingProfileId(model);
+        const lines = rows.map((row, i) => {
+          const document = `title: ${words[i]} (${key === 'phrases' ? 'phrase' : 'unclassified'}) | text: . ${texts[i]}`;
+          expect(embeddingDocument(row)).toBe(document);
+          return {
+            meaning_sync_id: row.sync_id,
+            profile_id: id,
+            input_hash: embeddingInputHash(document),
+            embedding: Array.from({ length: model.dimensions }, (_, k) => Number(k === i)),
+          };
+        });
+        expect(lines).toHaveLength(2);
+        const file = join(directory, name + '.jsonl');
+        const manifest = { format: 1 as const, profiles: [{ ...model, id }] };
+        await writeFile(file, lines.map((l) => JSON.stringify(l)).join('\n'));
+        await importMeaningEmbeddings(target.manager, file, manifest, 2);
+        const probe = calls.length;
+        expect((await status(name).expect(200)).body.data).toEqual({
+          dataset: name,
+          enabled: true,
+          available: true,
+          profile_id: id,
+        });
+        expect(calls.slice(probe).map((c) => c.path)).toEqual(['/api/tags']);
+        const search = () => api().get(endpoint).query({ dataset: name, query, limit: 1 });
+        const result = await search().expect(200);
+        expect(result.body).toMatchObject({
+          data: [
+            {
+              word: { word: words[expected] },
+              meaning: { id: rows[expected].id, definition: texts[expected] },
+              score: 1,
+            },
+          ],
+          meta: { profile_id: id, dataset: { dataset: name } },
+        });
+        expect(JSON.parse(calls.at(-2)!.body)).toMatchObject({
+          model: model.model,
+          dimensions: model.dimensions,
+        });
+        const edit = async (changes: object) =>
+          api()
+            .put(records + entity + '/' + (expected + 1))
+            .set(auth)
+            .send({ values: { ...values[expected], ...changes } })
+            .expect(200);
+        await edit({ note: 'v2' });
+        expect((await search().expect(200)).body.data[0].word.word).toBe(words[expected]);
+        await edit({ [body]: 'new text' });
+        expect((await search().expect(200)).body.data[0].word.word).toBe(words[1 - expected]);
+        const out = file + '.out';
+        expect((await exportMeaningEmbeddings(target.manager, out))?.count).toBe(1);
+        expect(JSON.parse(await readFile(out, 'utf8'))).toEqual(lines[1 - expected]);
+        await expect(importMeaningEmbeddings(target.manager, file, manifest, 2)).rejects.toThrow(
+          'embeddings_content_mismatch',
+        );
+        await edit({ note: 'restored' });
+        expect((await search().expect(200)).body.data[0].word.word).toBe(words[expected]);
+      }
+      const fork = 'spanishfork';
+      await api()
+        .post('/api/en/datasets/spanish/fork')
+        .set(auth)
+        .send({
+          name: fork,
+          title: fork,
+          attribution: 'Fixture',
+          license: { spdx: 'CC0-1.0' },
+        })
+        .expect(202);
+      const datasets = app.get(DatasetsService);
+      for (let i = 0; i < 200 && datasets.forkProgress(fork).state === 'copying'; i++)
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(datasets.forkProgress(fork).state).toBe('completed');
+      await status(fork).expect(404);
+      await api()
+        .patch('/api/en/datasets/' + fork + '/visibility')
+        .set(auth)
+        .send({ is_public: true })
+        .expect(200);
+      const forkResult = await api()
+        .get(endpoint)
+        .query({ dataset: fork, query: 'estrella del día' })
+        .expect(200);
+      expect(forkResult.body.data[0].word.word).toBe('sol');
+      expect(forkResult.body.meta.dataset.dataset).toBe(fork);
+      // A pinned lexical-only schema cannot use a different dataset's vectors.
+      const lexical = 'lexicalonly';
+      await api()
+        .post('/api/en/datasets')
+        .set(auth)
+        .send({
+          name: lexical,
+          title: lexical,
+          attribution: 'Fixture',
+          license: { spdx: 'CC0-1.0' },
+          schema: {
+            definition: { name: lexical, entities: [{ id: 'lex', label: 'Lex', fields: [field('lemma')] }] },
+          },
+        })
+        .expect(201);
+      await api()
+        .patch('/api/en/datasets/' + lexical + '/visibility')
+        .set(auth)
+        .send({ is_public: true })
+        .expect(200);
+      const count = calls.length;
+      expect((await status(lexical).expect(200)).body.data.reason).toBe('semantic_mapping_unavailable');
+      await api().get(endpoint).query({ dataset: lexical, query: 'birds' }).expect(503);
+      expect(calls).toHaveLength(count);
+      configure('c'.repeat(64));
+      expect((await status('russian').expect(200)).body.data.reason).toBe('semantic_vectors_unavailable');
+      modelFailure = true;
+      expect((await status('spanish').expect(200)).body.data.reason).toBe('semantic_model_unavailable');
+      await status('missing').expect(404);
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
   it('rejects invalid inputs before contacting the model', async () => {
     for (const query of [
       { query: ' ' },

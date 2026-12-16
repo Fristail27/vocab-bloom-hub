@@ -8,7 +8,8 @@ const keys = (node: Node, allowed: string[]) => Object.keys(node).every((key) =>
 
 /** First invalid path, shared by the form and API. All relationship targets are entity IDs. */
 export function schemaProblem(definition: unknown): string | undefined {
-  if (!record(definition) || !keys(definition, ['name', 'entities']) || !label(definition.name)) return 'name';
+  if (!record(definition) || !keys(definition, ['name', 'entities', 'meaning']) || !label(definition.name))
+    return 'name';
   const entities = definition.entities;
   if (!Array.isArray(entities) || !entities.length) return 'entities';
   const ids = new Set<string>();
@@ -63,5 +64,39 @@ export function schemaProblem(definition: unknown): string | undefined {
     if (!named(entity) || !keys(entity, ['id', 'label', 'fields'])) return path;
     const problem = fields(entity.fields, path + '.fields', 1);
     if (problem) return problem;
+  }
+
+  if (definition.meaning !== undefined) {
+    const mapping = definition.meaning;
+    const types = {
+      word: 'text',
+      title: 'text',
+      definition: 'text',
+      sort_order: 'integer',
+      part_of_speech: 'choice',
+    };
+    if (
+      !record(mapping) ||
+      !keys(mapping, ['entity', ...Object.keys(types)]) ||
+      !mapping.word ||
+      (!mapping.title && !mapping.definition)
+    )
+      return 'meaning';
+    const entity = entities.find((e) => e.id === mapping.entity);
+    if (!entity || ['phrases', 'grammar_patterns'].includes(entity.id)) return 'meaning.entity';
+    const used = new Set<string>();
+    for (const [role, type] of Object.entries(types)) {
+      if (!Object.hasOwn(mapping, role)) continue;
+      const id = mapping[role];
+      if (
+        typeof id !== 'string' ||
+        used.has(id) ||
+        !entity.fields.some((f: Node) => f.id === id && f.type === type && !f.many)
+      )
+        return 'meaning.' + role;
+      used.add(id);
+    }
+    if (!entities.some((e) => e !== entity && e.fields.some((f: Node) => f.type === 'text' && !f.many)))
+      return 'meaning.word';
   }
 }
