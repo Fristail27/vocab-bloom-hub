@@ -621,7 +621,41 @@ export interface components {
        */
       words: string[];
     };
+    PublicSearchFieldV1T: {
+      entity: string;
+      /** @enum {string} */
+      scope: 'word' | 'form';
+      filterable: boolean;
+      id: string;
+      label: string;
+      /** @enum {string} */
+      type: 'text' | 'integer' | 'number' | 'boolean' | 'choice';
+      options?: {
+        id: string;
+        label: string;
+      }[];
+    };
+    PublicSearchSchemaV1T: {
+      id: number | null;
+      revision: number | null;
+      fields: components['schemas']['PublicSearchFieldV1T'][];
+    };
+    /** @description Values use stable field IDs and choice IDs from the search metadata. */
+    PublicSearchMatchV1T: {
+      entity: string;
+      fields: {
+        [key: string]: unknown;
+      };
+      form?: {
+        id: number;
+        word: string;
+        fields: {
+          [key: string]: unknown;
+        };
+      };
+    };
     PublicSearchV1MetaT: {
+      search_schema?: components['schemas']['PublicSearchSchemaV1T'];
       /** @description Present only for an explicitly selected dataset. */
       dataset?: string;
       count: number;
@@ -633,6 +667,7 @@ export interface components {
       meta: components['schemas']['PublicSearchV1MetaT'];
     };
     PublicSearchWordV1T: {
+      schema_match?: components['schemas']['PublicSearchMatchV1T'];
       /** @description Alternative spellings of this headword, shared by all its parts of speech. */
       alternatives?: string[];
       origins?: components['schemas']['OriginT'][];
@@ -815,6 +850,7 @@ export interface components {
       pronunciations?: components['schemas']['PronunciationT'][];
     };
     PublicSearchDetailedV1MetaT: {
+      search_schema?: components['schemas']['PublicSearchSchemaV1T'];
       /** @description Present only for an explicitly selected dataset. */
       dataset?: string;
       page: number;
@@ -835,6 +871,7 @@ export interface components {
       meanings: components['schemas']['PublicWordV1MeaningT'][];
       short_translations: components['schemas']['PublicWordV1ShortTranslationT'][];
       phrasal_variants?: string[];
+      schema_match?: components['schemas']['PublicSearchMatchV1T'];
       /** @description Alternative spellings of this headword, shared by all its parts of speech. */
       alternatives?: string[];
       origins?: components['schemas']['OriginT'][];
@@ -2135,6 +2172,10 @@ export interface operations {
   PublicSearchController_searchGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */
@@ -2199,6 +2240,10 @@ export interface operations {
   PublicSearchController_searchDetailedGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */
@@ -2270,6 +2315,10 @@ export interface operations {
   PublicSearchController_searchDatasetsGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */

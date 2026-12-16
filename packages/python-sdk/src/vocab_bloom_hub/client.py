@@ -84,6 +84,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         options: RequestOptions | None = None,
     ) -> m.SearchResponse:
@@ -94,7 +96,14 @@ class VocabBloomClient:
         """
         return self._get(
             "/search",
-            {"search": search, "dataset": dataset, "type": type, "limit": limit},
+            {
+                "search": search,
+                "dataset": dataset,
+                "type": type,
+                "limit": limit,
+                "filter": filter,
+                "include_schema": include_schema,
+            },
             m.SearchResponse,
             options,
         )
@@ -125,6 +134,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -137,6 +148,8 @@ class VocabBloomClient:
             "search": search,
             "dataset": dataset,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,
@@ -151,6 +164,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -162,12 +177,16 @@ class VocabBloomClient:
         ``meta.has_more`` says there is one: :meth:`iter_words` for the page-based search. The server
         serves ``DETAILED_SEARCH_MAX_PAGE`` pages at most, so a broad search ends there rather than with
         a 400; narrow it (``type``, a longer term) to see the rest."""
+        if filter is not None and not isinstance(filter, str):
+            filter = tuple(filter)
         current = page or 1
         while True:
             answer = self.search_detailed(
                 search,
                 dataset=dataset,
                 type=type,
+                filter=filter,
+                include_schema=include_schema,
                 limit=limit,
                 page=current,
                 with_meanings=with_meanings,
@@ -192,6 +211,8 @@ class VocabBloomClient:
         datasets: Iterable[str],
         *,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -204,6 +225,8 @@ class VocabBloomClient:
             "search": search,
             "datasets": datasets,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,

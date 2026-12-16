@@ -86,6 +86,12 @@ export const buildScenarios = ({ runVerbId }: ScenarioContextT): ScenarioT[] => 
     path: '/api/v1/search?search=run',
   },
   {
+    name: 'search exact "run" (verb filter, #712)',
+    group: 'search',
+    method: 'GET',
+    path: '/api/v1/search?search=run&filter=words-part_of_speech%3Dwords-part_of_speech-verb',
+  },
+  {
     name: 'search one letter "a" (short-term flow)',
     group: 'search',
     method: 'GET',

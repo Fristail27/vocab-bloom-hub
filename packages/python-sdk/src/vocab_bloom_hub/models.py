@@ -13,6 +13,9 @@ from ._generated import models as _g
 # ------------------------------------------------------------- entities
 Word = _g.PublicWordV1T
 SearchWord = _g.PublicSearchWordV1T
+SearchField = _g.PublicSearchFieldV1T
+SearchSchema = _g.PublicSearchSchemaV1T
+SearchMatch = _g.PublicSearchMatchV1T
 Meaning = _g.PublicMeaningV1T
 WordForm = _g.PublicWordFormV1T
 ShortTranslation = _g.PublicShortTranslationV1T
@@ -92,7 +95,10 @@ __all__ = [
     "SearchDatasetResult",
     "SearchDatasetUnavailable",
     "SearchDatasetsResponse",
+    "SearchField",
+    "SearchMatch",
     "SearchResponse",
+    "SearchSchema",
     "SearchWord",
     "SemanticSearchResponse",
     "SemanticStatusResponse",

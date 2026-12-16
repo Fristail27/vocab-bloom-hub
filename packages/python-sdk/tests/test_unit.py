@@ -419,11 +419,13 @@ def test_iter_search_detailed_walks_every_page() -> None:
         )
 
     def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.params.get_list("filter") == ["case=gen", "number=sg"]
         seen.append(request.url.params.get("page"))
         return page([1, 2], True, 1) if len(seen) == 1 else page([3], False, 2)
 
     client = VocabBloomClient("http://localhost", transport=transport(handle))
-    assert [w.id for w in client.iter_search_detailed("w", limit=2)] == [1, 2, 3]
+    filters = iter(["case=gen", "number=sg"])
+    assert [w.id for w in client.iter_search_detailed("w", limit=2, filter=filters)] == [1, 2, 3]
     assert seen == ["1", "2"]
 
 
@@ -597,21 +599,43 @@ async def test_grouped_search_query_and_uncacheable_failures() -> None:
         )
 
     cache = MemoryCache()
+    filters = ["pos=nom", "case=gen"]
     with VocabBloomClient("https://dictionary.example", transport=transport(handle), cache=cache) as sync:
-        result = sync.search_datasets("run", ["default", "words"], page=2, translation_languages=["ru", "de"])
+        result = sync.search_datasets(
+            "run",
+            ["default", "words"],
+            page=2,
+            filter=filters,
+            include_schema=True,
+            translation_languages=["ru", "de"],
+        )
         assert isinstance(result.data[0], SearchDatasetUnavailable)
         assert len(cache) == 0
-        sync.search_datasets("run", ["default", "words"], page=2, translation_languages=["ru", "de"])
+        sync.search_datasets(
+            "run",
+            ["default", "words"],
+            page=2,
+            filter=filters,
+            include_schema=True,
+            translation_languages=["ru", "de"],
+        )
     async with AsyncVocabBloomClient(
         "https://dictionary.example", transport=transport(handle), cache=cache
     ) as client:
         result = await client.search_datasets(
-            "run", ["default", "words"], page=2, translation_languages=["ru", "de"]
+            "run",
+            ["default", "words"],
+            page=2,
+            filter=filters,
+            include_schema=True,
+            translation_languages=["ru", "de"],
         )
         assert isinstance(result.data[0], SearchDatasetUnavailable)
     for req in seen:
         assert req.url.path == "/api/v1/search/datasets"
         assert req.url.params.get_list("datasets") == ["default", "words"]
         assert req.url.params.get_list("translation_languages") == ["ru", "de"]
+        assert req.url.params.get_list("filter") == filters
+        assert req.url.params["include_schema"] == "true"
         assert req.url.params["page"] == "2"
         assert "if-none-match" not in req.headers

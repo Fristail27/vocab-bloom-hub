@@ -109,6 +109,21 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
     );
   });
 
+  it('decodes the matched form and its schema options (#712)', async () => {
+    const field = 'words-forms-form_of_word';
+    const value = field + '-past_simple';
+    const result = await client.search({
+      search: 'ran',
+      filter: ['words-part_of_speech=words-part_of_speech-verb', field + '=' + value],
+    });
+    expect(result.data[0].word).toBe('run');
+    expect(result.data[0].schema_match?.form).toMatchObject({ word: 'ran', fields: { [field]: value } });
+    expect(result.meta.search_schema?.fields.find((f) => f.id === field)?.options).toContainEqual({
+      id: value,
+      label: 'past_simple',
+    });
+  });
+
   it('searches, flat and detailed', async () => {
     const flat = await client.search({ search: 'run' });
     expect(flat.meta).toEqual({ dataset: 'default', count: flat.data.length, fuzzy: false, short_term: false });

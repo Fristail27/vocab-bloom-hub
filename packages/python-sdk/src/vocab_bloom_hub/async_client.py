@@ -65,12 +65,21 @@ class AsyncVocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         options: RequestOptions | None = None,
     ) -> m.SearchResponse:
         return await self._get(
             "/search",
-            {"search": search, "dataset": dataset, "type": type, "limit": limit},
+            {
+                "search": search,
+                "dataset": dataset,
+                "type": type,
+                "limit": limit,
+                "filter": filter,
+                "include_schema": include_schema,
+            },
             m.SearchResponse,
             options,
         )
@@ -101,6 +110,8 @@ class AsyncVocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -112,6 +123,8 @@ class AsyncVocabBloomClient:
             "search": search,
             "dataset": dataset,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,
@@ -126,6 +139,8 @@ class AsyncVocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -133,12 +148,16 @@ class AsyncVocabBloomClient:
         translation_languages: Iterable[str | Enum] | None = None,
         options: RequestOptions | None = None,
     ) -> AsyncIterator[m.Word]:
+        if filter is not None and not isinstance(filter, str):
+            filter = tuple(filter)
         current = page or 1
         while True:
             answer = await self.search_detailed(
                 search,
                 dataset=dataset,
                 type=type,
+                filter=filter,
+                include_schema=include_schema,
                 limit=limit,
                 page=current,
                 with_meanings=with_meanings,
@@ -162,6 +181,8 @@ class AsyncVocabBloomClient:
         datasets: Iterable[str],
         *,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -174,6 +195,8 @@ class AsyncVocabBloomClient:
             "search": search,
             "datasets": datasets,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,

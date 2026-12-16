@@ -104,6 +104,27 @@ describe('selected and grouped public search (#652)', () => {
     process.env.PUBLIC_API_RATE_LIMIT = '10000/60';
   });
 
+  it('keeps native ranking and exposes stable English choice IDs on request (#712)', async () => {
+    const read = (extra: object) =>
+      request(server())
+        .get('/api/v1/search')
+        .query({ search: 'amber', dataset: 'default', ...extra });
+    const original = await read({}).expect(200);
+    expect(original.body.meta).not.toHaveProperty('search_schema');
+    const id = 'words-part_of_speech';
+    const noun = id + '-noun';
+    const filtered = await read({ filter: id + '=' + noun }).expect(200);
+    expect(filtered.body.data.map((w: { word: string }) => w.word)).toEqual(
+      original.body.data.map((w: { word: string }) => w.word),
+    );
+    expect(filtered.body.data[0].schema_match.fields[id]).toBe(noun);
+    expect(filtered.body.meta.search_schema.fields).toContainEqual(
+      expect.objectContaining({ id, filterable: true }),
+    );
+    expect((await read({ filter: id + '=' + id + '-verb' }).expect(200)).body.data).toEqual([]);
+    await read({ filter: id + '=noun' }).expect(400);
+    await read({ include_schema: 'yes' }).expect(400);
+  });
   it('requires an explicit search target', async () => {
     await request(server()).get('/api/v1/search?search=amber').expect(400);
     const explicit = await request(server())
