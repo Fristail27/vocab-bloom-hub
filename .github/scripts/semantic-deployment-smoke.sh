@@ -22,7 +22,7 @@ trap cleanup EXIT
 printf 'COMPOSE_PROFILES=embeddings\nEMBEDDINGS_MODEL=vbh-fixture-not-installed:latest\n' > "$fixture/.env"
 # Override operator env; never contact a remote daemon/model or reuse their project.
 export EMBEDDINGS_MODEL=vbh-fixture-not-installed:latest
-export EMBEDDINGS_IMAGE=ollama/ollama:0.40.8
+export EMBEDDINGS_IMAGE=mirror.gcr.io/ollama/ollama:0.40.8
 wait_pg() {
   # The entrypoint's temporary init server accepts Unix-socket connections but
   # shuts down before the final server starts. Wait for TCP to avoid that race.
@@ -35,7 +35,7 @@ wait_pg() {
 sql() { docker exec "$container" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -Atc "$1"; }
 docker volume create "$volume" >/dev/null
 docker run -d --name "$container" -e POSTGRES_USER=fixture -e POSTGRES_PASSWORD=fixture \
-  -v "$volume:/var/lib/postgresql/data" postgres:17-alpine >/dev/null
+  -v "$volume:/var/lib/postgresql/data" mirror.gcr.io/library/postgres:17-alpine >/dev/null
 wait_pg
 sql "CREATE TABLE preserved (word text PRIMARY KEY); INSERT INTO preserved VALUES ('птица'), ('bird');" >/dev/null
 docker stop "$container" >/dev/null
@@ -61,7 +61,7 @@ probe="$(docker inspect --format '{{index .Config.Healthcheck.Test 1}}' "$id")"
 if docker exec "$id" sh -c "$probe"; then
   echo 'error: missing model was reported ready'; exit 1
 fi
-docker run --rm --network "${name}_default" node:22-alpine node -e \
+docker run --rm --network "${name}_default" mirror.gcr.io/library/node:22-alpine node -e \
   'fetch("http://embeddings:11434/api/tags").then(async r => { if (!r.ok || (await r.json()).models.length !== 0) process.exit(1); }).catch(() => process.exit(1));'
 test "$(docker exec "$id" sh -c 'find /root/.ollama/models -type f 2>/dev/null | wc -l')" -eq 0
 docker exec "$id" sh -c 'printf fixture > /root/.ollama/persistence-fixture'

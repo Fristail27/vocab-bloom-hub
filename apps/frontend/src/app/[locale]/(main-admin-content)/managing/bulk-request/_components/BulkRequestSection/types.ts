@@ -18,8 +18,17 @@ export enum SourceKindE {
   short_translations = 'short_translations',
 }
 
+export type SchemaItemT = {
+  id: number;
+  schemaValues: Record<string, unknown>;
+  identity: RunIdentityT;
+};
 export type BulkItemT =
-  EnWordListItemT | EnMeaningListItemT | EnMeaningTranslationListItemT | EnShortTranslationListItemT;
+  | SchemaItemT
+  | EnWordListItemT
+  | EnMeaningListItemT
+  | EnMeaningTranslationListItemT
+  | EnShortTranslationListItemT;
 
 export type WordsFilterT = Omit<ListWordsQueryT, 'page' | 'limit'>;
 export type MeaningsFilterT = Omit<ListMeaningsQueryT, 'page' | 'limit'>;
@@ -99,7 +108,11 @@ export type BulkRequestConfigT = {
 };
 
 /** The fields that open every output line and identify the source row */
-export type RunIdentityT = { word: string; part_of_speech: string } & Record<string, unknown>;
+export type RunIdentityT = (
+  | { word: string; part_of_speech: string }
+  | { dataset: string; schema_id: number; revision: number; entity: string; id: number }
+) &
+  Record<string, unknown>;
 
 export type RunResultLineT = RunIdentityT;
 

@@ -23,6 +23,7 @@ const STATUS_COLORS: Record<SuggestionStatusE, string> = {
 
 /** The moderation queue of reader reports (issue #327): filters + a server-paged table */
 export const SuggestionsSection: React.FC = () => {
+  const schemaT = useTranslations('schema_editor');
   const { edited } = useEditedDataset();
   const t = useTranslations('suggestions');
   const tErr = useTranslations('errors');
@@ -207,6 +208,7 @@ export const SuggestionsSection: React.FC = () => {
 
   return (
     <div className={styles.section}>
+      {edited?.schema && !edited.schema.template && <p>{schemaT('moderation_hint')}</p>}
       <div className={styles.filters}>
         <Select<SuggestionStatusE[]>
           label={t('filter_status')}

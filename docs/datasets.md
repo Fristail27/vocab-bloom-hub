@@ -1017,6 +1017,45 @@ the entity and an existing record, or create a record with its declared fields.
 The standard option opens the English editor. The records collection also supports
 `GET ?after=<id>` for cursor pagination.
 
+### Editing and reviewing typed records (#714)
+
+Choose a dictionary in the header. Each tab keeps its dataset in the URL.
+**Managing** opens its record editor. Choose an entity, enter a spelling or part
+of one in **Find a record**, press Enter and choose the matching record. Searching
+for an inflection also finds its parent. A relationship picker lists records of
+the target entity in this dictionary. Asterisks mark required fields. Use **Move up**
+to reorder a list. Clearing an optional boolean removes its value, while **No**
+saves false.
+
+**Statistics** shows field coverage for the selected entity. Select a nonzero
+empty count to filter the picker and open a matching record. Select it again to
+clear the filter. Counts cover top-level fields, including empty lists. Missing
+optional data is allowed. The English level, translation and quality reports
+are available only with standard storage.
+
+**Reviewed** marks the saved contents of this record locally. Changing them
+invalidates the check. **Record history** shows the last 20 edits. **Take back**
+restores the previous values of the latest applicable update if the record still
+matches it and referenced records exist. Creation and deletion have no automatic
+undo here. A suggestion can update a mapped word description or transcription,
+or a mapped sense title or definition. Check other or stale proposals manually.
+
+**Edit multiple records** applies one scalar or relationship value to up to 50
+selected records in one transaction. **Bulk request** instead prepares a read-only
+snapshot of up to 50 records for the browser request tool. Select the entity and
+fields first. Each placeholder such as `{{field_3}}` refers to a field position
+in the pinned revision. Lists and objects are sent as JSON text. Check the preview
+and destination before sending any data. Downloaded results include the dataset,
+schema ID, revision, entity, local ID and response under `result`.
+
+The authenticated endpoints under `/api/en/datasets/{dataset}/records/{entityId}`
+accept `q` and `missing` (field ID) on the list. `GET /stats` returns coverage.
+`POST /selection` and `POST /bulk` require `schema_id`, `revision` and unique
+`ids` with `fields` for selection or `field` and `value` for an edit.
+`GET /{id}/activity` returns values, recent history and a review token.
+`POST /{id}/review` takes that token and `checked`. `POST /{id}/revert/{changeId}`
+checks the target UUID and current values again under the write lock.
+
 Native archives of custom datasets contain `schema-records.jsonl`. Its header
 carries the definition and spelling mapping. Records carry stable UUIDs, including
 references to other records. Import into a dataset with the matching definition

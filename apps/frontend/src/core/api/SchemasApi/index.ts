@@ -1,4 +1,8 @@
 import type {
+  RecordActivityT,
+  RecordStatsT,
+  RecordBulkT,
+  RecordRequestT,
   SchemaDefinitionT,
   SchemaRevisionT,
   SchemaSummaryT,
@@ -17,10 +21,34 @@ export class SchemasApi extends AbstractBaseApi {
       this.baseURL + '/en/datasets/' + encodeURIComponent(dataset) + '/word-records/' + id,
     );
   }
-  static records(dataset: string, entity: string, after = 0) {
+  static records(dataset: string, entity: string, after = 0, q = '', missing?: string) {
     return this.get<{ records: { id: number; label: string }[]; next: number | null }>(
       this.recordsUrl(dataset, entity),
-      { query: { after } },
+      { query: { after, ...(q && { q }), ...(missing && { missing }) } },
+    );
+  }
+  static stats(dataset: string, entity: string) {
+    return this.get<RecordStatsT>(this.recordsUrl(dataset, entity) + '/stats');
+  }
+  static activity(dataset: string, entity: string, id: number) {
+    return this.get<RecordActivityT>(this.recordsUrl(dataset, entity) + '/' + id + '/activity');
+  }
+  static review(dataset: string, entity: string, id: number, token: string, checked: boolean) {
+    return this.post<{ success: true }>(this.recordsUrl(dataset, entity) + '/' + id + '/review', {
+      token,
+      checked,
+    });
+  }
+  static revert(dataset: string, entity: string, id: number, change: number) {
+    return this.post<{ success: true }>(this.recordsUrl(dataset, entity) + '/' + id + '/revert/' + change, {});
+  }
+  static bulk(dataset: string, entity: string, body: RecordBulkT) {
+    return this.post<{ success: true }>(this.recordsUrl(dataset, entity) + '/bulk', body);
+  }
+  static selection(dataset: string, entity: string, body: RecordRequestT) {
+    return this.post<{ id: number; values: Record<string, unknown> }[]>(
+      this.recordsUrl(dataset, entity) + '/selection',
+      body,
     );
   }
   static record(dataset: string, entity: string, id: number) {

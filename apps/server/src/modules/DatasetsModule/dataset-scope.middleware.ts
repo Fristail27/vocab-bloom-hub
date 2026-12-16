@@ -48,14 +48,15 @@ export const datasetScopeMiddleware =
       writing &&
       !path.startsWith('/api/en/reviews/') &&
       path !== '/api/en/changes/forget-author' &&
-      (!path.startsWith('/api/en/suggestions/') || path.endsWith('/apply'));
+      !path.startsWith('/api/en/suggestions/');
 
     if (!named || !DATASET_TARGET_PATTERN.test(named))
       return next(new BadRequestException(ErrorCodes.dataset_name_invalid));
 
     try {
       const dataset = singlePublic ? (await datasets.selectPublic([named]))[0] : await datasets.find(named);
-      if (!singlePublic && writesDictionary) await datasets.requireEnglishStorage(dataset);
+      const englishReport = /^\/api\/en\/(statistics\/(issues|translations)|reviews)(\/|$)/.test(path);
+      if (!singlePublic && (writesDictionary || englishReport)) await datasets.requireEnglishStorage(dataset);
       const dataSource = await datasets.reader(dataset);
       if (singlePublic) res.setHeader('X-Dataset', dataset.name);
       if (!singlePublic && writing) {

@@ -57,3 +57,20 @@ export type DatasetSchemaInfoT = {
   name: string;
   spellings?: SchemaSpellingsT;
 };
+
+export type RecordSelectionT = { schema_id: number; revision: number; ids: number[] };
+export type RecordBulkT = RecordSelectionT & { field: string; value: unknown };
+export type RecordRequestT = RecordSelectionT & { fields: string[] };
+export type RecordStatsT = { total: number; fields: { id: string; empty: number }[] };
+export type RecordActivityT = {
+  values: Record<string, unknown>;
+  token: string;
+  checked: boolean;
+  history: {
+    id: number;
+    created_at: string;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+    canRevert: boolean;
+  }[];
+};

@@ -1,5 +1,6 @@
 'use client';
 
+import { DatasetRecordsEditor } from '@/app/[locale]/(main-admin-content)/managing/datasets/_components/DatasetsSection/components/DatasetRecordsEditor';
 import { usesDictionary } from './navigation';
 import { usePathname, useSearchParams } from 'next/navigation';
 
@@ -103,5 +104,20 @@ export const DatasetContent: React.FC<React.PropsWithChildren> = ({ children }) 
   if (edited && query.get('dataset') !== edited.name) return null;
   if (!edited && !/\/history\/?$/.test(path) && (!/\/managing\/?$/.test(path) || query.has('dataset')))
     return null;
+  if (
+    edited?.schema &&
+    !edited.schema.template &&
+    /\/statistics\/(?:common|translations|issues)\/?$/.test(path)
+  )
+    return (
+      <DatasetRecordsEditor
+        key={edited.name}
+        inline
+        overview
+        dataset={edited.name}
+        title={edited.title}
+        schema={edited.schema}
+      />
+    );
   return <React.Fragment key={edited?.name}>{children}</React.Fragment>;
 };

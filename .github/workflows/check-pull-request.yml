@@ -209,8 +209,9 @@ jobs:
           node-version: 24
       - name: Compose flag/profile matrix
         run: node --test scripts/semantic-compose.spec.mjs
+      - uses: ./.github/actions/ci-buildx
       - name: Build bundled PostgreSQL with pgvector
-        run: docker build -f docker/postgres/Dockerfile -t vbh-semantic-pg .
+        run: docker buildx build --load -f docker/postgres/Dockerfile -t vbh-semantic-pg .
       - name: Existing volume and model service lifecycle
         run: bash .github/scripts/semantic-deployment-smoke.sh vbh-semantic-pg
       - name: Start isolated PostgreSQL
@@ -241,7 +242,7 @@ jobs:
     # e2e suite on the production database (#400)
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab
@@ -322,7 +323,7 @@ jobs:
     # then SIGTERM must stop the server gracefully within SHUTDOWN_TIMEOUT
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab
@@ -382,8 +383,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - uses: ./.github/actions/ci-buildx
 
       - name: Environment file
         run: |
@@ -404,7 +404,7 @@ jobs:
       # (issue #479) are checked by Prometheus's own tool, in the image's layout
       - name: Prometheus config and alert rules are valid
         run: |
-          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" --entrypoint promtool mirror.gcr.io/prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
 
       # the build override: the images of this checkout, not the published ones
       - name: Build images and start
@@ -425,6 +425,21 @@ jobs:
 
   e2e:
     name: browser e2e
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16
+        env:
+          POSTGRES_USER: vocab
+          POSTGRES_PASSWORD: vocab
+          POSTGRES_DB: vocab_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vocab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -459,6 +474,11 @@ jobs:
       - name: Run browser e2e tests
         run: yarn workspace e2e test
 
+      - name: Check the admin with custom PostgreSQL dictionaries
+        env:
+          ADMIN_E2E_POSTGRES_URL: postgresql://vocab:vocab@localhost:5432/vocab_admin
+        run: yarn workspace e2e exec playwright test --config playwright.admin-postgres.config.ts
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -476,7 +496,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab

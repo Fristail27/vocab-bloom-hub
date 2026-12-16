@@ -42,7 +42,12 @@ it('opens an existing schema record by its portable editor route and saves neste
   jest.spyOn(SchemasApi, 'read').mockResolvedValue({ schema_id: 4, revision: 1, definition });
   jest.spyOn(SchemasApi, 'records').mockResolvedValue({ records: [{ id: 27, label: 'tara' }], next: null });
   const save = jest.spyOn(SchemasApi, 'saveRecord').mockResolvedValue({ id: 27 });
-  jest.spyOn(SchemasApi, 'record').mockResolvedValue(existing);
+  const activity = jest.spyOn(SchemasApi, 'activity').mockResolvedValue({
+    token: 'initial',
+    checked: false,
+    history: [],
+    values: existing.values,
+  });
   try {
     render(
       <DatasetRecordsEditor
@@ -55,6 +60,7 @@ it('opens an existing schema record by its portable editor route and saves neste
     );
     const input = await screen.findByRole('textbox', { name: 'Written form' });
     await waitFor(() => expect(input).toBeEnabled());
+    expect(activity).toHaveBeenCalledWith('sample', 'lexeme', 27);
     expect(input).toHaveValue('taras');
     fireEvent.change(input, { target: { value: 'tarai' } });
     fireEvent.click(screen.getByRole('button', { name: 'save_record' }));

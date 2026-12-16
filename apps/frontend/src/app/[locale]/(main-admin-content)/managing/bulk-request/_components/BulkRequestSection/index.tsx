@@ -8,7 +8,16 @@ import { RecordsFilters } from './components/RecordsFilters';
 import { RecordsTable } from './components/RecordsTable';
 import { RunPanel } from './components/RunPanel';
 import { RunInputT, useBulkRun } from './hooks/useBulkRun';
-import { BulkItemT, BulkRequestConfigT, RunScopeE, RunStatusE, SourceKindE, SourceStateT } from './types';
+import { validMapping } from './utils/schema-mapping';
+import {
+  SchemaItemT,
+  BulkItemT,
+  BulkRequestConfigT,
+  RunScopeE,
+  RunStatusE,
+  SourceKindE,
+  SourceStateT,
+} from './types';
 import {
   DEFAULT_CONFIG,
   DEFAULT_SOURCE_KIND,
@@ -24,19 +33,27 @@ import styles from './styles.module.scss';
 
 const { Paragraph, Text } = Typography;
 
-export const BulkRequestSection: React.FC = () => {
+export const BulkRequestSection: React.FC<{ snapshot?: SchemaItemT[] }> = ({ snapshot }) => {
+  const schemaT = useTranslations('schema_editor');
+  const variables = snapshot?.length ? Object.keys(snapshot[0].schemaValues) : undefined;
   const t = useTranslations('bulk_request');
   const tErr = useTranslations('errors');
   const { message } = App.useApp();
 
-  const [config, setConfig] = React.useState<BulkRequestConfigT>(DEFAULT_CONFIG);
+  const [config, setConfig] = React.useState<BulkRequestConfigT>(() =>
+    variables
+      ? { ...DEFAULT_CONFIG, promptTemplate: variables.map((v) => '{{' + v + '}}').join('\n') }
+      : DEFAULT_CONFIG,
+  );
   // the chosen table and its filter
   const [source, setSource] = React.useState<SourceStateT>(emptySource(DEFAULT_SOURCE_KIND));
   const [page, setPage] = React.useState(1);
   const [items, setItems] = React.useState<BulkItemT[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
-  const [selected, setSelected] = React.useState<Map<number, BulkItemT>>(new Map());
+  const [selected, setSelected] = React.useState<Map<number, BulkItemT>>(
+    () => new Map(snapshot?.map((row) => [row.id, row])),
+  );
   const [scope, setScope] = React.useState<RunScopeE>(RunScopeE.selected);
   // 0: request / response settings, 1: records and run
   const [step, setStep] = React.useState(0);
@@ -70,6 +87,7 @@ export const BulkRequestSection: React.FC = () => {
   }, []);
 
   React.useEffect(() => {
+    if (snapshot) return;
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -87,7 +105,7 @@ export const BulkRequestSection: React.FC = () => {
       cancelled = true;
     };
     // message / tErr are stable enough; only the query inputs should refetch
-  }, [source, page]);
+  }, [source, page, snapshot]);
 
   // warn before the tab is closed while a run is in progress: its results live in memory only
   React.useEffect(() => {
@@ -103,6 +121,8 @@ export const BulkRequestSection: React.FC = () => {
   // the first step is complete once the URL is set, the body template renders
   // to valid JSON and the response path (if any) parses
   const configBlockedReason = (() => {
+    if (variables && !validMapping(config.promptTemplate, config.bodyTemplate, variables))
+      return schemaT('invalid_mapping');
     if (!config.url.trim()) return t('url_required');
     if (renderPreview(config, source.kind, items[0] ?? selected.values().next().value) === null)
       return t('body_template_invalid');
@@ -121,7 +141,7 @@ export const BulkRequestSection: React.FC = () => {
 
   return (
     <div className={styles.section}>
-      <Paragraph type="secondary">{t('intro')}</Paragraph>
+      {!snapshot && <Paragraph type="secondary">{t('intro')}</Paragraph>}
 
       <Steps
         current={step}
@@ -136,11 +156,12 @@ export const BulkRequestSection: React.FC = () => {
       {step === 0 && (
         <Card title={t('config_title')} size="small">
           <RequestConfigForm
+            variables={variables}
             config={config}
             onChange={patchConfig}
             sourceKind={source.kind}
             onSourceKindChange={onSourceKindChange}
-            previewItem={items[0]}
+            previewItem={snapshot?.[0] ?? items[0]}
           />
           <div className={styles.footer}>
             <Button
@@ -158,48 +179,51 @@ export const BulkRequestSection: React.FC = () => {
 
       {step === 1 && (
         <>
-          <Card title={t(`source_${source.kind}`)} size="small">
-            <div className={styles.records}>
-              {/* filters start collapsed; the table starts open */}
-              <Collapse
-                size="small"
-                items={[
-                  {
-                    key: 'filters',
-                    label: activeFilters
-                      ? t('filters_panel_active', { count: activeFilters })
-                      : t('filters_panel'),
-                    children: <RecordsFilters source={source} onChange={onSourceChange} />,
-                  },
-                ]}
-              />
-              <Collapse
-                defaultActiveKey={['table']}
-                items={[
-                  {
-                    key: 'table',
-                    label: t('table_panel', { count: total }),
-                    children: (
-                      <RecordsTable
-                        kind={source.kind}
-                        items={items}
-                        loading={loading}
-                        page={page}
-                        pageSize={RECORDS_PAGE_SIZE}
-                        total={total}
-                        onPageChange={setPage}
-                        selected={selected}
-                        onSelectionChange={setSelected}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </div>
-          </Card>
+          {!snapshot && (
+            <Card title={t(`source_${source.kind}`)} size="small">
+              <div className={styles.records}>
+                {/* filters start collapsed; the table starts open */}
+                <Collapse
+                  size="small"
+                  items={[
+                    {
+                      key: 'filters',
+                      label: activeFilters
+                        ? t('filters_panel_active', { count: activeFilters })
+                        : t('filters_panel'),
+                      children: <RecordsFilters source={source} onChange={onSourceChange} />,
+                    },
+                  ]}
+                />
+                <Collapse
+                  defaultActiveKey={['table']}
+                  items={[
+                    {
+                      key: 'table',
+                      label: t('table_panel', { count: total }),
+                      children: (
+                        <RecordsTable
+                          kind={source.kind}
+                          items={items}
+                          loading={loading}
+                          page={page}
+                          pageSize={RECORDS_PAGE_SIZE}
+                          total={total}
+                          onPageChange={setPage}
+                          selected={selected}
+                          onSelectionChange={setSelected}
+                        />
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </Card>
+          )}
 
           <Card title={t('run_title')} size="small">
             <RunPanel
+              selectedOnly={!!snapshot}
               sourceKind={source.kind}
               scope={scope}
               onScopeChange={setScope}

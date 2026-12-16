@@ -806,4 +806,205 @@ import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
       await search(bad).expect(400);
     }
   });
+
+  it('finds inflections, filters missing fields and isolates atomic edits, reviews and reverts', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: authorization };
+    const route = (name: string) => base + '/' + name + '/records/lexeme';
+    const url = route('tal_review');
+    const second = route('tal_other');
+    const created = await http
+      .post(base)
+      .set(auth)
+      .send({
+        ...terms('tal_review'),
+        schema: { definition: { ...definition, name: 'Reviewed grammar' }, spellings },
+      })
+      .expect(201);
+    const { id, revision } = created.body.schema;
+    await http
+      .post(base)
+      .set(auth)
+      .send({ ...terms('tal_other'), schema: { id, revision, spellings } })
+      .expect(201);
+    for (const path of [url, second]) await http.post(path).set(auth).send({ values }).expect(201);
+    await http
+      .post(url)
+      .set(auth)
+      .send({ values: { ...values, lemma: 'another phrase', cases: [] } })
+      .expect(201);
+    const stats = await http
+      .get(url + '/stats')
+      .set(auth)
+      .expect(200);
+    expect(stats.body.total).toBe(2);
+    expect(stats.body.fields.filter((f: { empty: number }) => f.empty)).toEqual([{ id: 'cases', empty: 1 }]);
+    await http
+      .get(url + '?q=TARAS')
+      .set(auth)
+      .expect(200, { records: [{ id: 1, label: 'tara' }], next: null });
+    await http
+      .get(url + '?missing=cases')
+      .set(auth)
+      .expect(200, { records: [{ id: 2, label: 'another phrase' }], next: null });
+    await http
+      .get(url + '?missing=word_level')
+      .set(auth)
+      .expect(400);
+    const common = await http.get('/api/en/statistics?dataset=tal_review').set(auth).expect(200);
+    expect(common.body.by_word_level).toEqual([]);
+    const selection = { schema_id: id, revision, fields: ['proper', 'cases'], ids: [1] };
+    await http
+      .post(url + '/selection')
+      .set(auth)
+      .send(selection)
+      .expect(201, [{ id: 1, values: { proper: false, cases: values.cases } }]);
+    for (const patch of [{ revision: 3 }, { fields: ['word_level'] }, { ids: [] }])
+      await http
+        .post(url + '/selection')
+        .set(auth)
+        .send({ ...selection, ...patch })
+        .expect(400);
+    await http.get('/api/en/statistics/issues?dataset=tal_review').set(auth).expect(409);
+    const activity = async (path = url) =>
+      (
+        await http
+          .get(path + '/1/activity')
+          .set(auth)
+          .expect(200)
+      ).body;
+    const review = { token: (await activity()).token, checked: true };
+    await http
+      .post(url + '/1/review')
+      .set(auth)
+      .send(review)
+      .expect(201);
+    expect((await activity()).checked).toBe(true);
+    await http
+      .post(second + '/1/review')
+      .set(auth)
+      .send(review)
+      .expect(409);
+    const bulk = { schema_id: id, revision, field: 'proper', ids: [1, 2], value: true };
+    for (const patch of [{ revision: 2 }, { field: 'word_level' }, { value: 'false' }, { ids: [1, 1] }])
+      await http
+        .post(url + '/bulk')
+        .set(auth)
+        .send({ ...bulk, ...patch })
+        .expect(400);
+    await http
+      .post(url + '/bulk')
+      .set(auth)
+      .send({ ...bulk, ids: [1, 999] })
+      .expect(404);
+    expect((await activity()).values).toEqual(values);
+    await http
+      .post(url + '/bulk')
+      .set(auth)
+      .send(bulk)
+      .expect(201);
+    const changed = await activity();
+    expect(changed.checked).toBe(false);
+    expect(changed.history[0]).toMatchObject({
+      before: values,
+      after: { ...values, proper: true },
+      canRevert: true,
+    });
+    await http
+      .post(url + '/1/review')
+      .set(auth)
+      .send(review)
+      .expect(409);
+    const revert = '/revert/' + changed.history[0].id;
+    await http
+      .post(url + '/2' + revert)
+      .set(auth)
+      .expect(409);
+    await http
+      .post(url + '/1' + revert)
+      .set(auth)
+      .expect(201);
+    await http
+      .post(url + '/1' + revert)
+      .set(auth)
+      .expect(409);
+    expect(await activity()).toMatchObject({ values, checked: true });
+    expect(await activity(second)).toMatchObject({ values, checked: false });
+    await http
+      .post(url + '/bulk')
+      .set(auth)
+      .send({ ...bulk, value: false })
+      .expect(201);
+    await http
+      .get(url + '/2')
+      .set(auth)
+      .expect(200, { id: 2, values: { ...values, lemma: 'another phrase', cases: [] } });
+    await http
+      .delete(base + '/tal_other')
+      .set(auth)
+      .expect(200);
+    await http
+      .get(second + '/stats')
+      .set(auth)
+      .expect(404);
+  });
+
+  it('applies only current, mapped suggestions to a word without forms', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: authorization };
+    const name = 'tal_plain';
+    const path = base + '/' + name;
+    const url = path + '/records/lexeme';
+    const plain = {
+      name: 'Plain dictionary',
+      entities: [
+        {
+          id: 'lexeme',
+          label: 'Word',
+          fields: [field('lemma', 'text'), field('lexeme-description', 'text', { required: false })],
+        },
+      ],
+    };
+    await http
+      .post(base)
+      .set(auth)
+      .send({ ...terms(name), schema: { definition: plain, spellings: { headword: 'lemma' } } })
+      .expect(201);
+    await http
+      .post(url)
+      .set(auth)
+      .send({ values: { lemma: 'tara' } })
+      .expect(201);
+    await http
+      .patch(path + '/visibility')
+      .set(auth)
+      .send({ is_public: true })
+      .expect(200);
+    const propose = async (changes: Record<string, string>) => {
+      const response = await http
+        .post('/api/v1/suggestions')
+        .send({
+          dataset: name,
+          headword: 'tara',
+          kind: 'edit',
+          edits: [{ target_type: 'word', target_id: 1, changes }],
+        })
+        .expect(201);
+      return '/api/en/suggestions/' + response.body.data.id + '/apply?dataset=' + name;
+    };
+    const stale = await propose({ description: 'late' });
+    await http
+      .post(await propose({ transcription: 'unsupported' }))
+      .set(auth)
+      .expect(400);
+    await http
+      .post(await propose({ description: 'new' }))
+      .set(auth)
+      .expect(201);
+    await http.post(stale).set(auth).expect(400);
+    await http
+      .get(url + '/1')
+      .set(auth)
+      .expect(200, { id: 1, values: { lemma: 'tara', 'lexeme-description': 'new' } });
+  });
 });

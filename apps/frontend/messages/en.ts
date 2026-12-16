@@ -310,6 +310,16 @@ export default {
     admin_panel_sign_in: 'Admin Panel Sign In',
   },
   schema_editor: {
+    find_record: 'Find a record',
+    earlier: 'Move up',
+    coverage: 'Field coverage · {count, plural, one {# record} other {# records}}',
+    missing: 'Empty {count}',
+    bulk_edit: 'Edit multiple records',
+    apply_count: 'Apply to {count, plural, one {# record} other {# records}}',
+    reviewed: 'Reviewed',
+    record_history: 'Record history',
+    moderation_hint: 'Only mapped word and sense fields can be applied. Review other suggestions manually.',
+    invalid_mapping: 'Choose fields from this revision and check the placeholders.',
     mapping: 'Meaning search',
     mapping_hint:
       'Choose a sense entity, the exact spelling of its word or phrase, and at least one of title or definition. Other fields are optional.',

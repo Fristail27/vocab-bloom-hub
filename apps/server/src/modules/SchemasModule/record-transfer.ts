@@ -61,6 +61,8 @@ export class SchemaRecords {
     private readonly em: EntityManager,
     readonly header: Header,
     id: number,
+    readonly schemaId: number,
+    readonly revision: number,
   ) {
     this.roots = new Map(
       datasetLayout(id, header.definition, header.spellings)
@@ -75,7 +77,13 @@ export class SchemaRecords {
     const id = em.queryRunner ? selectedDictionary(em.queryRunner) : (datasetId ?? selectedDictionary());
     const row = await pinnedRecordSchema(em, id, true);
     return row
-      ? new SchemaRecords(em, { format: 1, definition: row.definition, spellings: row.spellings }, id)
+      ? new SchemaRecords(
+          em,
+          { format: 1, definition: row.definition, spellings: row.spellings },
+          id,
+          row.schema_id,
+          row.revision,
+        )
       : null;
   }
 
@@ -95,6 +103,20 @@ export class SchemaRecords {
       );
       if (!ref) throw invalidRecord();
       return ref.sync_id;
+    });
+  }
+
+  async localValues(key: string, values: RecordValues) {
+    const entity = this.header.definition.entities.find((e) => e.id === key);
+    if (!entity) throw invalidRecord();
+    return mapRelations(entity.fields, values, async (target, value) => {
+      if (!uuid(value)) throw invalidRecord();
+      const [ref] = await this.em.query(
+        'SELECT id FROM ' + this.roots.get(target)!.name + ' WHERE sync_id=$1',
+        [value],
+      );
+      if (!ref) throw invalidRecord();
+      return ref.id;
     });
   }
 

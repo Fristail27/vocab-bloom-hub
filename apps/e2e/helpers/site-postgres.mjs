@@ -1,10 +1,10 @@
-// Start the site suite's API against a disposable database. The supplied URL
+// Start the browser suite's API against a disposable database. The supplied URL
 // is only an administrative connection; its database is never reset or seeded.
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
 
-const connectionString = process.env.SITE_E2E_POSTGRES_URL;
+const connectionString = process.env.ADMIN_E2E_POSTGRES_URL ?? process.env.SITE_E2E_POSTGRES_URL;
 if (!connectionString) throw new Error('Set SITE_E2E_POSTGRES_URL to a PostgreSQL URL with CREATEDB rights');
 const name = `vbh_site_e2e_${randomBytes(8).toString('hex')}`;
 const admin = new pg.Client({ connectionString });
