@@ -40,25 +40,26 @@ describe('DatasetsService on SQLite', () => {
     await dataSource.destroy();
   });
 
-  it('registers the default dataset with the terms of the project dataset and makes it active', async () => {
+  it('starts without an installed dictionary and keeps project terms available', async () => {
     const list = await service.list();
 
     expect(list.supported).toBe(false);
-    expect(list.active).toBe('default');
+    expect(list).not.toHaveProperty('active');
+    expect(await service.installed()).toHaveLength(0);
+    expect(await service.publiclyReadable()).toHaveLength(0);
     expect(list.datasets[0]).toEqual(
       expect.objectContaining({
         name: 'default',
         title: 'Vocab Bloom Hub English dataset',
-        installed: true,
+        installed: false,
         ...OWN_DATASET_PROVENANCE,
         version: null,
-        active: true,
         is_default: true,
         imported_at: null,
       }),
     );
     const setting = await dataSource.getRepository(Settings).findOneBy({ field: 'active_dataset' });
-    expect(setting?.value).toBe('default');
+    expect(setting).toBeNull();
   });
 
   it('lists every dataset of the catalog, the ones that are not installed with their terms', async () => {
@@ -80,49 +81,29 @@ describe('DatasetsService on SQLite', () => {
       notice: null,
       license_text: null,
       version: null,
-      active: false,
       is_default: false,
       created_at: null,
       imported_at: null,
     });
   });
 
-  it('takes the version the settings recorded before the registry existed, and boots twice to the same row', async () => {
-    await dataSource.getRepository(Dataset).clear();
-    await dataSource.getRepository(Settings).save({ field: 'en_dataset_version', value: '1.4.0' });
-
+  it('never restores a selection or version from legacy settings', async () => {
+    const settings = dataSource.getRepository(Settings);
+    await settings.save([
+      { field: 'active_dataset', value: 'default' },
+      { field: 'en_dataset_version', value: '1.4' },
+    ]);
     const again = await boot();
-    await boot();
-
-    expect((await again.list()).datasets[0]).toEqual(
-      expect.objectContaining({ name: 'default', version: '1.4.0' }),
-    );
-    expect(await dataSource.getRepository(Dataset).count()).toBe(1);
-  });
-
-  it('falls back to the default dataset when the settings name one that is gone', async () => {
-    await dataSource.getRepository(Settings).save({ field: 'active_dataset', value: 'wiktionary_en' });
-
-    const again = await boot();
-
-    expect(again.getActive().name).toBe('default');
-    const setting = await dataSource.getRepository(Settings).findOneBy({ field: 'active_dataset' });
-    expect(setting?.value).toBe('default');
-  });
-
-  it('refuses to install, activate or delete: the driver has no schemas', async () => {
-    expect(service.getActive().is_public).toBe(true);
-    await expect(service.setVisibility('default', false)).rejects.toThrow(ErrorCodes.datasets_not_supported);
+    expect(await again.installed()).toHaveLength(0);
+    await expect(again.resolveTarget(undefined)).rejects.toThrow(ErrorCodes.dataset_name_invalid);
+    expect((await again.resolveTarget('default')).version).toBeNull();
+    expect(await (await boot()).installed()).toHaveLength(0);
     await expect(service.install('wiktionary')).rejects.toThrow(ErrorCodes.datasets_not_supported);
-    await expect(service.activate('default')).rejects.toThrow(ErrorCodes.datasets_not_supported);
     await expect(service.remove('default')).rejects.toThrow(ErrorCodes.datasets_not_supported);
-    // …and an import names the active dataset or none
-    await expect(service.resolveTarget('wiktionary')).rejects.toThrow(ErrorCodes.datasets_not_supported);
-    expect((await service.resolveTarget(undefined)).name).toBe('default');
-    expect((await service.resolveTarget('default')).name).toBe('default');
   });
 
   it('keeps the terms of the catalog: what was written into the registry does not survive a start', async () => {
+    await service.install('default');
     const rows = dataSource.getRepository(Dataset);
     const row = await rows.findOneByOrFail({ name: 'default' });
     await rows.save(
@@ -131,26 +112,27 @@ describe('DatasetsService on SQLite', () => {
 
     const again = await boot();
 
-    expect(again.getActive()).toEqual(expect.objectContaining({ ...OWN_DATASET_PROVENANCE, version: '2.0.0' }));
+    expect(await again.find('default')).toEqual(
+      expect.objectContaining({ ...OWN_DATASET_PROVENANCE, version: '2.0.0' }),
+    );
     expect(await rows.findOneByOrFail({ name: 'default' })).toEqual(
       expect.objectContaining({ license: 'CC-BY-4.0', attribution: OWN_DATASET_PROVENANCE.attribution }),
     );
   });
 
-  it('records what an import left, the version and the time, and tells the listeners', async () => {
-    const heard: Array<string | null> = [];
-    service.onActiveChanged((dataset) => heard.push(dataset.version));
+  it('records what an import left, the version and the time,', async () => {
+    await service.install('default');
 
     await service.recordImport('default', { version: '2.0.0' });
 
-    const active = service.getActive();
+    const active = await service.find('default');
     expect(active.version).toBe('2.0.0');
     expect(active.license).toBe(OWN_DATASET_PROVENANCE.license);
     expect(active.imported_at).toBeInstanceOf(Date);
-    expect(heard).toEqual(['2.0.0']);
   });
 
-  it('reads the active dataset through the connection of the application, and has no other to read', async () => {
+  it('reads the installed dictionary through the connection of the application, and has no other to read', async () => {
+    await service.install('default');
     const [active] = await service.installed();
     await expect(service.reader(active)).resolves.toBe(dataSource);
 
@@ -160,14 +142,17 @@ describe('DatasetsService on SQLite', () => {
     await expect(service.onModuleDestroy()).resolves.toBeUndefined();
   });
 
-  it('knows when its datasets last changed as a set: installed, activated or deleted', async () => {
+  it('knows when its datasets last changed as a set: installed, opened or deleted', async () => {
+    await service.install('default');
     const [registered] = await service.installed();
     const installedAt = new Date(registered.createdAt).getTime();
     expect((await service.changedAt())?.getTime()).toBe(installedAt);
 
-    const activatedAt = new Date(installedAt + 60_000);
-    await dataSource.getRepository(Dataset).update({ id: registered.id }, { activated_at: activatedAt });
-    expect(await service.changedAt()).toEqual(activatedAt);
+    const visibilityAt = new Date(installedAt + 60_000);
+    await dataSource
+      .getRepository(Dataset)
+      .update({ id: registered.id }, { visibility_updated_at: visibilityAt });
+    expect(await service.changedAt()).toEqual(visibilityAt);
 
     // a deleted dataset leaves no row: the settings keep when it went
     const removedAt = new Date(installedAt + 120_000);
@@ -178,10 +163,11 @@ describe('DatasetsService on SQLite', () => {
 
     // a value that is no instant is not one
     await dataSource.getRepository(Settings).save({ field: 'dataset_removed_at', value: 'yesterday' });
-    expect(await service.changedAt()).toEqual(activatedAt);
+    expect(await service.changedAt()).toEqual(visibilityAt);
   });
 
   it('tells the listeners of the registry when an import filled a dataset', async () => {
+    await service.install('default');
     let told = 0;
     service.onRegistryChanged(() => {
       told += 1;

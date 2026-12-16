@@ -1,3 +1,4 @@
+import { ApiDatasetQuery } from '../../DatasetsModule/api-dataset-query';
 import { Controller, Get, Param, Req, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -15,6 +16,7 @@ import { FreeDictionaryJsonInterceptor } from './json.interceptor';
 import { validateFreeDictionaryQuery } from './query';
 
 @ApiTags('freedictionaryapi.com compatibility')
+@ApiDatasetQuery()
 @Controller(`${FREE_DICTIONARY_API_PREFIX}/v1`)
 @UseGuards(PublicApiThrottlerGuard)
 @Throttle(PUBLIC_API_THROTTLE)
@@ -24,7 +26,7 @@ export class FreeDictionaryApiController {
 
   @Get('entries/:language/:word')
   @ApiOperation({
-    summary: 'freedictionaryapi.com lookup in the active dataset',
+    summary: 'freedictionaryapi.com lookup in the selected dataset',
     description:
       'Exact spelling. en and all read the English database; other languages and missing spellings return empty entries. Full terms in vocabBloom.',
   })
@@ -59,7 +61,7 @@ export class FreeDictionaryApiController {
   @ApiOperation({
     summary: 'Available headword languages and readable spelling counts',
     description:
-      'English only. Counts include phrases, inflections and alternative-only entry rows in the active dataset, once per readable spelling; unlinked placeholders are excluded.',
+      'English only. Counts include phrases, inflections and alternative-only entry rows in the selected dataset, once per readable spelling; unlinked placeholders are excluded.',
   })
   @ApiQuery({
     name: 'pretty',

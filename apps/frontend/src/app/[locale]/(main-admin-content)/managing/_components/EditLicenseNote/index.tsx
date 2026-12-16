@@ -11,7 +11,7 @@ import styles from './styles.module.scss';
 
 /**
  * The dataset an edit is made in (issue #531): the one the switch of the
- * header names, else the active one (issue #540), given by the page that
+ * header names (issue #540), given by the page that
  * shows the word. The dialogs of the word card read it from here —
  * they open in a portal, the context reaches them all the same.
  */

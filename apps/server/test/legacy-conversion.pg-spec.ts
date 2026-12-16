@@ -52,7 +52,7 @@ describe('operator-run v1 to v2 conversion', () => {
   });
 
   it.each(['namespaces', 'shared'])(
-    'preserves %s data and the active API after a rollback and retry',
+    'preserves %s data and named API access after a rollback and retry',
     async (layout) => {
       const source = await database(true);
       const target = await database();
@@ -178,9 +178,9 @@ describe('operator-run v1 to v2 conversion', () => {
       try {
         await app.init();
         const api = request(app.getHttpServer());
-        const found = await api.get('/api/v1/words/bank').expect(200);
+        const found = await api.get('/api/v1/words/bank?dataset=parent').expect(200);
         expect(found.body.data[0].description).toBe('incoming description');
-        const forms = await api.get('/api/v1/words/bank/forms').expect(200);
+        const forms = await api.get('/api/v1/words/bank/forms?dataset=parent').expect(200);
         expect(forms.body.data).toEqual([expect.objectContaining({ word: 'banks', word_id: 42 })]);
         const user = process.env.ADMIN_USERNAME!;
         const hash = await hashLoginString(user, process.env.ADMIN_PASSWORD!);

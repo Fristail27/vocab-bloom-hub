@@ -110,7 +110,7 @@ test.describe('seo', () => {
     await page.goto('/en/docs/api');
 
     const description = await page.locator('meta[name="description"]').getAttribute('content');
-    expect(description).toMatch(/^The server exposes two surfaces on one host/);
+    expect(description).toMatch(/^Start with GET \/api\/v1\/datasets\./);
     expect(description?.length).toBeLessThanOrEqual(160);
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
       'content',

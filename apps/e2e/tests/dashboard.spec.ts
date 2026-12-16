@@ -23,7 +23,7 @@ test.describe('dashboard', () => {
 
     const nav = page.getByRole('navigation', { name: 'Menu' });
     await nav.getByRole('link', { name: 'History' }).click();
-    await page.waitForURL('**/en/history');
+    await expect(page).toHaveURL('/en/history?dataset=default');
     // soft navigation, and the open page is marked for assistive tech
     await expect(nav.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
   });
@@ -33,7 +33,8 @@ test.describe('dashboard', () => {
       await page.goto('/en');
       await page.getByRole('link', { name: link.name, exact: true }).click();
 
-      await page.waitForURL(`**${link.path}`);
+      const selection = link.path === '/en/managing/datasets' ? '' : '?dataset=default';
+      await expect(page).toHaveURL(link.path + selection);
       await expect(page.getByText('This page could not be found')).toHaveCount(0);
       await expect(page.getByRole('heading').first()).toBeVisible();
     });

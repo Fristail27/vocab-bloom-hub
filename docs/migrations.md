@@ -67,10 +67,10 @@ are reported as unsupported.
    ```
 
 4. Progress and diagnostics go to stderr. After commit, the JSON report lists the source
-   layout, active dataset, registry counts, pinned revisions and verified row counts per
+   layout, legacy active dataset (informational), registry counts, pinned revisions and verified row counts per
    dataset and table. The command checks field values, validates foreign keys and refreshes
    planner statistics on populated dictionary tables before commit. Open the v2 application
-   against the destination, confirm the active dictionary and look up a known word and
+   against the destination, confirm the public dictionary list and look up a known word and
    inflected form. Check a fork with local edits,
    its history and any saved conflict decisions. Set the deployment's `DATABASE_URL` to
    the verified destination when ready.
@@ -164,7 +164,7 @@ On every start on Postgres, before its own connection is opened, the server
 1. reads the `migrations` table to see what has already been applied;
 2. executes every pending shared migration in order inside **one transaction** (TypeORM's
    default `migrationsTransactionMode: "all"`) and records each;
-3. opens the application pool, loads the active registry row and accepts requests.
+3. opens the application pool, loads the registry, which may be empty, and accepts requests.
 
 A failed migration rolls that transaction back — every migration of that start with it, so the
 database stays where the previous version left it — and **the server does not start**: better a

@@ -31,9 +31,9 @@ class Kind(Enum):
 
 
 class CreateSuggestionV1ReqDTO(BaseModel):
-    dataset: str | None = Field(
-        None,
-        description="Installed, publicly open dataset containing the headword and all supplied IDs. Omit to use the active dataset.",
+    dataset: str = Field(
+        ...,
+        description="Installed, publicly open dataset containing the headword and all supplied IDs.",
         max_length=40,
         pattern="^(default|[a-z][a-z0-9_]{1,39})$",
     )
@@ -790,7 +790,6 @@ class PublicDatasetTermsV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -826,7 +825,6 @@ class PublicWordFieldsMetaV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -889,7 +887,6 @@ class Data1(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -936,7 +933,6 @@ class Data3(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1008,7 +1004,6 @@ class PublicSearchDatasetUnavailableV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1165,7 +1160,6 @@ class Data2(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1278,7 +1272,6 @@ class PublicWordDatasetV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1322,7 +1315,6 @@ class Data(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1349,7 +1341,6 @@ class Datum(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1377,7 +1368,6 @@ class PublicSearchDatasetResultV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str

@@ -3,12 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { App } from 'antd';
 import { DatasetT, DatasetsListT } from 'server/types';
 
-const refresh = jest.fn();
+const replace = jest.fn();
 const push = jest.fn();
 let query = new URLSearchParams();
 let pathname = '/en/statistics/issues';
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh, push }),
+  useRouter: () => ({ replace, push }),
   useSearchParams: () => query,
   usePathname: () => pathname,
 }));
@@ -43,7 +43,7 @@ const dataset = (over: Partial<DatasetT>): DatasetT => ({
   attribution_url: null,
   notice: null,
   license_text: null,
-  active: true,
+
   is_default: true,
   created_at: '2026-09-30T10:00:00.000Z',
   imported_at: null,
@@ -52,7 +52,6 @@ const dataset = (over: Partial<DatasetT>): DatasetT => ({
 
 const LIST: DatasetsListT = {
   supported: true,
-  active: 'default',
   datasets: [
     dataset({}),
     dataset({
@@ -61,10 +60,10 @@ const LIST: DatasetsListT = {
       source: 'wiktionary',
       license: 'CC-BY-SA-4.0',
       license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
-      active: false,
+
       is_default: false,
     }),
-    dataset({ name: 'wordnet', installed: false, active: false, is_default: false }),
+    dataset({ name: 'wordnet', installed: false, is_default: false }),
     dataset({
       name: 'my_words',
       title: 'My words',
@@ -72,21 +71,20 @@ const LIST: DatasetsListT = {
       source: 'my_words',
       license: 'House License',
       license_url: 'https://example.org/license',
-      active: false,
+
       is_default: false,
     }),
   ],
 };
 
-const renderSwitch = (list: DatasetsListT | null = LIST) =>
-  render(
-    <App>
-      <EditedDatasetProvider initial={list ?? undefined}>
-        <DatasetSwitch />
-        <EditedDatasetBlock />
-      </EditedDatasetProvider>
-    </App>,
-  );
+const switchView = (list: DatasetsListT | null = LIST, initialChoice?: string) => (
+  <App>
+    <EditedDatasetProvider initialChoice={initialChoice} initial={list ?? undefined}>
+      <DatasetSwitch />
+      <EditedDatasetBlock />
+    </EditedDatasetProvider>
+  </App>
+);
 
 const choose = async (title: string) => {
   const select = screen.getByTestId('dataset-switch');
@@ -97,10 +95,14 @@ const choose = async (title: string) => {
   fireEvent.click(screen.getAllByText(title).find((item) => item.closest('.ant-select-item')) ?? option!);
 };
 
+const renderSwitch = (list: DatasetsListT | null = LIST, initialChoice?: string) =>
+  render(switchView(list, initialChoice));
+
 // The dataset that is edited (issue #540): one switch in the header, the block under it
 describe('the switch of the dataset that is edited', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    pathname = '/en/statistics/issues';
     query = new URLSearchParams();
     document.cookie = 'edited_dataset=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     (EnApi.getStatistics as jest.Mock).mockResolvedValue({ totals: { entries: 1234 } });
@@ -116,12 +118,26 @@ describe('the switch of the dataset that is edited', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('is the active dataset by default, and says what it is', async () => {
-    renderSwitch();
+  it('pins an initial choice and discards local word IDs when switching', async () => {
+    pathname = '/en/managing/edit-word/42';
+    renderSwitch(LIST, 'default');
+    expect(replace).toHaveBeenCalledWith('/en/managing/edit-word/42?dataset=default', { scroll: false });
+    await choose('My words');
+    expect(push).toHaveBeenCalledWith('/en/managing?dataset=my_words');
+  });
+
+  it('does not fall back when a link names a deleted dictionary', () => {
+    query = new URLSearchParams('dataset=gone');
+    renderSwitch(LIST, 'default');
+    expect(screen.getByText('select_dictionary')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('shows the explicitly chosen project dictionary', async () => {
+    renderSwitch(LIST, 'default');
 
     const block = within(screen.getByTestId('edited-dataset'));
     expect(block.getByText('Vocab Bloom Hub English dataset')).toBeInTheDocument();
-    expect(block.getByText('active')).toBeInTheDocument();
     expect(block.getByText('catalog')).toBeInTheDocument();
     expect(block.getByRole('link', { name: 'CC-BY-4.0' })).toHaveAttribute(
       'href',
@@ -133,7 +149,7 @@ describe('the switch of the dataset that is edited', () => {
   });
 
   it('offers the installed datasets only, and keeps the choice in a cookie', async () => {
-    renderSwitch();
+    const view = renderSwitch(LIST, 'default');
 
     const select = screen.getByTestId('dataset-switch');
     fireEvent.mouseDown(select.querySelector('.ant-select-selector') ?? select);
@@ -142,35 +158,30 @@ describe('the switch of the dataset that is edited', () => {
 
     await choose('My words');
     expect(document.cookie).toContain('edited_dataset=my_words');
-    expect(refresh).toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith('/en/statistics/issues?dataset=my_words');
+    query = new URLSearchParams('dataset=my_words');
+    view.rerender(switchView(LIST, 'default'));
     const block = within(screen.getByTestId('edited-dataset'));
     await waitFor(() => expect(block.getByText('own')).toBeInTheDocument());
-    expect(block.getByText('not_served')).toBeInTheDocument();
-    expect(block.getByText(/not_served_note/)).toHaveTextContent('Vocab Bloom Hub English dataset');
     expect(block.getByRole('link', { name: 'House License' })).toBeInTheDocument();
     // the counts are read again, for the dataset that is chosen now
     await waitFor(() => expect(EnApi.getStatistics).toHaveBeenCalledTimes(2));
 
-    // the active one again: no choice is kept
     await choose('Vocab Bloom Hub English dataset');
-    expect(document.cookie).not.toContain('edited_dataset=');
+    expect(document.cookie).toContain('edited_dataset=default');
   });
 
   it('reminds that an edit of a dataset of a public source marks the entry as modified', async () => {
-    document.cookie = 'edited_dataset=wiktionary; path=/';
-    renderSwitch();
+    renderSwitch(LIST, 'wiktionary');
 
     expect(await screen.findByTestId('edited-dataset-modified-note')).toHaveTextContent('English Wiktionary');
   });
 
-  it('falls back to the active dataset when the chosen one is gone', async () => {
-    document.cookie = 'edited_dataset=deleted_one; path=/';
-    renderSwitch();
-
-    await waitFor(() => expect(document.cookie).not.toContain('edited_dataset='));
-    expect(
-      within(screen.getByTestId('edited-dataset')).getByText('Vocab Bloom Hub English dataset'),
-    ).toBeInTheDocument();
+  it('refuses a stale selection without picking another dictionary', async () => {
+    renderSwitch(LIST, 'deleted_one');
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('edited-dataset')).not.toBeInTheDocument();
+    expect(screen.getByText('select_dictionary')).toBeInTheDocument();
   });
 
   it('shows nothing without a session', () => {

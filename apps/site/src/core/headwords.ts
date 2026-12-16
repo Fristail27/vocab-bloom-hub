@@ -1,4 +1,4 @@
-import type { PublicWordsV1ResT } from 'server/types';
+import type { PublicDatasetsV1ResT, PublicWordsV1ResT } from 'server/types';
 
 import { serverApiBase } from './apiBase';
 import { internalApiHeaders } from './internalApi';
@@ -61,35 +61,41 @@ const walkHeadwords = async (deps: HeadwordIndexDepsT): Promise<HeadwordIndexT> 
 
   const words = new Set<string>();
   let lastModified: Date | null = null;
-  let cursor: string | undefined;
-  let retries = 0;
-  for (let page = 0; page < MAX_PAGES;) {
-    const query = new URLSearchParams({ limit: String(PAGE_LIMIT) });
-    if (cursor) query.set('cursor', cursor);
-    const res = await deps.fetch(`${base}/v1/words?${query}`);
-    if (res.status === 429) {
-      retries += 1;
-      if (retries > MAX_429_RETRIES) throw new Error('the list is rate-limited for too long');
-      await deps.sleep(retryAfterMs(res));
-      continue;
+  const inventory = await deps.fetch(`${base}/v1/datasets`);
+  if (!inventory.ok) throw new Error(`GET /v1/datasets answered ${inventory.status}`);
+  const { data: datasets } = (await inventory.json()) as PublicDatasetsV1ResT;
+  for (const { dataset } of datasets) {
+    let cursor: string | undefined;
+    let retries = 0;
+    for (let page = 0; page < MAX_PAGES;) {
+      const query = new URLSearchParams({ limit: String(PAGE_LIMIT), dataset });
+      if (cursor) query.set('cursor', cursor);
+      const res = await deps.fetch(`${base}/v1/words?${query}`);
+      if (res.status === 429) {
+        retries += 1;
+        if (retries > MAX_429_RETRIES) throw new Error('the list is rate-limited for too long');
+        await deps.sleep(retryAfterMs(res));
+        continue;
+      }
+      if (!res.ok) throw new Error(`GET /v1/words answered ${res.status}`);
+      retries = 0;
+      page += 1;
+      const { data, meta } = (await res.json()) as PublicWordsV1ResT;
+      const modified = res.headers.get('last-modified');
+      if (modified) {
+        const date = new Date(modified);
+        if (!Number.isNaN(date.getTime()) && (!lastModified || date > lastModified)) lastModified = date;
+      }
+      for (const entry of data) words.add(entry.word);
+      if (!meta.next_cursor) {
+        cursor = undefined;
+        break;
+      }
+      cursor = meta.next_cursor;
     }
-    if (!res.ok) throw new Error(`GET /v1/words answered ${res.status}`);
-    retries = 0;
-    page += 1;
-    const { data, meta } = (await res.json()) as PublicWordsV1ResT;
-    const modified = res.headers.get('last-modified');
-    if (modified && !lastModified) {
-      const date = new Date(modified);
-      if (!Number.isNaN(date.getTime())) lastModified = date;
-    }
-    for (const entry of data) words.add(entry.word);
-    if (!meta.next_cursor) {
-      if (words.size === 0) throw new Error('the list is empty');
-      return { words: [...words], lastModified, builtAt: deps.now() };
-    }
-    cursor = meta.next_cursor;
+    if (cursor) throw new Error(`the list did not end after ${MAX_PAGES} pages`);
   }
-  throw new Error(`the list did not end after ${MAX_PAGES} pages`);
+  return { words: [...words].sort(), lastModified, builtAt: deps.now() };
 };
 
 export type HeadwordIndexHandleT = {
@@ -126,7 +132,8 @@ export const createHeadwordIndex = (deps: HeadwordIndexDepsT): HeadwordIndexHand
   return {
     async get({ waitMs = 0 } = {}) {
       const now = deps.now();
-      const stale = !index || now - index.builtAt > INDEX_TTL_MS;
+      const stale =
+        !index || now - index.builtAt > (index.words.length ? INDEX_TTL_MS : RETRY_AFTER_FAILURE_MS);
       const backoff = failedAt !== null && now - failedAt < RETRY_AFTER_FAILURE_MS;
       if (stale && !refreshing && !backoff) refreshing = refresh();
       if (!index && refreshing && waitMs > 0) await Promise.race([refreshing, deps.sleep(waitMs)]);

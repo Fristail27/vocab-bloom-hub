@@ -1,4 +1,4 @@
-import { DataSource } from 'typeorm';
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { EnEntry } from '../src/modules/EnModule/entities/en_entry.entity';
 import { EnWord } from '../src/modules/EnModule/entities/en_word.entity';
 import { replaceAlternatives } from '../src/modules/EnModule/utils/entryAlternatives';
@@ -32,6 +32,7 @@ describe('RFC 2229 TCP against the dictionary', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     for (const word of [
       'fixture',
       'fixturesque',
@@ -41,7 +42,7 @@ describe('RFC 2229 TCP against the dictionary', () => {
       'quoted"word',
     ]) {
       const response = await request(app.getHttpServer())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({
           word,
@@ -65,7 +66,7 @@ describe('RFC 2229 TCP against the dictionary', () => {
         });
       if (response.status !== 201) throw new Error(JSON.stringify(response.body));
     }
-    const db = app.get(DataSource);
+    const db = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     await db.getRepository(EnEntry).save({ word: 'fyxture' });
     await replaceAlternatives(db.manager, new Map([['fixture', ['fyxture']]]));
     listener = app.get(DictServerService);
@@ -176,17 +177,13 @@ describe('RFC 2229 TCP against the dictionary', () => {
         .set(auth)
         .send({ is_public: true })
         .expect(200);
-      await request(http).post('/api/en/datasets/dict_fixture/activate').set(auth).expect(200);
-      try {
-        expect(await client.command('DEFINE default fixture')).toContain('Original meaning');
-        expect(await client.command('SHOW DB')).toBe(databases);
-      } finally {
-        await request(http).post('/api/en/datasets/default/activate').set(auth).expect(200);
-      }
+
+      expect(await client.command('DEFINE default fixture')).toContain('Original meaning');
+      expect(await client.command('SHOW DB')).toBe(databases);
     },
   );
   it('rejects oversized match sets instead of returning partial successful results', async () => {
-    const db = app.get(DataSource);
+    const db = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     const entries = Array.from({ length: 1001 }, (_, i) => ({ word: `limit-fixture-${i}` }));
     await db.transaction(async (manager) => {
       // TypeORM reloads inserted rows with an OR expression; keep below SQLite's expression-depth limit.

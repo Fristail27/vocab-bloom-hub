@@ -12,8 +12,8 @@ import { CreateDatasetReqDTO, UpdateDatasetReqDTO } from './dto/DatasetTermsReq.
  * the catalog the code ships with what is installed; a dataset is installed
  * from a file of its source (EnDatasetInstall) and its terms are the
  * catalog's. Next to them, the datasets of the instance's own (issue #540):
- * created empty, under the terms the owner states. Creating, installing,
- * activating and deleting require PostgreSQL — on SQLite they answer
+ * created empty, under the terms the owner states. Creating custom dictionaries, installing other sources
+ * and deleting dictionaries require PostgreSQL — on SQLite they answer
  * 409 `datasets_not_supported`.
  */
 @ApiTags('Datasets')
@@ -72,13 +72,6 @@ export class DatasetsController {
   @UseGuards(AdminGuard)
   async visibility(@Param('name') name: string, @Body() body: DatasetVisibilityReqDTO): Promise<DatasetT> {
     return this.datasetsService.setVisibility(name, body.is_public);
-  }
-
-  @Post(':name/activate')
-  @HttpCode(200)
-  @UseGuards(AdminGuard)
-  async activate(@Param('name') name: string): Promise<DatasetT> {
-    return this.datasetsService.activate(name);
   }
 
   @Delete(':name')

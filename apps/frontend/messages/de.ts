@@ -265,12 +265,6 @@ export default {
       'Diese Änderung kann nicht zurückgenommen werden: Sie ist im Ausgelieferten nicht mehr sichtbar oder ihre Werte wurden nie aufgezeichnet',
     [ErrorCodes.change_outdated]:
       'Der Datensatz wurde nach dieser Änderung erneut bearbeitet oder existiert nicht mehr: Nehmen Sie zuerst die späteren Änderungen zurück',
-    [ErrorCodes.dataset_is_closed]: 'Öffnen Sie das Dataset vor der Aktivierung',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'Das aktive Dataset muss öffentlich bleiben: Aktivieren Sie zuerst ein anderes offenes Dataset',
-    [ErrorCodes.dataset_is_active]:
-      'Der aktive Datensatz kann nicht gelöscht werden – aktivieren Sie zuerst einen anderen',
-    [ErrorCodes.dataset_is_default]: 'Der Standarddatensatz kann nicht gelöscht werden',
     [ErrorCodes.datasets_busy]: 'Eine andere Datensatz-Operation läuft – versuchen Sie es gleich noch einmal',
     [ErrorCodes.dataset_source_mismatch]:
       'Die Daten stammen aus einer anderen Quelle als die dieses Datensatzes. Datensätze werden nie gemischt: Importieren Sie in einen eigenen Datensatz',
@@ -282,19 +276,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Wörterbuch auswählen, erstellen oder importieren',
     switch: 'Der bearbeitete Datensatz',
     switch_prefix: 'Bearbeitung:',
     block: 'Der bearbeitete Datensatz',
     editing: 'Sie bearbeiten',
-    active: 'aktiv',
-    not_served: 'nicht ausgeliefert',
     own: 'eigener',
     catalog: 'aus dem Katalog',
     source: 'Quelle',
     license: 'Lizenz',
     entries: 'Einträge',
-    not_served_note:
-      'Die API und die Website liefern „{active}“ aus. Was Sie hier ändern, ist auf dem Reiter dieses Datensatzes einer Wortseite öffentlich und wird vollständig ausgeliefert, sobald Sie ihn aktivieren.',
     public_source_note:
       'Eine Bearbeitung von „{title}“ markiert den Eintrag als geändert: Seinen Lesern wird angezeigt, welche Einträge von dem abweichen, was die Quelle veröffentlicht hat.',
   },
@@ -462,8 +453,7 @@ export default {
       'Was auf dieser Instanz getan wurde, das Neueste zuerst: Importe, Einstellungen, Wechsel des Datensatzes, Entscheidungen über Meldungen. Zeilen, die älter als AUDIT_RETENTION_DAYS (standardmäßig 90) sind, werden gelöscht. Änderungen am Wörterbuch stehen auf dem anderen Tab; solche aus der Zeit vor dem Änderungsverlauf bleiben hier, bis sie ablaufen.',
     tab_edits: 'Änderungen am Wörterbuch',
     tab_events: 'Ereignisse der Instanz',
-    intro_edits:
-      'Alles, was in den Einträgen des aktiven Datensatzes geändert wurde, das Neueste zuerst, mit den Werten davor und danach. Dieser Verlauf ist Teil der Daten: Er wird dauerhaft aufbewahrt und mit einem Export weitergegeben.',
+    intro_edits: 'Änderungen des gewählten Wörterbuchs, neueste zuerst. Exporte enthalten den Verlauf.',
     col_time: 'Wann',
     col_action: 'Aktion',
     col_entity: 'Was',
@@ -563,17 +553,13 @@ export default {
     closed: '„{name}“ ist jetzt geschlossen',
     visibility_hint:
       'Das Schließen verbirgt das Dataset vor öffentlichen Lesern. Die Daten bleiben für den Administrator verfügbar.',
-    visibility_active_hint:
-      'Das aktive Dataset muss öffentlich bleiben. Aktivieren Sie zuerst ein anderes offenes Dataset.',
-    visibility_closed_hint: 'Dieses Dataset ist geschlossen. Öffnen Sie es vor der Aktivierung.',
+    visibility_closed_hint: 'Nur Administratoren sehen dieses Wörterbuch.',
 
     intro:
-      'Die Wörterbuch-Datensätze, die diese Instanz halten kann. Jeder hat seine eigenen Einträge und steht unter der Lizenz seiner Quelle; genau einer ist aktiv – ihn liefern die API und die Website aus. Datensätze werden nie gemischt.',
+      'Wörterbuch installieren oder erstellen. Jede Anfrage benennt ein Wörterbuch. Für jedes öffentliche Wörterbuch gilt seine eigene Lizenz.',
     public_note:
       'Nur offene Datasets sind öffentlich: {method} liest jedes unter seiner eigenen Lizenz. Neue Datasets und Forks sind zunächst geschlossen.',
-    not_supported:
-      'Diese SQLite-Instanz enthält den Standarddatensatz. Für die Installation, Aktivierung und Löschung weiterer Datensätze ist PostgreSQL erforderlich.',
-    status_active: 'aktiv',
+    not_supported: 'SQLite unterstützt nur das Projektwörterbuch. Weitere Wörterbücher erfordern PostgreSQL.',
     status_installed: 'installiert',
     status_not_installed: 'nicht installiert',
     label_source: 'Quelle',
@@ -595,13 +581,10 @@ export default {
     share_alike: 'Share-Alike',
     size: '{entries} Einträge · {senses} Bedeutungen · etwa {size} in der Datenbank',
     never: 'nie',
-    activate: 'Aktivieren',
-    activate_confirm: '„{name}“ statt des aktuellen Datensatzes ausliefern? API und Website wechseln sofort.',
     delete: 'Löschen',
     delete_confirm:
       '„{name}“ mit allen Einträgen und Ihren Änderungen darin löschen? Das lässt sich nicht rückgängig machen.',
     cancel: 'Abbrechen',
-    activated: '„{name}“ ist jetzt der aktive Datensatz',
     deleted: 'Der Datensatz wurde gelöscht',
     how_to_install: 'So wird installiert',
     update: 'Aus neuerer Datei aktualisieren',
@@ -614,7 +597,7 @@ export default {
     import_title: 'In „{name}“ importieren',
     export_title: '„{name}“ exportieren',
     about_default:
-      'Der Datensatz des Projekts: von Sprachmodellen erzeugte Einträge mit CEFR-Niveaus und Übersetzungen in sieben Sprachen. Jede Instanz beginnt mit ihm; geladen und aktualisiert wird er auf der Importseite.',
+      'Das Projektwörterbuch enthält generierte Einträge, GER-Stufen und Übersetzungen in sieben Sprachen.',
     about_wiktionary:
       'Das englische Wiktionary, geschrieben von seiner Community: der größte der Datensätze, mit Aussprache, Wortformen, Synonymen und Übersetzungen als einzelne Wörter.',
     about_opengloss:
@@ -654,16 +637,11 @@ export default {
       'Hängen Sie das Heruntergeladene unten an, so wie es ist: nicht entpacken, nicht umbenennen. Klicken Sie auf „Starten“.',
     step_version:
       'Die Version des Datensatzes wird aus der Datei gelesen: der Tag, an dem der Auszug erstellt wurde, die Ausgabe der Veröffentlichung.',
-    step_wait:
-      'Der Server konvertiert die Datei und importiert sie in einen eigenen Datensatz – etwa {minutes} Min. Der aktive Datensatz wird währenddessen weiter ausgeliefert; lassen Sie diese Seite geöffnet.',
-    step_wait_update:
-      'Der Server konvertiert die Datei und aktualisiert den Datensatz – etwa {minutes} Min. Der aktive Datensatz wird währenddessen weiter ausgeliefert; lassen Sie diese Seite geöffnet.',
-    step_activate:
-      'Wenn es fertig ist, klicken Sie auf der Karte des Datensatzes auf „Aktivieren“. Bis dahin ändert sich für Leser nichts.',
+    step_wait: 'Diese Seite während des Imports geöffnet lassen (ca. {minutes} Min.).',
+    step_wait_update: 'Diese Seite während des Imports geöffnet lassen (ca. {minutes} Min.).',
     terms_title: 'Lizenz und Namensnennung',
     terms_license: 'Die Daten stehen unter',
-    terms_served:
-      'Solange der Datensatz aktiv ist, tragen die API, die Wortseiten und die Exporte dieser Instanz diese Bedingungen.',
+    terms_served: 'Diese Bedingungen gelten für die API, Wortseiten und Exporte.',
     terms_attribution: 'Wer die Daten zeigt, muss diese Zeile zeigen:',
     terms_share_alike:
       'Eine Share-Alike-Lizenz: Alles, was aus den Daten entsteht – ein Produkt, ein Export, ein korrigierter Eintrag –, muss unter derselben Lizenz bleiben.',
@@ -690,14 +668,14 @@ export default {
     close: 'Schließen',
     uploading: 'Datei wird hochgeladen…',
     converting: 'Quelle wird konvertiert…',
-    done: 'Der Datensatz ist installiert. Aktivieren Sie ihn, um ihn auszuliefern.',
+    done: 'Wörterbuch installiert. Sichtbarkeit prüfen.',
     done_update: 'Der Datensatz ist aktualisiert.',
     done_summary: 'Ersetzt: {updated} · hinzugefügt: {added} · mit Ihren Änderungen behalten: {kept}',
     too_large: 'Die Datei ist größer, als der Server annimmt',
     // the datasets of the instance's own (issue #540)
     own_title: 'Datensätze dieser Instanz',
     own_intro:
-      'Ein eigenes Wörterbuch neben denen des Katalogs: leer angelegt unter der Lizenz Ihrer Wahl, gefüllt, indem Sie es als bearbeiteten Datensatz wählen oder importieren, ausgeliefert, sobald Sie es aktivieren. Seine Quelle in der API ist sein Name.',
+      'Lizenz wählen und ein leeres Wörterbuch erstellen. Wörter hinzufügen oder importieren und das Wörterbuch freigeben.',
     own_empty: 'Noch kein eigener Datensatz',
     own_create_button: 'Datensatz anlegen',
     own_create_title: 'Ein neuer Datensatz dieser Instanz',
@@ -1257,7 +1235,7 @@ export default {
     param_desc_word:
       'Schreibweise; Wortgruppen dürfen Leerzeichen enthalten. freedictionaryapi.com unterscheidet Groß- und Kleinschreibung.',
     param_desc_dataset:
-      'Name eines öffentlichen Datensatzes. Ohne Auswahl wird der aktive durchsucht; unbekannte oder geschlossene Ziele liefern 404 ohne Ersatz.',
+      'Name eines öffentlichen Wörterbuchs. Unbekannte oder geschlossene Wörterbücher liefern 404.',
     param_desc_words:
       'Schreibweisen von Stichwörtern, 1 bis 50, kommagetrennt; jede wie beim Nachschlagen abgeglichen',
     param_desc_id: 'Numerische ID des Eintrags',

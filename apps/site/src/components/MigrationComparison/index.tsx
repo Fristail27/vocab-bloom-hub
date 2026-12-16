@@ -218,12 +218,6 @@ export const MigrationComparison = ({ service }: { service: ComparisonServiceT }
                   >
                     <p>
                       <code>{group.dataset}</code> · {t('group_status', { status: group.status })}
-                      {group.active && (
-                        <>
-                          {' '}
-                          · <small>{t('active')}</small>
-                        </>
-                      )}
                     </p>
                     <TermsPopover label={t('terms')} closeLabel={t('close')} terms={group.terms} />
                     {json(group.body)}

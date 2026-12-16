@@ -16,6 +16,7 @@ process.env.ADMIN_PASSWORD ??= 'fixture-password';
 
 import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import { DatasetsService } from '../../src/modules/DatasetsModule/datasets.service';
 import { AppModule } from '../../src/modules/AppModule/app.module';
 import { AllExceptionsFilter } from '../../src/core/filters/all-exceptions.filter';
 import { PublicOpenApiService } from '../../src/modules/PublicApiModule/public-openapi.service';
@@ -73,11 +74,12 @@ const main = async () => {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
   await app.listen(0, '127.0.0.1');
+  await app.get(DatasetsService).install('default');
   app.get(PublicOpenApiService).attach(app);
   const url = await app.getUrl();
 
   for (const word of FIXTURE_WORDS) {
-    const res = await fetch(`${url}/api/en/add/word`, {
+    const res = await fetch(`${url}/api/en/add/word?dataset=default`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(word),

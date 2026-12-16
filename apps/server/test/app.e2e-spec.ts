@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -15,6 +16,7 @@ describe('App (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterEach(async () => {
@@ -26,7 +28,7 @@ describe('App (e2e)', () => {
   });
 
   it('protected routes respond with 401 without a token', () => {
-    return request(app.getHttpServer()).get('/api/en/check-word/run').expect(401);
+    return request(app.getHttpServer()).get('/api/en/check-word/run?dataset=default').expect(401);
   });
 
   it('unknown routes respond with 404', () => {

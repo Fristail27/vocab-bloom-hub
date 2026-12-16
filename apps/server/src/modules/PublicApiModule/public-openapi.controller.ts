@@ -2,7 +2,7 @@ import { Controller, Get, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiOperation, ApiTags, type OpenAPIObject } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { PublicOpenApiService } from './public-openapi.service';
-import { PublicCacheInterceptor } from './public-cache.interceptor';
+import { PublicContractCacheInterceptor } from './public-cache.interceptor';
 import { PublicApiThrottlerGuard } from '../../core/guards/public-api-throttler.guard';
 import { PUBLIC_API_PREFIX, PUBLIC_API_THROTTLE } from '../../core/utils/public-api';
 
@@ -11,7 +11,7 @@ import { PUBLIC_API_PREFIX, PUBLIC_API_THROTTLE } from '../../core/utils/public-
 @Controller(`${PUBLIC_API_PREFIX}/openapi.json`)
 @UseGuards(PublicApiThrottlerGuard)
 @Throttle(PUBLIC_API_THROTTLE)
-@UseInterceptors(PublicCacheInterceptor)
+@UseInterceptors(PublicContractCacheInterceptor)
 export class PublicOpenApiController {
   constructor(private readonly publicOpenApiService: PublicOpenApiService) {}
 

@@ -84,7 +84,7 @@ export class MetricsService implements OnModuleDestroy {
 
   readonly dictionarySize = new Gauge({
     name: 'vbh_dictionary_size',
-    help: 'Rows served by the dictionary, by kind (entries, words, phrases, meanings, ...)',
+    help: 'Rows across installed dictionaries, by kind (entries, words, phrases, meanings, ...)',
     labelNames: ['kind'] as const,
     registers: [this.registry],
     collect: async () => this.refreshDictionarySize(),
@@ -175,8 +175,14 @@ export class MetricsService implements OnModuleDestroy {
 
   private async refreshDictionarySize(): Promise<void> {
     if (Date.now() - this.dictionarySizeFetchedAt < DICTIONARY_METRICS_TTL_MS) return;
-    const { totals } = await this.statistics.getStatistics();
-    for (const [kind, value] of Object.entries(totals)) this.dictionarySize.set({ kind }, value);
+    const { datasets } = await this.statistics.getDatasetsStatistics();
+    const counts = new Map<string, number>();
+    for (const { totals } of datasets) {
+      if (!totals) continue;
+      for (const [kind, value] of Object.entries(totals)) counts.set(kind, (counts.get(kind) ?? 0) + value);
+    }
+    this.dictionarySize.reset();
+    for (const [kind, value] of counts) this.dictionarySize.set({ kind }, value);
     this.dictionarySizeFetchedAt = Date.now();
   }
 

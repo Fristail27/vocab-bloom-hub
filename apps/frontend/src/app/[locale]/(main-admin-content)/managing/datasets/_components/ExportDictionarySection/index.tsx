@@ -58,7 +58,7 @@ export const ExportDictionarySection: React.FC<ExportDictionarySectionP> = ({ da
   const downloadAndSaveFile = async (exportId: string) => {
     setStatusMessage(t('en_downloading_file'));
 
-    const result = await EnApi.downloadExportedFile(exportId, (loaded, total) => {
+    const result = await EnApi.downloadExportedFile(exportId, dataset?.name, (loaded, total) => {
       if (total <= 0) return;
       const downloadPart = Math.min(1, loaded / total) * (100 - SERVER_PROGRESS_MAX);
       setPercents(Number((SERVER_PROGRESS_MAX + downloadPart).toFixed(2)));

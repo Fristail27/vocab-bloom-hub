@@ -19,7 +19,6 @@ export function ownDataset(name = 'study', title = 'Study dictionary'): DatasetT
     title,
     own: true,
     installed: true,
-    active: false,
     is_default: false,
     is_public: false,
     source: name,
@@ -39,7 +38,6 @@ export function ownDataset(name = 'study', title = 'Study dictionary'): DatasetT
 export function datasetList(supported = true): DatasetsListT {
   return {
     supported,
-    active: 'default',
     datasets: [
       ...DATASET_CATALOG.map((entry): DatasetT => ({
         ...ownDataset(entry.name, entry.title),
@@ -48,7 +46,6 @@ export function datasetList(supported = true): DatasetsListT {
         installed: supported
           ? ['default', 'opengloss', 'wordnet'].includes(entry.name)
           : entry.name === 'default',
-        active: entry.name === 'default',
         is_default: entry.name === 'default',
         is_public: entry.name === 'default',
         license: entry.license.spdx ?? entry.license.name,

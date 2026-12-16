@@ -24,13 +24,13 @@ const result: EnDatasetsStatisticsT = {
   read_at: '2026-10-19T12:00:00Z',
   datasets: [
     {
-      dataset: { name: 'mine', title: 'My dictionary', version: '2', active: false, is_public: false },
+      dataset: { name: 'mine', title: 'My dictionary', version: '2', is_public: false },
       totals,
       error: null,
       updating: true,
     },
     {
-      dataset: { name: 'default', title: 'Active dictionary', version: null, active: true, is_public: true },
+      dataset: { name: 'default', title: 'Active dictionary', version: null, is_public: true },
       totals: null,
       error: 'statistics_unavailable',
       updating: false,
@@ -58,7 +58,7 @@ it('keeps per-dataset counts, errors, status and explicit navigation together', 
   const failed = within(screen.getByRole('region', { name: 'Active dictionary' }));
   expect(failed.getByText('statistics_unavailable')).toBeInTheDocument();
   expect(failed.queryByText('0')).not.toBeInTheDocument();
-  expect(failed.getByText('status_active')).toBeInTheDocument();
+  expect(failed.queryByText('status_active')).not.toBeInTheDocument();
 });
 
 it('shows loading and empty results, and refreshes an unavailable overview', async () => {

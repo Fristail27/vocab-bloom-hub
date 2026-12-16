@@ -28,6 +28,8 @@ test('search announces loading, results, empty results and errors without moving
   await expect(announcement).toHaveAttribute('aria-atomic', 'true');
   await expect(form).toHaveAttribute('aria-busy', 'false');
   await input.fill('run');
+  // Enter can submit only after the public dictionary list has loaded.
+  await expect(button).toBeEnabled();
   await input.press('Enter');
   await expect(announcement).toHaveText('Searching…');
   await expect(form).toHaveAttribute('aria-busy', 'true');
@@ -91,6 +93,7 @@ test('Arabic search keeps RTL and announces localized singular and dual counts',
   const input = page.getByRole('searchbox');
   await expect(page.getByRole('status')).toBeEmpty();
   await input.fill('run');
+  await expect(page.getByRole('button', { name: 'بحث', exact: true })).toBeEnabled();
   await input.press('Enter');
   await expect(page.getByRole('status')).toHaveText('تُعرض نتيجتان.');
   await expect(input).toBeFocused();
@@ -101,7 +104,7 @@ test('Arabic search keeps RTL and announces localized singular and dual counts',
 });
 
 test('a restored search announces its result after loading', async ({ page }) => {
-  await page.goto('/en/word?q=sprint');
+  await page.goto('/en/word?q=sprint&dataset=default');
   await expect(page.getByRole('searchbox')).toHaveValue('sprint');
   await expect(page.getByRole('status')).toHaveText('1 result shown.');
 });

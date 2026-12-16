@@ -146,12 +146,12 @@ responde `503` enquanto a importação decorre e `200` ao terminar; depois inici
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # o dicionário responde
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # o dicionário responde
 
 # busca: os verbetes correspondentes a um termo, a melhor correspondência primeiro
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # o mesmo com significados, exemplos e traduções
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

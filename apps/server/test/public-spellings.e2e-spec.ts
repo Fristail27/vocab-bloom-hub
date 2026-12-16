@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -31,7 +32,7 @@ describe('headwords that differ by case (e2e)', () => {
     forms: object[] = [],
   ) => {
     const res = await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send({
         word,
@@ -59,7 +60,7 @@ describe('headwords that differ by case (e2e)', () => {
   const read = async (spelling: string, part = '') =>
     (
       await request(server())
-        .get(`/api/v1/words/${encodeURIComponent(spelling)}${part}`)
+        .get(`/api/v1/words/${encodeURIComponent(spelling)}${part}?dataset=default`)
         .expect(200)
     ).body as PublicHeadwordV1ResT;
 
@@ -74,6 +75,7 @@ describe('headwords that differ by case (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     await add('polish', EnPartOfSpeechE.verb, 'to make smooth and shiny', [
       { word: 'polished', form_of_word: EnWordFormsE.past_simple, area_variant: EnAreaVariantsE.common },
@@ -131,11 +133,12 @@ describe('headwords that differ by case (e2e)', () => {
 
     await request(server())
       .patch(`/api/en/common-info/${ids['Polish noun']}`)
+      .query({ dataset: 'default' })
       .set(auth)
       .send({ description: 'the language spoken in Poland' })
       .expect(200);
 
-    const upper = await request(server()).get('/api/v1/words/Polish/history').expect(200);
+    const upper = await request(server()).get('/api/v1/words/Polish/history?dataset=default').expect(200);
     expect(upper.body.meta).toEqual({ word: 'Polish', count: 2, variants: ['polish'] });
     expect(
       upper.body.data.map((change: { word: string; action: string }) => [change.word, change.action]),
@@ -144,7 +147,7 @@ describe('headwords that differ by case (e2e)', () => {
       ['Polish', 'create'],
     ]);
     // the history of "polish" knows nothing of the edit of "Polish"
-    const lower = await request(server()).get('/api/v1/words/polish/history').expect(200);
+    const lower = await request(server()).get('/api/v1/words/polish/history?dataset=default').expect(200);
     expect(
       lower.body.data.map((change: { word: string; part_of_speech: string; action: string }) => [
         change.word,
@@ -159,7 +162,7 @@ describe('headwords that differ by case (e2e)', () => {
 
   it('answers a batch by the words it names, once each', async () => {
     const batch = await request(server())
-      .post('/api/v1/words/batch')
+      .post('/api/v1/words/batch?dataset=default')
       .send({ words: ['Polish', 'polish', ' polish ', 'Lantern', 'lantern', 'Nothing'] })
       .expect(200);
     expect(batch.body.data.map((item: { word: string; count: number }) => [item.word, item.count])).toEqual([
@@ -171,7 +174,7 @@ describe('headwords that differ by case (e2e)', () => {
   });
 
   it('answers 404 for a spelling that names nothing, whatever its case', async () => {
-    await request(server()).get('/api/v1/words/Polis').expect(404);
-    await request(server()).get('/api/v1/words/polis/history').expect(404);
+    await request(server()).get('/api/v1/words/Polis?dataset=default').expect(404);
+    await request(server()).get('/api/v1/words/polis/history?dataset=default').expect(404);
   });
 });

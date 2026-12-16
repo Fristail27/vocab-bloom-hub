@@ -1,3 +1,5 @@
+import { useEditedDataset } from '@/components/EditedDataset';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import React from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,6 +18,7 @@ type FoundWordP = {
 const { Text } = Typography;
 
 export const FoundWord: React.FC<FoundWordP> = ({ w, onDeleted }) => {
+  const { edited } = useEditedDataset();
   const locale = useLocale();
   const tErr = useTranslations('errors');
   const t = useTranslations('en_managing_words');
@@ -64,7 +67,10 @@ export const FoundWord: React.FC<FoundWordP> = ({ w, onDeleted }) => {
 
       <div className={styles.buttons}>
         {/* client-side navigation (issues #348, #405): an antd href button reloads the document */}
-        <Link href={`/${locale}/managing/edit-word/${w.id}`} aria-label={manageT('edit_word')}>
+        <Link
+          href={datasetHref(`/${locale}/managing/edit-word/${w.id}`, edited?.name)}
+          aria-label={manageT('edit_word')}
+        >
           <Button type="primary">
             <EditOutlined />
           </Button>

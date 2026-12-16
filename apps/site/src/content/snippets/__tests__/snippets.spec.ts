@@ -32,7 +32,7 @@ describe('the snippet request', () => {
   it('fills the sample path params in and carries the body of a write', () => {
     expect(bySlug('get-words-word-meanings')).toMatchObject({
       method: 'GET',
-      url: 'https://x.example/api/v1/words/run/meanings',
+      url: 'https://x.example/api/v1/words/run/meanings?dataset=default',
       path: '/api/v1/words/run/meanings',
       origin: 'https://x.example',
       body: null,
@@ -102,7 +102,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.antonyms('run');",
         'console.log(data.map((link) => link.word));',
       ].join('\n'),
@@ -111,7 +111,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.antonyms("run")',
         'print([link.word for link in answer.data])',
       ].join('\n'),
@@ -153,7 +153,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.synonyms('run');",
         'console.log(data.map((link) => link.word));',
       ].join('\n'),
@@ -162,7 +162,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.synonyms("run")',
         'print([link.word for link in answer.data])',
       ].join('\n'),
@@ -204,7 +204,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.translations('run');",
         'const first = data.meaning_translations[0];',
         'console.log(first?.title, first?.language);',
@@ -214,7 +214,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.translations("run")',
         'first = answer.data.meaning_translations[0] if answer.data.meaning_translations else None',
         'print(first.title if first else None, first.language.value if first else None)',
@@ -257,7 +257,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         'const document = await client.openapi();',
         'const info = document.info;',
         "if (info && typeof info === 'object' && 'version' in info) {",
@@ -269,7 +269,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'document = client.openapi()',
         'print(document["info"]["version"])',
       ].join('\n'),
@@ -298,7 +298,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.forms('run');",
         'for (const form of data) {',
         '  console.log(form.word, form.form_of_word);',
@@ -309,7 +309,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.forms("run")',
         'for form in answer.data:',
         '    print(form.word, form.form_of_word.value)',
@@ -345,10 +345,10 @@ describe('the exact text', () => {
   });
 
   it.each([
-    ['get-meta', 'https://x.example/api/v1/meta', 'Get', []],
+    ['get-meta', 'https://x.example/api/v1/meta?dataset=default', 'Get', []],
     [
       'post-words-batch',
-      'https://x.example/api/v1/words/batch',
+      'https://x.example/api/v1/words/batch?dataset=default',
       'Post',
       [
         "request['Content-Type'] = 'application/json'",
@@ -397,7 +397,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         'const { data } = await client.random();',
         'console.log(data.word);',
       ].join('\n'),
@@ -406,7 +406,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.random()',
         'print(answer.data.word)',
       ].join('\n'),
@@ -416,7 +416,7 @@ describe('the exact text', () => {
       spec,
     );
     expect(planRequest(endpoint, {})).toMatchObject({ method: 'GET', path: '/v1/random', query: '' });
-    expect(bySlug('get-random').url).toBe('https://x.example/api/v1/random');
+    expect(bySlug('get-random').url).toBe('https://x.example/api/v1/random?dataset=default');
   });
 
   it('random SDK examples use the supplied instance origin', () => {
@@ -429,10 +429,10 @@ describe('the exact text', () => {
   });
 
   it.each([
-    ['get-meta', 'https://x.example/api/v1/meta', ['            .GET()']],
+    ['get-meta', 'https://x.example/api/v1/meta?dataset=default', ['            .GET()']],
     [
       'post-words-batch',
-      'https://x.example/api/v1/words/batch',
+      'https://x.example/api/v1/words/batch?dataset=default',
       [
         '            .header("Content-Type", "application/json")',
         String.raw`            .POST(HttpRequest.BodyPublishers.ofString("{\"words\":[\"run\",\"walk\",\"nonexistentword\"]}"))`,
@@ -480,7 +480,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data, meta } = await client.wordsBatch(['run', 'walk', 'nonexistentword']);",
         'console.log(data.map((item) => item.word), meta.not_found);',
       ].join('\n'),
@@ -489,7 +489,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.words_batch(["run", "walk", "nonexistentword"])',
         'print([item.word for item in answer.data], answer.meta.not_found)',
       ].join('\n'),
@@ -527,7 +527,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         'const { data } = await client.wordById(1);',
         'console.log(data.word, data.part_of_speech);',
       ].join('\n'),
@@ -536,7 +536,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.word_by_id(1)',
         'print(answer.data.word, answer.data.part_of_speech.value)',
       ].join('\n'),
@@ -580,7 +580,7 @@ describe('the exact text', () => {
         'fn main() -> Result<(), Box<dyn std::error::Error>> {',
         '    let client = Client::new();',
         '    let answer: Value = client',
-        '        .get(r#"https://x.example/api/v1/meta"#)',
+        '        .get(r#"https://x.example/api/v1/meta?dataset=default"#)',
         '        .send()?',
         '        .error_for_status()?',
         '        .json()?;',
@@ -603,7 +603,7 @@ describe('the exact text', () => {
         '    let client = Client::new();',
         '    let body: Value = serde_json::from_str(r#"{"words":["run","walk","nonexistentword"]}"#)?;',
         '    let answer: Value = client',
-        '        .post(r#"https://x.example/api/v1/words/batch"#)',
+        '        .post(r#"https://x.example/api/v1/words/batch?dataset=default"#)',
         '        .json(&body)',
         '        .send()?',
         '        .error_for_status()?',
@@ -633,7 +633,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.word('run');",
         'console.log(data[0]?.meanings?.[0]?.definition);',
       ].join('\n'),
@@ -642,7 +642,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.word("run")',
         'first = answer.data[0] if answer.data else None',
         'print(first.meanings[0].definition if first and first.meanings else None)',
@@ -684,7 +684,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.words({ word_level: ['A1'] });",
         'console.log(data.slice(0, 5).map((entry) => entry.word));',
         '',
@@ -698,7 +698,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.words(word_level=["A1"])',
         'print([entry.word for entry in answer.data[:5]])',
         '',
@@ -735,8 +735,9 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         'const { data } = await client.suggest({',
+        "  dataset: 'default',",
         "  headword: 'run',",
         "  message: 'Please check the definition of this word.'",
         '});',
@@ -747,8 +748,9 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.suggest(**{',
+        '  "dataset": "default",',
         '  "headword": "run",',
         '  "message": "Please check the definition of this word."',
         '})',
@@ -787,7 +789,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.meanings('run');",
         'console.log(data[0]?.definition);',
       ].join('\n'),
@@ -796,7 +798,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.meanings("run")',
         'print(answer.data[0].definition if answer.data else None)',
       ].join('\n'),
@@ -819,7 +821,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data } = await client.searchDetailed({ search: 'run', with_meanings: true });",
         'const first = data[0];',
         'console.log(first?.part_of_speech, first?.meanings?.[0]?.title);',
@@ -829,7 +831,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.search_detailed("run", with_meanings=True)',
         'first = answer.data[0] if answer.data else None',
         'print(',
@@ -848,7 +850,7 @@ describe('the exact text', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data, meta } = await client.search({ search: 'run' });",
         'console.log(meta.fuzzy, data[0]?.word);',
       ].join('\n'),
@@ -857,7 +859,7 @@ describe('the exact text', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.search("run")',
         'print(answer.meta.fuzzy, answer.data[0].word if answer.data else None)',
       ].join('\n'),
@@ -866,17 +868,17 @@ describe('the exact text', () => {
 
   it('curl: a bare GET, a POST with the JSON body', () => {
     expect(render('curl', 'get-words-word-meanings')).toBe(
-      "curl 'https://x.example/api/v1/words/run/meanings'",
+      "curl 'https://x.example/api/v1/words/run/meanings?dataset=default'",
     );
     expect(render('curl', 'post-words-batch')).toBe(
-      'curl -X POST \'https://x.example/api/v1/words/batch\' \\\n  -H \'Content-Type: application/json\' \\\n  -d \'{"words":["run","walk","nonexistentword"]}\'',
+      'curl -X POST \'https://x.example/api/v1/words/batch?dataset=default\' \\\n  -H \'Content-Type: application/json\' \\\n  -d \'{"words":["run","walk","nonexistentword"]}\'',
     );
   });
 
   it('JavaScript: fetch with a JSON body on a write', () => {
     expect(render('javascript', 'get-meta')).toBe(
       [
-        "const res = await fetch('https://x.example/api/v1/meta');",
+        "const res = await fetch('https://x.example/api/v1/meta?dataset=default');",
         'if (!res.ok) throw new Error(`HTTP ${res.status}`);',
         'const answer = await res.json();',
       ].join('\n'),
@@ -891,30 +893,38 @@ describe('the exact text', () => {
       [
         'import requests',
         '',
-        'res = requests.get("https://x.example/api/v1/meta")',
+        'res = requests.get("https://x.example/api/v1/meta?dataset=default")',
         'res.raise_for_status()',
         'answer = res.json()',
       ].join('\n'),
     );
     expect(render('python', 'post-words-batch')).toContain(
-      'requests.post("https://x.example/api/v1/words/batch", json={\n  "words": ["run", "walk", "nonexistentword"]\n})',
+      'requests.post("https://x.example/api/v1/words/batch?dataset=default", json={\n  "words": ["run", "walk", "nonexistentword"]\n})',
     );
   });
 
   it('Go and PHP: the standard clients', () => {
-    expect(render('go', 'get-meta')).toContain('resp, err := http.Get("https://x.example/api/v1/meta")');
-    expect(render('go', 'post-words-batch')).toContain(
-      'http.Post("https://x.example/api/v1/words/batch", "application/json", strings.NewReader(`{"words":["run","walk","nonexistentword"]}`))',
+    expect(render('go', 'get-meta')).toContain(
+      'resp, err := http.Get("https://x.example/api/v1/meta?dataset=default")',
     );
-    expect(render('php', 'get-meta')).toContain("$ch = curl_init('https://x.example/api/v1/meta');");
+    expect(render('go', 'post-words-batch')).toContain(
+      'http.Post("https://x.example/api/v1/words/batch?dataset=default", "application/json", strings.NewReader(`{"words":["run","walk","nonexistentword"]}`))',
+    );
+    expect(render('php', 'get-meta')).toContain(
+      "$ch = curl_init('https://x.example/api/v1/meta?dataset=default');",
+    );
     expect(render('php', 'post-words-batch')).toContain(
       "CURLOPT_POSTFIELDS => json_encode([\n      'words' => ['run', 'walk', 'nonexistentword']\n    ]),",
     );
   });
 
   it('the SDK tabs of the first endpoint use the origin as base URL', () => {
-    expect(render('sdk-node', 'get-meta')).toContain("new VocabBloomClient({ baseUrl: 'https://x.example' })");
-    expect(render('sdk-python', 'get-meta')).toContain('VocabBloomClient("https://x.example")');
+    expect(render('sdk-node', 'get-meta')).toContain(
+      "new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' })",
+    );
+    expect(render('sdk-python', 'get-meta')).toContain(
+      'VocabBloomClient("https://x.example", dataset="default")',
+    );
   });
 });
 
@@ -924,7 +934,7 @@ describe('the SDK snippets of the reads of every dataset (issue #528)', () => {
       [
         "import { VocabBloomClient } from '@vocab-bloom-hub/client';",
         '',
-        "const client = new VocabBloomClient({ baseUrl: 'https://x.example' });",
+        "const client = new VocabBloomClient({ baseUrl: 'https://x.example', dataset: 'default' });",
         "const { data, meta } = await client.wordDatasets('run');",
         'console.log(`${meta.found} of ${meta.datasets} datasets hold the word`);',
         'for (const group of data) {',
@@ -946,7 +956,7 @@ describe('the SDK snippets of the reads of every dataset (issue #528)', () => {
       [
         'from vocab_bloom_hub import VocabBloomClient',
         '',
-        'client = VocabBloomClient("https://x.example")',
+        'client = VocabBloomClient("https://x.example", dataset="default")',
         'answer = client.word_datasets("run")',
         'print(f"{answer.meta.found} of {answer.meta.datasets} datasets hold the word")',
         'for group in answer.data:',

@@ -257,7 +257,7 @@ GET /api/v1/search/semantic?query=A%20scientist%20who%20studies%20birds&dataset=
 ```
 
 `query` is trimmed and limited to 1–1,000 characters. `limit` is 1–20 (default 10).
-Omitting `dataset` selects the active public dataset. Unknown or closed targets return 404
+`dataset` is required for a search. Unknown or closed targets return 404
 before inference. One query costs one unit of the existing shared public API rate budget.
 Semantic requests are additionally capped at two concurrent requests per server process,
 with no queue. Model calls share a 10-second deadline, and database statements have a

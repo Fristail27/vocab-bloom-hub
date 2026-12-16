@@ -55,13 +55,15 @@ export const seedWord = async (
   word: string,
   overrides: Record<string, unknown> = {},
 ): Promise<number> => {
-  const addRes = await request.post(`${API_URL}/en/add/word`, { data: wordPayload(word, overrides) });
+  const addRes = await request.post(`${API_URL}/en/add/word?dataset=default`, {
+    data: wordPayload(word, overrides),
+  });
   if (!addRes.ok()) {
     throw new Error(`Seeding "${word}" failed with ${addRes.status()}: ${await addRes.text()}`);
   }
 
   // The add endpoint echoes the payload back without an id — resolve it
-  const checkRes = await request.get(`${API_URL}/en/check-word/${word}?partOfSpeech=verb`);
+  const checkRes = await request.get(`${API_URL}/en/check-word/${word}?partOfSpeech=verb&dataset=default`);
   const check = (await checkRes.json()) as { hasWord?: boolean; id?: number };
   if (!checkRes.ok() || !check.hasWord || typeof check.id !== 'number') {
     throw new Error(`Could not resolve the id of the seeded word "${word}": ${JSON.stringify(check)}`);

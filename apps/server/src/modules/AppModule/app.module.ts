@@ -1,5 +1,3 @@
-import { withRequestDefault } from '../../core/utils/active-dataset';
-import type { Request, Response, NextFunction } from 'express';
 import { DictModule } from '../DictModule/dict.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -75,12 +73,6 @@ export class AppModule implements NestModule {
     consumer.apply(apiSurfaceMiddleware).forRoutes('*');
     // Reconciliation publication drains existing requests before updating the dictionary.
     consumer.apply(switchGateMiddleware(this.datasets.gate)).forRoutes('*');
-    // A concurrent activation affects requests starting after it commits.
-    consumer
-      .apply((_req: Request, _res: Response, next: NextFunction) =>
-        withRequestDefault(this.datasets.getActive(), next),
-      )
-      .forRoutes('*');
     consumer.apply(datasetScopeMiddleware(this.datasets)).forRoutes('*');
   }
 }

@@ -98,10 +98,12 @@ pg('separate semantic API with a local fixture model', () => {
     await prepareDatabase();
     ds = await new DataSource({ type: 'postgres', url: url.toString(), entities: DB_ENTITIES }).initialize();
     enableDictionaryScope(ds);
-    await ds.transaction(async (em) => {
+    const defaultId = await ds.transaction(async (em) => {
       const root = await em.save(Dataset, { name: 'default', ...OWN_DATASET_PROVENANCE });
       await bindTemplate(em, root.id, 'default');
+      return root.id;
     });
+    ds = dictionaryConnection(ds, defaultId);
     await ds.query('CREATE SCHEMA vector_extension');
     await ds.query('CREATE EXTENSION vector WITH SCHEMA vector_extension');
     await ds.manager.insert(EnEmbeddingProfile, { ...profile, id: profileId });
@@ -188,8 +190,8 @@ pg('separate semantic API with a local fixture model', () => {
     const status = await api().get(`${endpoint}/status`).expect(200);
     expect(status.body).toEqual({ data: { enabled: false } });
     expect(status.headers['cache-control']).toBe('no-store');
-    await api().get(endpoint).query({ query: 'birds' }).expect(404);
-    await api().get('/api/v1/search').query({ search: 'ornithologist' }).expect(200);
+    await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(404);
+    await api().get('/api/v1/search').query({ dataset: 'default', search: 'ornithologist' }).expect(200);
     expect(calls).toHaveLength(0);
   });
   it('returns matching senses with exact input filtering, public provenance and deterministic ranking', async () => {
@@ -206,7 +208,7 @@ pg('separate semantic API with a local fixture model', () => {
     });
     const response = await api()
       .get(endpoint)
-      .query({ query: 'учёный, изучающий птиц', limit: 20 })
+      .query({ dataset: 'default', query: 'учёный, изучающий птиц', limit: 20 })
       .expect(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body.data.map((r: { word: { word: string } }) => r.word.word)).toEqual([
@@ -370,34 +372,41 @@ pg('separate semantic API with a local fixture model', () => {
   });
   it('fails explicitly for missing compatible vectors, incompatible models and offline inference', async () => {
     process.env.EMBEDDINGS_REVISION = 'c'.repeat(64);
-    const absent = await api().get(endpoint).query({ query: 'birds' }).expect(503);
+    const absent = await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(503);
     expect(absent.body.message).toBe('semantic_vectors_unavailable');
     expect(calls).toHaveLength(0);
     process.env.EMBEDDINGS_REVISION = profile.revision;
     modelMismatch = true;
-    const mismatch = await api().get(endpoint).query({ query: 'birds' }).expect(503);
+    const mismatch = await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(503);
     expect(mismatch.body.message).toBe('semantic_model_incompatible');
     modelMismatch = false;
     modelFailure = true;
-    const failed = await api().get(endpoint).query({ query: 'birds' }).expect(503);
+    const failed = await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(503);
     expect(failed.body.message).toBe('semantic_model_unavailable');
-    await api().get('/api/v1/search').query({ search: 'ornithologist' }).expect(200);
+    await api().get('/api/v1/search').query({ dataset: 'default', search: 'ornithologist' }).expect(200);
   });
   it('shares the existing public rate budget', async () => {
     process.env.PUBLIC_API_RATE_LIMIT = '1/60';
     await api()
       .get('/api/v1/search')
       .set('X-Forwarded-For', '198.51.100.42')
-      .query({ search: 'bird' })
+      .query({ dataset: 'default', search: 'bird' })
       .expect(200);
-    await api().get(endpoint).set('X-Forwarded-For', '198.51.100.42').query({ query: 'birds' }).expect(429);
+    await api()
+      .get(endpoint)
+      .set('X-Forwarded-For', '198.51.100.42')
+      .query({ dataset: 'default', query: 'birds' })
+      .expect(429);
     expect(calls).toHaveLength(0);
     process.env.PUBLIC_API_RATE_LIMIT = '1000/60';
   });
   it('excludes edited and suggested inputs, restores exact reverts, and cascades deleted meanings', async () => {
     const meaning = await seed(ds, 'lifecycle', [1, 0, 0]);
     const current = async (expected: boolean) => {
-      const response = await api().get(endpoint).query({ query: 'birds', limit: 20 }).expect(200);
+      const response = await api()
+        .get(endpoint)
+        .query({ dataset: 'default', query: 'birds', limit: 20 })
+        .expect(200);
       expect(response.body.data.some((row: { meaning: { id: number } }) => row.meaning.id === meaning.id)).toBe(
         expected,
       );
@@ -411,11 +420,16 @@ pg('separate semantic API with a local fixture model', () => {
         where: { headword: 'lifecycle' },
         order: { id: 'DESC' },
       });
-      await api().post(`/api/en/changes/${change.id}/revert`).set(auth).expect(200);
+      await api()
+        .post(`/api/en/changes/${change.id}/revert`)
+        .query({ dataset: 'default' })
+        .set(auth)
+        .expect(200);
     };
     await current(true);
     await api()
       .patch('/api/en/word/meaning')
+      .query({ dataset: 'default' })
       .set(auth)
       .send({ id: meaning.id, title: 'Changed title' })
       .expect(200);
@@ -425,6 +439,7 @@ pg('separate semantic API with a local fixture model', () => {
     // These fields are not in the model input and must not invalidate a usable vector.
     await api()
       .patch('/api/en/word/meaning')
+      .query({ dataset: 'default' })
       .set(auth)
       .send({ id: meaning.id, examples: ['An example.'] })
       .expect(200);
@@ -432,6 +447,7 @@ pg('separate semantic API with a local fixture model', () => {
     const suggestion = await api()
       .post('/api/v1/suggestions')
       .send({
+        dataset: 'default',
         headword: 'lifecycle',
         kind: 'edit',
         edits: [
@@ -439,7 +455,11 @@ pg('separate semantic API with a local fixture model', () => {
         ],
       })
       .expect(201);
-    await api().post(`/api/en/suggestions/${suggestion.body.data.id}/apply`).set(auth).expect(201);
+    await api()
+      .post(`/api/en/suggestions/${suggestion.body.data.id}/apply`)
+      .query({ dataset: 'default' })
+      .set(auth)
+      .expect(201);
     await current(false);
     await revertLast();
     await current(true);
@@ -452,7 +472,11 @@ pg('separate semantic API with a local fixture model', () => {
     await current(false);
     await ds.manager.update(EnWord, meaning.word.id, { part_of_speech: EnPartOfSpeechE.noun });
     await current(true);
-    await api().delete(`/api/en/word/meaning/${meaning.id}`).set(auth).expect(200);
+    await api()
+      .delete(`/api/en/word/meaning/${meaning.id}`)
+      .query({ dataset: 'default' })
+      .set(auth)
+      .expect(200);
     expect(await ds.manager.countBy(EnMeaningEmbedding, { meaning_id: meaning.id })).toBe(0);
     await revertLast();
     // Deletion discards derived data; restoring text never invents a missing vector.
@@ -478,13 +502,16 @@ pg('separate semantic API with a local fixture model', () => {
     try {
       process.env.EMBEDDINGS_REVISION = next.revision;
       servingRevision = next.revision;
-      const response = await api().get(endpoint).query({ query: 'birds', limit: 20 }).expect(200);
+      const response = await api()
+        .get(endpoint)
+        .query({ dataset: 'default', query: 'birds', limit: 20 })
+        .expect(200);
       expect(response.body.meta.profile_id).toBe(id);
       expect(response.body.data).toHaveLength(1);
       expect(response.body.data[0].score).toBeCloseTo(0);
       process.env.EMBEDDINGS_REVISION = 'c'.repeat(64);
       calls.length = 0;
-      await api().get(endpoint).query({ query: 'birds' }).expect(503);
+      await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(503);
       expect(calls).toHaveLength(0);
     } finally {
       process.env.EMBEDDINGS_REVISION = profile.revision;
@@ -497,17 +524,17 @@ pg('separate semantic API with a local fixture model', () => {
       for (const enabled of ['false', 'true']) {
         process.env.SEMANTIC_SEARCH_ENABLED = enabled;
         await api().get('/api/ready').expect(200);
-        await api().get('/api/v1/search').query({ search: 'ornithologist' }).expect(200);
+        await api().get('/api/v1/search').query({ dataset: 'default', search: 'ornithologist' }).expect(200);
         const response = await api()
           .get(endpoint)
-          .query({ query: 'birds' })
+          .query({ dataset: 'default', query: 'birds' })
           .expect(enabled === 'true' ? 503 : 404);
         expect(response.body.message).toBe(
           enabled === 'true' ? 'semantic_storage_unavailable' : 'semantic_search_disabled',
         );
       }
       process.env.EMBEDDINGS_REVISION = '';
-      const unconfigured = await api().get(endpoint).query({ query: 'birds' }).expect(503);
+      const unconfigured = await api().get(endpoint).query({ dataset: 'default', query: 'birds' }).expect(503);
       expect(unconfigured.body.message).toBe('semantic_search_unconfigured');
       expect(calls).toHaveLength(0);
     } finally {

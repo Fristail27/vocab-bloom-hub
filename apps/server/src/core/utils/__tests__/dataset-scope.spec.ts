@@ -1,7 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { isDatasetScopedPath } from '../../../modules/DatasetsModule/dataset-scope.middleware';
-import { setActiveDataset } from '../active-dataset';
 import {
   currentDatasetName,
   currentDatasetScope,
@@ -24,11 +23,10 @@ describe('dataset scope', () => {
   const active = { target, manager: 'the active manager' } as unknown as Repository<object>;
   const application = { manager: 'the application manager' } as unknown as DataSource;
 
-  it('answers the active dataset outside of a scope', () => {
-    setActiveDataset({ id: 1, name: 'default', source: 'vocab-bloom-hub' });
+  it('rejects a missing dataset identity outside a scope', () => {
     expect(currentDatasetScope()).toBeNull();
-    expect(currentDatasetName()).toBe('default');
-    expect(currentDatasetSource()).toBe('vocab-bloom-hub');
+    expect(currentDatasetName).toThrow();
+    expect(currentDatasetSource).toThrow();
     expect(scoped(active)).toBe(active);
     expect(scopedDataSource(application)).toBe(application);
     expect(scopedManager(application.manager)).toBe(application.manager);

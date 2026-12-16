@@ -155,7 +155,7 @@ const SAMPLE_BY_NAME: Record<string, unknown> = {
   search: 'run',
   word: 'run',
   words: ['run', 'walk', 'nonexistentword'],
-  // every instance holds the default dataset
+  // Example only. Replace it with a name from GET /v1/datasets.
   dataset: 'default',
   id: 1,
   cursor: 'eyJ3IjoicnVuIn0',

@@ -302,9 +302,8 @@ export default {
     search_placeholder: 'Una palabra o una frase…',
     search_label: 'Buscar en el diccionario',
     search_datasets: 'Diccionarios',
-    search_dataset_hint:
-      'Selecciona hasta {count} diccionarios. Sin selección, se busca en el diccionario activo.',
-    search_active_dataset: 'Diccionario activo (predeterminado)',
+    search_dataset_hint: 'Elige de 1 a {count} diccionarios.',
+    search_no_datasets: 'No hay diccionarios públicos',
     search_partial: 'No se pudo buscar en algunos diccionarios.',
     search_group_unavailable: 'No se pudo buscar en este diccionario. Inténtalo de nuevo.',
     search_retry: 'Reintentar',

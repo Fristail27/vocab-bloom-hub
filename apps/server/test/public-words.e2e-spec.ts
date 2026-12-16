@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -76,7 +77,11 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
   // the add endpoint echoes the request back with the id of the created entry
   const addWord = async (body: object): Promise<number> => {
-    const res = await request(server()).post('/api/en/add/word').set(auth).send(body).expect(201);
+    const res = await request(server())
+      .post('/api/en/add/word?dataset=default')
+      .set(auth)
+      .send(body)
+      .expect(201);
     return (res.body as { id: number }).id;
   };
 
@@ -97,6 +102,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     // insertion order fixes the ids the (word, id) ordering below relies on:
     // sprint, run (verb) + its two forms, run (noun), abandon, "put up with"
@@ -184,7 +190,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
   describe('GET /api/v1/words/{word}', () => {
     it('answers every entry of the headword without auth, ordered by part of speech', async () => {
-      const res = await request(server()).get('/api/v1/words/run').expect(200);
+      const res = await request(server()).get('/api/v1/words/run?dataset=default').expect(200);
       expect(res.headers['x-api-version']).toBe('1');
       const body = res.body as PublicHeadwordV1ResT;
       expect(body.meta).toEqual({ word: 'run', count: 2, variants: [] });
@@ -226,39 +232,39 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('resolves an inflected form to its base entry, case-insensitively', async () => {
-      const res = await request(server()).get('/api/v1/words/RAN').expect(200);
+      const res = await request(server()).get('/api/v1/words/RAN?dataset=default').expect(200);
       const body = res.body as PublicHeadwordV1ResT;
       expect(body.meta).toEqual({ word: 'ran', count: 1, variants: [] });
       expect(body.data[0]).toMatchObject({ id: ids.runVerb, word: 'run' });
     });
 
     it('finds phrases by their URL-encoded spelling', async () => {
-      const res = await request(server()).get('/api/v1/words/put%20up%20with').expect(200);
+      const res = await request(server()).get('/api/v1/words/put%20up%20with?dataset=default').expect(200);
       expect((res.body as PublicHeadwordV1ResT).data[0]).toMatchObject({ id: ids.phrase, word: 'put up with' });
     });
 
     it('answers 404 in the public error shape for an unknown headword', async () => {
-      const res = await request(server()).get('/api/v1/words/nope').expect(404);
+      const res = await request(server()).get('/api/v1/words/nope?dataset=default').expect(404);
       expect(res.headers['x-api-version']).toBe('1');
       expectPublicError(res.body, 404, 'word_doesnt_found');
-      await request(server()).get('/api/v1/words/%20').expect(404);
+      await request(server()).get('/api/v1/words/%20?dataset=default').expect(404);
     });
 
     it('rejects a headword longer than the column instead of running the lookup (issue #345)', async () => {
       const oversized = 'x'.repeat(129);
-      const res = await request(server()).get(`/api/v1/words/${oversized}`).expect(400);
+      const res = await request(server()).get(`/api/v1/words/${oversized}?dataset=default`).expect(400);
       expectPublicError(res.body, 400);
       expect(res.body.message).toContain('128');
-      await request(server()).get(`/api/v1/words/${oversized}/meanings`).expect(400);
-      await request(server()).get(`/api/v1/words/${oversized}/translations`).expect(400);
-      await request(server()).get(`/api/v1/words/${oversized}/forms`).expect(400);
+      await request(server()).get(`/api/v1/words/${oversized}/meanings?dataset=default`).expect(400);
+      await request(server()).get(`/api/v1/words/${oversized}/translations?dataset=default`).expect(400);
+      await request(server()).get(`/api/v1/words/${oversized}/forms?dataset=default`).expect(400);
     });
   });
 
   describe('POST /api/v1/words/batch', () => {
     it('answers many headwords in request order, collapsing duplicates and case, with a not-found list', async () => {
       const res = await request(server())
-        .post('/api/v1/words/batch')
+        .post('/api/v1/words/batch?dataset=default')
         .send({ words: ['Run', 'nope', 'put up with', 'RAN', 'run', ' sprint ', 'zzz'] })
         .expect(200);
       expect(res.headers['x-api-version']).toBe('1');
@@ -272,7 +278,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
         ['sprint', 1, [ids.sprint]],
       ]);
       // the entries are the full projection of the single lookup
-      const single = (await request(server()).get('/api/v1/words/run').expect(200))
+      const single = (await request(server()).get('/api/v1/words/run?dataset=default').expect(200))
         .body as PublicHeadwordV1ResT;
       expect(body.data[0].entries).toEqual(single.data);
       // a POST read carries no caching directives (Express still stamps its own ETag)
@@ -282,7 +288,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
     it('answers an empty list, not 404, when nothing is found', async () => {
       const res = await request(server())
-        .post('/api/v1/words/batch')
+        .post('/api/v1/words/batch?dataset=default')
         .send({ words: ['nope'] })
         .expect(200);
       expect(res.body).toEqual({ data: [], meta: { count: 0, not_found: ['nope'] } });
@@ -290,7 +296,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
     it('rejects an empty, oversized or non-string batch and unknown fields', async () => {
       const reject = async (body: object) => {
-        const res = await request(server()).post('/api/v1/words/batch').send(body).expect(400);
+        const res = await request(server()).post('/api/v1/words/batch?dataset=default').send(body).expect(400);
         expectPublicError(res.body, 400);
       };
       await reject({ words: [] });
@@ -308,16 +314,20 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       process.env.PUBLIC_API_RATE_LIMIT = '2/60';
       const ip = { 'X-Forwarded-For': '203.0.113.97' };
       const words = Array.from({ length: 50 }, (_, i) => `word${i}`);
-      await request(server()).post('/api/v1/words/batch').set(ip).send({ words }).expect(200);
-      await request(server()).post('/api/v1/words/batch').set(ip).send({ words }).expect(200);
-      const limited = await request(server()).post('/api/v1/words/batch').set(ip).send({ words }).expect(429);
+      await request(server()).post('/api/v1/words/batch?dataset=default').set(ip).send({ words }).expect(200);
+      await request(server()).post('/api/v1/words/batch?dataset=default').set(ip).send({ words }).expect(200);
+      const limited = await request(server())
+        .post('/api/v1/words/batch?dataset=default')
+        .set(ip)
+        .send({ words })
+        .expect(429);
       expectPublicError(limited.body, 429, 'too_many_requests');
     });
   });
 
   describe('GET /api/v1/words/{word}/meanings, /translations, /forms', () => {
     it('flattens the meanings of every entry, each naming its entry', async () => {
-      const res = await request(server()).get('/api/v1/words/run/meanings').expect(200);
+      const res = await request(server()).get('/api/v1/words/run/meanings?dataset=default').expect(200);
       const body = res.body as PublicHeadwordMeaningsV1ResT;
       expect(body.meta).toEqual({ word: 'run', count: 2, variants: [] });
       expect(body.data.map((m) => [m.title, m.word_id, m.part_of_speech])).toEqual([
@@ -335,7 +345,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('lists the forms with the entry they belong to', async () => {
-      const res = await request(server()).get('/api/v1/words/run/forms').expect(200);
+      const res = await request(server()).get('/api/v1/words/run/forms?dataset=default').expect(200);
       const body = res.body as PublicHeadwordFormsV1ResT;
       expect(body.data).toEqual([
         expect.objectContaining({
@@ -349,7 +359,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('lists short and per-meaning translations, filterable by language', async () => {
-      const res = await request(server()).get('/api/v1/words/run/translations').expect(200);
+      const res = await request(server()).get('/api/v1/words/run/translations?dataset=default').expect(200);
       const body = res.body as PublicHeadwordTranslationsV1ResT;
       expect(body.meta).toEqual({ word: 'run', count: 2, variants: [] });
       expect(body.data.short_translations).toEqual([
@@ -364,15 +374,19 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       });
 
       // one language, or several as a repeated key (issue #410)
-      const ru = await request(server()).get('/api/v1/words/run/translations?language=ru').expect(200);
+      const ru = await request(server())
+        .get('/api/v1/words/run/translations?language=ru&dataset=default')
+        .expect(200);
       expect((ru.body as PublicHeadwordTranslationsV1ResT).data.meaning_translations).toHaveLength(2);
       expect((ru.body as PublicHeadwordTranslationsV1ResT).data.short_translations).toHaveLength(1);
-      const es = await request(server()).get('/api/v1/words/run/translations?language=es').expect(200);
+      const es = await request(server())
+        .get('/api/v1/words/run/translations?language=es&dataset=default')
+        .expect(200);
       const esBody = es.body as PublicHeadwordTranslationsV1ResT;
       expect(esBody.data.meaning_translations.map((t) => [t.title, t.language])).toEqual([['correr', 'es']]);
       expect(esBody.data.short_translations.map((t) => t.description)).toEqual(['correr']);
       const both = await request(server())
-        .get('/api/v1/words/run/translations?language=ru&language=es')
+        .get('/api/v1/words/run/translations?language=ru&language=es&dataset=default')
         .expect(200);
       expect((both.body as PublicHeadwordTranslationsV1ResT).data.meaning_translations).toHaveLength(3);
       // the detailed search filters the joined translations the same way
@@ -380,12 +394,15 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
         .get(
           '/api/v1/search/detailed?search=run&with_meanings=true&with_translations=true&translation_languages=es',
         )
+        .query({ dataset: 'default' })
         .expect(200);
       const found = (detailed.body.data as PublicWordV1T[]).find((w) => w.id === ids.runVerb)!;
       expect(found.meanings.flatMap((m) => m.translations.map((t) => t.language))).toEqual(['es']);
       expect(found.short_translations.map((t) => t.language)).toEqual(['es']);
 
-      const bad = await request(server()).get('/api/v1/words/run/translations?language=xx').expect(400);
+      const bad = await request(server())
+        .get('/api/v1/words/run/translations?language=xx&dataset=default')
+        .expect(400);
       expectPublicError(bad.body, 400);
     });
   });
@@ -394,10 +411,10 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
   describe('GET /api/v1/words/{word}/synonyms, /antonyms (issue #403)', () => {
     it('lists the linked headwords per meaning, naming the meaning and the entry', async () => {
-      const res = await request(server()).get('/api/v1/words/RUN/synonyms').expect(200);
+      const res = await request(server()).get('/api/v1/words/RUN/synonyms?dataset=default').expect(200);
       const body = res.body as PublicHeadwordLinksV1ResT;
       expect(body.meta).toEqual({ word: 'run', count: 2, variants: [] });
-      const meanings = (await request(server()).get('/api/v1/words/run/meanings').expect(200))
+      const meanings = (await request(server()).get('/api/v1/words/run/meanings?dataset=default').expect(200))
         .body as PublicHeadwordMeaningsV1ResT;
       const moveFast = meanings.data.find((m) => m.title === 'to move fast')!;
       expect(body.data).toEqual([
@@ -416,27 +433,33 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
         },
       ]);
       // an inflected form resolves to its base entry here too
-      expect((await request(server()).get('/api/v1/words/ran/synonyms').expect(200)).body.data).toHaveLength(1);
+      expect(
+        (await request(server()).get('/api/v1/words/ran/synonyms?dataset=default').expect(200)).body.data,
+      ).toHaveLength(1);
 
-      const antonyms = (await request(server()).get('/api/v1/words/abandon/antonyms').expect(200))
-        .body as PublicHeadwordLinksV1ResT;
+      const antonyms = (
+        await request(server()).get('/api/v1/words/abandon/antonyms?dataset=default').expect(200)
+      ).body as PublicHeadwordLinksV1ResT;
       expect(antonyms.meta).toEqual({ word: 'abandon', count: 1, variants: [] });
       expect(antonyms.data).toEqual([
         expect.objectContaining({ word: 'run', word_id: ids.abandon, part_of_speech: EnPartOfSpeechE.verb }),
       ]);
       // a headword without links answers an empty list, not 404
-      expect((await request(server()).get('/api/v1/words/run/antonyms').expect(200)).body.data).toEqual([]);
+      expect(
+        (await request(server()).get('/api/v1/words/run/antonyms?dataset=default').expect(200)).body.data,
+      ).toEqual([]);
       // an unknown headword is 404 like every headword read
-      await request(server()).get('/api/v1/words/nope/synonyms').expect(404);
+      await request(server()).get('/api/v1/words/nope/synonyms?dataset=default').expect(404);
       await request(server())
         .get(`/api/v1/words/${'x'.repeat(129)}/antonyms`)
+        .query({ dataset: 'default' })
         .expect(400);
     });
   });
 
   describe('GET /api/v1/words/id/{id}', () => {
     it('answers the entry in the { data } envelope', async () => {
-      const res = await request(server()).get(`/api/v1/words/id/${ids.runNoun}`).expect(200);
+      const res = await request(server()).get(`/api/v1/words/id/${ids.runNoun}?dataset=default`).expect(200);
       expect(res.headers['x-api-version']).toBe('1');
       expect((res.body as PublicWordV1ResT).data).toMatchObject({
         id: ids.runNoun,
@@ -447,9 +470,9 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('rejects a non-numeric id and reports an unknown one as 404', async () => {
-      const bad = await request(server()).get('/api/v1/words/id/abc').expect(400);
+      const bad = await request(server()).get('/api/v1/words/id/abc?dataset=default').expect(400);
       expectPublicError(bad.body, 400);
-      const missing = await request(server()).get('/api/v1/words/id/999999').expect(404);
+      const missing = await request(server()).get('/api/v1/words/id/999999?dataset=default').expect(404);
       expectPublicError(missing.body, 404, 'word_doesnt_found');
     });
   });
@@ -459,7 +482,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
   describe('GET /api/v1/words', () => {
     const list = (query = '') =>
       request(server())
-        .get(`/api/v1/words${query}`)
+        .get(`/api/v1/words${query}${query ? '&' : '?'}dataset=default`)
         .expect(200)
         .then((res) => res.body as PublicWordsV1ResT);
     const keys = (body: PublicWordsV1ResT) => body.data.map((w) => `${w.word}:${w.part_of_speech}`);
@@ -500,10 +523,10 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       // the same filters, in another order of the query string: the next page
       expect(keys(await list(`?part_of_speech=verb&cursor=${cursor}&limit=2`))).toEqual(['sprint:verb']);
       // other filters: the cursor names a position in another listing
-      const foreign = await request(server()).get(`/api/v1/words?cursor=${cursor}`).expect(400);
+      const foreign = await request(server()).get(`/api/v1/words?cursor=${cursor}&dataset=default`).expect(400);
       expectPublicError(foreign.body, 400, 'invalid_cursor');
       const narrowed = await request(server())
-        .get(`/api/v1/words?part_of_speech=verb&word_level=B2&cursor=${cursor}`)
+        .get(`/api/v1/words?part_of_speech=verb&word_level=B2&cursor=${cursor}&dataset=default`)
         .expect(400);
       expectPublicError(narrowed.body, 400, 'invalid_cursor');
       // nothing after `cursor=` is no cursor
@@ -531,12 +554,16 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
         expect(keys(await list('?search=wh'))).toEqual(['When it comes to ...:grammar_pattern']);
         expect(keys(await list('?search=WHEN%20IT'))).toEqual(['When it comes to ...:grammar_pattern']);
         // the headword read and the search find it by the lower-case spelling, and answer the stored one
-        const read = await request(server()).get('/api/v1/words/when%20it%20comes%20to%20...').expect(200);
+        const read = await request(server())
+          .get('/api/v1/words/when%20it%20comes%20to%20...?dataset=default')
+          .expect(200);
         expect((read.body as PublicHeadwordV1ResT).data[0].word).toBe('When it comes to ...');
-        const found = await request(server()).get('/api/v1/search?search=when%20it').expect(200);
+        const found = await request(server())
+          .get('/api/v1/search?search=when%20it&dataset=default')
+          .expect(200);
         expect((found.body as PublicSearchV1ResT).data.map((w) => w.word)).toEqual(['When it comes to ...']);
       } finally {
-        await request(server()).delete(`/api/en/${id}`).set(auth).expect(200);
+        await request(server()).delete(`/api/en/${id}?dataset=default`).set(auth).expect(200);
       }
     });
 
@@ -561,14 +588,15 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       expect(keys(await list('?is_obsolete=true'))).toEqual([]);
       expect(keys(await list('?is_obsolete=false&search=sp'))).toEqual(['sprint:verb']);
       // the same filters drive the random draw
-      const random = await request(server()).get('/api/v1/random?search=aba').expect(200);
+      const random = await request(server()).get('/api/v1/random?search=aba&dataset=default').expect(200);
       expect((random.body as PublicWordV1ResT).data.word).toBe('abandon');
-      await request(server()).get('/api/v1/random?search=zzz').expect(404);
+      await request(server()).get('/api/v1/random?search=zzz&dataset=default').expect(404);
       // validated like every filter
       await request(server())
         .get(`/api/v1/words?search=${'x'.repeat(129)}`)
+        .query({ dataset: 'default' })
         .expect(400);
-      await request(server()).get('/api/v1/words?is_obsolete=maybe').expect(400);
+      await request(server()).get('/api/v1/words?is_obsolete=maybe&dataset=default').expect(400);
     });
 
     it('filters by category over the array column', async () => {
@@ -595,14 +623,16 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('rejects a foreign cursor, unknown filter values, unknown keys and an out-of-range limit', async () => {
-      const cursor = await request(server()).get('/api/v1/words?cursor=not-a-cursor').expect(400);
+      const cursor = await request(server())
+        .get('/api/v1/words?cursor=not-a-cursor&dataset=default')
+        .expect(400);
       expectPublicError(cursor.body, 400, 'invalid_cursor');
-      const value = await request(server()).get('/api/v1/words?word_level=Z9').expect(400);
+      const value = await request(server()).get('/api/v1/words?word_level=Z9&dataset=default').expect(400);
       expectPublicError(value.body, 400);
       expect((value.body as { message: string }).message).toContain('word_level');
-      const key = await request(server()).get('/api/v1/words?page=2').expect(400);
+      const key = await request(server()).get('/api/v1/words?page=2&dataset=default').expect(400);
       expectPublicError(key.body, 400);
-      const limit = await request(server()).get('/api/v1/words?limit=500').expect(400);
+      const limit = await request(server()).get('/api/v1/words?limit=500&dataset=default').expect(400);
       expectPublicError(limit.body, 400);
     });
   });
@@ -611,17 +641,21 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
   describe('GET /api/v1/random', () => {
     it('answers a base-form entry matching the filters', async () => {
-      const res = await request(server()).get('/api/v1/random').expect(200);
+      const res = await request(server()).get('/api/v1/random?dataset=default').expect(200);
       expect(res.headers['x-api-version']).toBe('1');
       const word = (res.body as PublicWordV1ResT).data;
       expect(word.form_of_word).toBe(EnWordFormsE.base_form);
       expect(word.meanings.length).toBeGreaterThan(0);
 
       for (let i = 0; i < 5; i += 1) {
-        const noun = await request(server()).get('/api/v1/random?part_of_speech=noun').expect(200);
+        const noun = await request(server())
+          .get('/api/v1/random?part_of_speech=noun&dataset=default')
+          .expect(200);
         expect((noun.body as PublicWordV1ResT).data).toMatchObject({ id: ids.runNoun, word: 'run' });
       }
-      const past = await request(server()).get('/api/v1/random?form_of_word=past_simple').expect(200);
+      const past = await request(server())
+        .get('/api/v1/random?form_of_word=past_simple&dataset=default')
+        .expect(200);
       expect((past.body as PublicWordV1ResT).data).toMatchObject({ word: 'ran' });
     });
 
@@ -634,7 +668,9 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       const draw = async (fraction: number): Promise<number> => {
         const random = jest.spyOn(Math, 'random').mockReturnValue(fraction);
         try {
-          const res = await request(server()).get('/api/v1/random?word_level=B1&word_level=B2').expect(200);
+          const res = await request(server())
+            .get('/api/v1/random?word_level=B1&word_level=B2&dataset=default')
+            .expect(200);
           return (res.body as PublicWordV1ResT).data.id;
         } finally {
           random.mockRestore();
@@ -649,9 +685,9 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
     });
 
     it('answers 404 when nothing matches', async () => {
-      const res = await request(server()).get('/api/v1/random?word_level=A2').expect(404);
+      const res = await request(server()).get('/api/v1/random?word_level=A2&dataset=default').expect(404);
       expectPublicError(res.body, 404, 'word_doesnt_found');
-      const bad = await request(server()).get('/api/v1/random?part_of_speech=nope').expect(400);
+      const bad = await request(server()).get('/api/v1/random?part_of_speech=nope&dataset=default').expect(400);
       expectPublicError(bad.body, 400);
     });
   });
@@ -660,7 +696,7 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
   describe('GET /api/v1/meta', () => {
     it('reports the versions, the data license and the counts', async () => {
-      const res = await request(server()).get('/api/v1/meta').expect(200);
+      const res = await request(server()).get('/api/v1/meta?dataset=default').expect(200);
       expect(res.headers['x-api-version']).toBe('1');
       const { data } = res.body as PublicMetaV1ResT;
       expect(data).toEqual({
@@ -702,7 +738,8 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
 
     // issue #540: a version is what the file of a dataset said, written by an import only
     it('reports the dataset version the registry holds, which the settings cannot change', async () => {
-      const before = (await request(server()).get('/api/v1/meta').expect(200)).body as PublicMetaV1ResT;
+      const before = (await request(server()).get('/api/v1/meta?dataset=default').expect(200))
+        .body as PublicMetaV1ResT;
       const added = await request(server())
         .post('/api/settings/add')
         .set(auth)
@@ -717,7 +754,8 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
       expect(updated.body).toEqual({ success: false });
       await request(server()).delete('/api/settings/by-field/en_dataset_version').set(auth).expect(200);
 
-      const after = (await request(server()).get('/api/v1/meta').expect(200)).body as PublicMetaV1ResT;
+      const after = (await request(server()).get('/api/v1/meta?dataset=default').expect(200))
+        .body as PublicMetaV1ResT;
       expect(after.data.dataset_version).toBe(before.data.dataset_version);
       // and the reads of every dataset say the same of the served one
       const groups = await request(server()).get('/api/v1/words/run/datasets').expect(200);
@@ -730,17 +768,17 @@ describe('public API reads /api/v1/words, /random, /meta (e2e, issue #272)', () 
   it('shares the prefix rate limit and the surface switch with the search routes', async () => {
     process.env.PUBLIC_API_RATE_LIMIT = '2/60';
     const ip = { 'X-Forwarded-For': '203.0.113.72' };
-    await request(server()).get('/api/v1/words/run').set(ip).expect(200);
-    await request(server()).get('/api/v1/meta').set(ip).expect(200);
-    const limited = await request(server()).get('/api/v1/random').set(ip).expect(429);
+    await request(server()).get('/api/v1/words/run?dataset=default').set(ip).expect(200);
+    await request(server()).get('/api/v1/meta?dataset=default').set(ip).expect(200);
+    const limited = await request(server()).get('/api/v1/random?dataset=default').set(ip).expect(429);
     expectPublicError(limited.body, 429, 'too_many_requests');
     delete process.env.PUBLIC_API_RATE_LIMIT;
 
     process.env.PUBLIC_API_ENABLED = 'false';
-    const hidden = await request(server()).get('/api/v1/words/run').expect(404);
+    const hidden = await request(server()).get('/api/v1/words/run?dataset=default').expect(404);
     expectPublicError(hidden.body, 404);
     // the admin read of the same entry is untouched
-    const admin = await request(server()).get(`/api/en/${ids.runVerb}`).set(auth).expect(200);
+    const admin = await request(server()).get(`/api/en/${ids.runVerb}?dataset=default`).set(auth).expect(200);
     expect((admin.body as EnWordT).word).toBe('run');
   });
 });

@@ -1,7 +1,7 @@
 import { ErrorResT } from 'server/types';
 import { ErrorCodes } from 'server/core/constants/error_codes';
 import { DATASET_QUERY_PARAM, isDatasetScopedRoute } from 'server/core/constants/datasets';
-import { datasetFromPage, readEditedDataset } from '@/components/EditedDataset/cookie';
+import { usesDictionary } from '@/components/EditedDataset/navigation';
 
 type QueryScalarT = string | number | boolean;
 // an array value is sent as a repeated key (?a=1&a=2), which is how the
@@ -52,29 +52,22 @@ export class AbstractBaseApi {
     return undefined;
   }
 
-  /**
-   * The dataset the switch of the admin UI names (issue #540); undefined for
-   * the active one. In the browser the cookie of the switch; during
-   * server-side rendering the Server*Api wrappers read it from the request.
-   */
+  /** Server renders pass the page's dataset explicitly. Never infer a mutation target from cookies. */
   static async getDataset(): Promise<string | undefined> {
-    if (typeof document === 'undefined') return undefined;
-    return (
-      datasetFromPage(window.location.pathname, new URLSearchParams(window.location.search)) ||
-      readEditedDataset()
-    );
+    if (typeof window === 'undefined' || !usesDictionary(window.location.pathname)) return undefined;
+    return new URLSearchParams(window.location.search).get(DATASET_QUERY_PARAM) || undefined;
   }
 
   /**
    * The query of a request, with the dataset of the switch for the admin
    * routes of the dictionary; a request that names its dataset keeps it
    */
-  private static async withDataset(endpoint: string, query?: ApiQueryT): Promise<ApiQueryT | undefined> {
+  private static async withDataset(endpoint: string, query?: ApiQueryT): Promise<ApiQueryT | undefined | null> {
     const base = this.baseURL;
     if (!endpoint.startsWith(base) || !isDatasetScopedRoute(endpoint.slice(base.length))) return query;
     if (query?.[DATASET_QUERY_PARAM]) return query;
     const dataset = await this.getDataset();
-    return dataset ? { ...query, [DATASET_QUERY_PARAM]: dataset } : query;
+    return dataset ? { ...query, [DATASET_QUERY_PARAM]: dataset } : null;
   }
 
   private static async buildAuthHeader(): Promise<Record<string, string>> {
@@ -85,7 +78,9 @@ export class AbstractBaseApi {
   static async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T | ErrorResT> {
     const { query, headers = {}, body, plainTextErrors, ...fetchOptions } = options;
     try {
-      const url = this.buildUrl(endpoint, await this.withDataset(endpoint, query));
+      const selected = await this.withDataset(endpoint, query);
+      if (selected === null) return { error: true, message: ErrorCodes.dataset_name_invalid };
+      const url = this.buildUrl(endpoint, selected);
 
       const res = await fetch(url, {
         credentials: 'include',
@@ -145,7 +140,9 @@ export class AbstractBaseApi {
     const isMultipart = typeof FormData !== 'undefined' && body instanceof FormData;
 
     try {
-      const url = this.buildUrl(endpoint, await this.withDataset(endpoint, query));
+      const selected = await this.withDataset(endpoint, query);
+      if (selected === null) return { error: true, message: ErrorCodes.dataset_name_invalid };
+      const url = this.buildUrl(endpoint, selected);
 
       const res = await fetch(url, {
         credentials: 'include',
@@ -205,7 +202,9 @@ export class AbstractBaseApi {
     const { query, headers = {}, body, ...fetchOptions } = options;
 
     try {
-      const url = this.buildUrl(endpoint, await this.withDataset(endpoint, query));
+      const selected = await this.withDataset(endpoint, query);
+      if (selected === null) return { error: true, message: ErrorCodes.dataset_name_invalid };
+      const url = this.buildUrl(endpoint, selected);
 
       const res = await fetch(url, {
         credentials: 'include',

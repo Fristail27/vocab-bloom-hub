@@ -40,13 +40,14 @@ class AsyncVocabBloomClient:
         self,
         base_url: str,
         *,
+        dataset: str | None = None,
         headers: Mapping[str, str] | None = None,
         timeout: float | httpx.Timeout = 10.0,
         cache: bool | ResponseCache = False,
         retry: RetryOptions | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._core = Core(base_url, headers, cache, retry)
+        self._core = Core(base_url, headers, cache, retry, dataset)
         self._http = httpx.AsyncClient(timeout=timeout, transport=transport)
 
     async def aclose(self) -> None:
@@ -281,7 +282,7 @@ class AsyncVocabBloomClient:
         author_consent: bool | None = None,
         options: RequestOptions | None = None,
     ) -> m.SuggestionCreatedResponse:
-        """Files feedback into the named public dataset, or the active one when omitted."""
+        """Files feedback into the named public dataset, or the one configured on the client."""
         body = {
             "headword": headword,
             "dataset": dataset,
@@ -338,6 +339,11 @@ class AsyncVocabBloomClient:
         options: RequestOptions | None = None,
     ) -> ModelT:
         url = self._core.base_url + path
+        dataset = (options or {}).get("dataset", self._core.dataset)
+        if path == "/words/batch" and dataset is not None:
+            url = str(httpx.URL(url, params={"dataset": dataset}))
+        if path == "/suggestions" and body.get("dataset") is None:
+            body = {**body, "dataset": dataset}
         response = await self._send(
             "POST",
             url,

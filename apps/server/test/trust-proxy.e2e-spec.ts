@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -37,10 +38,14 @@ describe('TRUST_PROXY and the client address (e2e, issue #283)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   };
 
   const remainingFor = async (forwardedFor: string): Promise<number> => {
-    const res = await request(server()).get('/api/v1/meta').set('X-Forwarded-For', forwardedFor).expect(200);
+    const res = await request(server())
+      .get('/api/v1/meta?dataset=default')
+      .set('X-Forwarded-For', forwardedFor)
+      .expect(200);
     return Number(res.headers['x-ratelimit-remaining']);
   };
 

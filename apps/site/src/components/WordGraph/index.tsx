@@ -39,13 +39,7 @@ const Explorer = ({
   );
   const selectedNode = graph.nodes.find((node) => node.id === selected);
   const load = async (related: string) => {
-    if (
-      dataset === 'active' ||
-      !graph.direct.includes(related) ||
-      neighbors.has(related) ||
-      pending.current.has(related)
-    )
-      return;
+    if (!graph.direct.includes(related) || neighbors.has(related) || pending.current.has(related)) return;
     // Human-triggered expansion only, with a small concurrency limit.
     if (pending.current.size >= 3) return;
     const controller = new AbortController();
@@ -70,8 +64,7 @@ const Explorer = ({
     if (direct) void load(direct);
   };
   const state = selectedNode?.kind === 'word' ? states.get(selectedNode.label) : undefined;
-  const canExpand =
-    selectedNode?.kind === 'word' && graph.direct.includes(selectedNode.label) && dataset !== 'active';
+  const canExpand = selectedNode?.kind === 'word' && graph.direct.includes(selectedNode.label);
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   return (
     <div
@@ -131,9 +124,6 @@ const Explorer = ({
         <span role="status">{state ? t(state) : ''}</span>
       </div>
       {graph.truncated && <p className={styles.hint}>{t('limited')}</p>}
-      {translationLanguage === undefined && dataset === 'active' && (
-        <p className={styles.hint}>{t('unnamed')}</p>
-      )}
       {!graph.edges.some((edge) => edge.kind !== 'meaning') && (
         <p>{t(translationLanguage === undefined ? 'no_relations' : 'no_translations')}</p>
       )}

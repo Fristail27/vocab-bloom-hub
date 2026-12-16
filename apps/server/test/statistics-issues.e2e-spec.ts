@@ -1,7 +1,7 @@
+import { datasetScopeMiddleware } from '../src/modules/DatasetsModule/dataset-scope.middleware';
 import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { ImportStatusService } from '../src/modules/EnModule/modules/EnImportDictionary/importStatus.service';
 import { ImportTriggerE } from '../types';
-import { DataSource } from 'typeorm';
 import { EnMeaningTranslation } from '../src/modules/EnModule/entities/en_meaning_translation.entity';
 import { EnShortTranslation } from '../src/modules/EnModule/entities/en_short_translation.entity';
 import { EnIssueRecordsT, EnIssuesStatisticsT } from '../types';
@@ -67,9 +67,15 @@ describe('actionable quality statistics (issue #648)', () => {
   const server = () => app.getHttpServer();
   const category = 'words_without_transcription';
   const summary = async (): Promise<EnIssuesStatisticsT> =>
-    (await request(server()).get('/api/en/statistics/issues').set(auth).expect(200)).body;
+    (await request(server()).get('/api/en/statistics/issues?dataset=default').set(auth).expect(200)).body;
   const records = async (query: Record<string, unknown>): Promise<EnIssueRecordsT> =>
-    (await request(server()).get('/api/en/statistics/issues/records').set(auth).query(query).expect(200)).body;
+    (
+      await request(server())
+        .get('/api/en/statistics/issues/records?dataset=default')
+        .set(auth)
+        .query(query)
+        .expect(200)
+    ).body;
 
   beforeAll(async () => {
     process.env.ADMIN_USERNAME = E2E_USERNAME;
@@ -87,7 +93,9 @@ describe('actionable quality statistics (issue #648)', () => {
     }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.use(datasetScopeMiddleware(app.get(DatasetsService)));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     for (const payload of [
       makeWord(
         'inspect',
@@ -99,9 +107,9 @@ describe('actionable quality statistics (issue #648)', () => {
       makeWord('unfilled', EnPartOfSpeechE.noun),
       makeWord('a phrase', EnPartOfSpeechE.phrase, [makeMeaning('phrase sense', false)]),
     ])
-      await request(server()).post('/api/en/add/word').set(auth).send(payload).expect(201);
+      await request(server()).post('/api/en/add/word?dataset=default').set(auth).send(payload).expect(201);
     await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send({
         ...makeWord('complete', EnPartOfSpeechE.noun, [], ['полный']),
@@ -119,7 +127,7 @@ describe('actionable quality statistics (issue #648)', () => {
       })
       .expect(201);
     // Legacy/imported translations can be blank even though normal forms reject them.
-    const db = app.get(DataSource);
+    const db = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     const translations = db.getRepository(EnMeaningTranslation);
     const [translation] = await translations.find();
     await translations.update(translation.id, { title: ' ', definition: ' ' });
@@ -129,11 +137,12 @@ describe('actionable quality statistics (issue #648)', () => {
   });
   it('lists the installed dataset with the same totals as its details and requires admin access', async () => {
     await request(server()).get('/api/en/statistics/datasets').expect(401);
-    const detail = (await request(server()).get('/api/en/statistics').set(auth).expect(200)).body;
+    const detail = (await request(server()).get('/api/en/statistics?dataset=default').set(auth).expect(200))
+      .body;
     const overview = (await request(server()).get('/api/en/statistics/datasets').set(auth).expect(200)).body;
     expect(overview.datasets).toHaveLength(1);
     expect(overview.datasets[0]).toMatchObject({
-      dataset: { name: 'default', active: true },
+      dataset: { name: 'default' },
       totals: detail.totals,
       updating: false,
       error: null,
@@ -189,7 +198,10 @@ describe('actionable quality statistics (issue #648)', () => {
   });
 
   it('requires authentication and validates categories, pages and limits', async () => {
-    await request(server()).get('/api/en/statistics/issues/records').query({ category }).expect(401);
+    await request(server())
+      .get('/api/en/statistics/issues/records?dataset=default')
+      .query({ category })
+      .expect(401);
     for (const query of [
       {},
       { category: 'bad' },
@@ -200,7 +212,11 @@ describe('actionable quality statistics (issue #648)', () => {
       { category, extra: 'field' },
       { category: [category, category] },
     ]) {
-      await request(server()).get('/api/en/statistics/issues/records').set(auth).query(query).expect(400);
+      await request(server())
+        .get('/api/en/statistics/issues/records?dataset=default')
+        .set(auth)
+        .query(query)
+        .expect(400);
     }
   });
 
@@ -242,7 +258,7 @@ describe('actionable quality statistics (issue #648)', () => {
     expect(last.items).toHaveLength(1);
     const id = last.items[0].word_id;
     await request(server())
-      .patch(`/api/en/common-info/${id}`)
+      .patch(`/api/en/common-info/${id}?dataset=default`)
       .set(auth)
       .send({ transcription: 'filled' })
       .expect(200);
@@ -252,7 +268,7 @@ describe('actionable quality statistics (issue #648)', () => {
     expect((await summary()).issues.find((issue) => issue.key === category)?.count).toBe(2);
     for (const item of updated.items) {
       await request(server())
-        .patch(`/api/en/common-info/${item.word_id}`)
+        .patch(`/api/en/common-info/${item.word_id}?dataset=default`)
         .set(auth)
         .send({ transcription: 'filled' })
         .expect(200);

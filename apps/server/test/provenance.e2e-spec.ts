@@ -98,6 +98,7 @@ describe('word provenance and independent forks (#556)', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     const line = {
       word: 'cedar',
       part_of_speech: 'noun',
@@ -157,6 +158,7 @@ describe('word provenance and independent forks (#556)', () => {
     };
     await api()
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .attach(
         'words',
@@ -169,7 +171,7 @@ describe('word provenance and independent forks (#556)', () => {
         'words.jsonl',
       )
       .expect(201);
-    const publicRead = await api().get('/api/v1/words/cedar').expect(200);
+    const publicRead = await api().get('/api/v1/words/cedar?dataset=default').expect(200);
     cedar = await read('default', publicRead.body.data[0].id as number);
   });
   afterAll(async () => {
@@ -194,12 +196,12 @@ describe('word provenance and independent forks (#556)', () => {
     expect(cedar.origins).toEqual([
       expect.objectContaining({ name: 'Vocab Bloom Hub English dataset', inherited: true }),
     ]);
-    const meanings = await api().get('/api/v1/words/cedar/meanings').expect(200);
+    const meanings = await api().get('/api/v1/words/cedar/meanings?dataset=default').expect(200);
     expect(meanings.body.data[0].origins).toEqual(cedar.origins);
     expect(meanings.body.data[0].licenses[0].spdx).toBe('CC-BY-4.0');
     expect(meanings.body.data[0].etymology_number).toBe(1);
     expect(meanings.body.data[0].quotes).toEqual(cedar.meanings[0].quotes);
-    const full = await api().get('/api/v1/words/cedar').expect(200);
+    const full = await api().get('/api/v1/words/cedar?dataset=default').expect(200);
     expect(full.body.data[0].etymologies).toEqual([
       { number: 1, text: 'Invented origin for the transfer fixture.' },
     ]);
@@ -207,14 +209,18 @@ describe('word provenance and independent forks (#556)', () => {
     expect(full.body.data[0].pronunciations[0].audio[0]).not.toHaveProperty('id');
     expect(full.body.data[0].forms[0].pronunciations[0].text).toBeNull();
     expect((await read('default', cedar.forms[0].id)).origins).toEqual(cedar.origins);
-    const history = await api().get('/api/en/changes').query({ headword: 'cedar' }).set(auth).expect(200);
+    const history = await api()
+      .get('/api/en/changes?dataset=default')
+      .query({ headword: 'cedar' })
+      .set(auth)
+      .expect(200);
     expect(history.body.items).toHaveLength(0);
   });
 
   it('keeps multiple versions of a manually declared source, records corrections, and protects inherited terms', async () => {
     const origins = [...cedar.origins!, manual, { ...manual, id: 'manual-source-v3', version: '3' }];
     await api()
-      .patch(`/api/en/${cedar.id}/origins`)
+      .patch(`/api/en/${cedar.id}/origins?dataset=default`)
       .set(auth)
       .send({ origins, reason: 'Manually transferred examples.' })
       .expect(200);
@@ -222,37 +228,53 @@ describe('word provenance and independent forks (#556)', () => {
     expect(saved.licenses).toHaveLength(3);
     expect(saved.origins!.map((origin) => origin.version)).toEqual([null, '2', '3']);
     await api()
-      .patch(`/api/en/${cedar.id}/origins`)
+      .patch(`/api/en/${cedar.id}/origins?dataset=default`)
       .set(auth)
       .send({ origins: [manual], reason: 'Remove original.' })
       .expect(409);
     await api()
-      .patch(`/api/en/${cedar.id}/origins`)
+      .patch(`/api/en/${cedar.id}/origins?dataset=default`)
       .set(auth)
       .send({ origins: [{ ...manual, licenses: [] }], reason: 'No terms.' })
       .expect(400);
-    const history = await api().get('/api/en/changes').query({ headword: 'cedar' }).set(auth).expect(200);
+    const history = await api()
+      .get('/api/en/changes?dataset=default')
+      .query({ headword: 'cedar' })
+      .set(auth)
+      .expect(200);
     const change = history.body.items[0] as ChangeT;
     expect(change.reason).toBe('Manually transferred examples.');
     expect(change.diff.origins.before).toEqual(cedar.origins);
-    await api().post(`/api/en/changes/${change.id}/revert`).set(auth).expect(200);
+    await api().post(`/api/en/changes/${change.id}/revert?dataset=default`).set(auth).expect(200);
     expect((await read('default', cedar.id)).origins).toEqual(cedar.origins);
     await api()
-      .patch('/api/en/word/meaning')
+      .patch('/api/en/word/meaning?dataset=default')
       .set(auth)
       .send({ id: cedar.meanings[0].id, quotes: [] })
       .expect(200);
-    const quoteHistory = await api().get('/api/en/changes').query({ headword: 'cedar' }).set(auth).expect(200);
+    const quoteHistory = await api()
+      .get('/api/en/changes?dataset=default')
+      .query({ headword: 'cedar' })
+      .set(auth)
+      .expect(200);
     const quoteChange = quoteHistory.body.items[0] as ChangeT;
     expect(quoteChange.diff.quotes.before).toEqual(cedar.meanings[0].quotes);
-    await api().post(`/api/en/changes/${quoteChange.id}/revert`).set(auth).expect(200);
+    await api().post(`/api/en/changes/${quoteChange.id}/revert?dataset=default`).set(auth).expect(200);
     expect((await read('default', cedar.id)).meanings[0].quotes).toEqual(cedar.meanings[0].quotes);
     const sounds = cedar.pronunciations!.map((value) => ({ ...value, audio: [] }));
-    await api().patch(`/api/en/common-info/${cedar.id}`).set(auth).send({ pronunciations: sounds }).expect(200);
-    const audioHistory = await api().get('/api/en/changes').query({ headword: 'cedar' }).set(auth).expect(200);
+    await api()
+      .patch(`/api/en/common-info/${cedar.id}?dataset=default`)
+      .set(auth)
+      .send({ pronunciations: sounds })
+      .expect(200);
+    const audioHistory = await api()
+      .get('/api/en/changes?dataset=default')
+      .query({ headword: 'cedar' })
+      .set(auth)
+      .expect(200);
     const audioChange = audioHistory.body.items[0] as ChangeT;
     expect(audioChange.diff.pronunciations.before).toEqual(portablePronunciations(cedar.pronunciations));
-    await api().post(`/api/en/changes/${audioChange.id}/revert`).set(auth).expect(200);
+    await api().post(`/api/en/changes/${audioChange.id}/revert?dataset=default`).set(auth).expect(200);
     const restored = await read('default', cedar.id);
     expect(portablePronunciations(restored.pronunciations)).toEqual(
       portablePronunciations(cedar.pronunciations),
@@ -393,8 +415,9 @@ describe('word provenance and independent forks (#556)', () => {
         generated: false,
       })
       .expect(201);
-    const preview = (await api().get(`/api/en/copy-preview/default/${cedar.id}`).set(auth).expect(200))
-      .body as EnWordT;
+    const preview = (
+      await api().get(`/api/en/copy-preview/default/${cedar.id}?dataset=default`).set(auth).expect(200)
+    ).body as EnWordT;
     const saved = await api()
       .post('/api/en/add/word')
       .query({ dataset: 'copied_words' })
@@ -453,10 +476,11 @@ describe('word provenance and independent forks (#556)', () => {
 
   pg('rejects a stale preview and records prefill changes as reversible field edits', async () => {
     await create('edited_copy');
-    const stale = (await api().get(`/api/en/copy-preview/default/${cedar.id}`).set(auth).expect(200))
-      .body as EnWordT;
+    const stale = (
+      await api().get(`/api/en/copy-preview/default/${cedar.id}?dataset=default`).set(auth).expect(200)
+    ).body as EnWordT;
     await api()
-      .patch(`/api/en/common-info/${cedar.id}`)
+      .patch(`/api/en/common-info/${cedar.id}?dataset=default`)
       .set(auth)
       .send({ description: 'source correction' })
       .expect(200);
@@ -466,8 +490,9 @@ describe('word provenance and independent forks (#556)', () => {
       .set(auth)
       .send(payload(stale))
       .expect(409);
-    const preview = (await api().get(`/api/en/copy-preview/default/${cedar.id}`).set(auth).expect(200))
-      .body as EnWordT;
+    const preview = (
+      await api().get(`/api/en/copy-preview/default/${cedar.id}?dataset=default`).set(auth).expect(200)
+    ).body as EnWordT;
     preview.description = 'local correction';
     preview.meanings[0].definition = 'An edited definition.';
     const saved = await api()
@@ -501,7 +526,7 @@ describe('word provenance and independent forks (#556)', () => {
   });
 
   pg('forks a fork without activation and keeps the lineage after the parent is deleted', async () => {
-    const connection = app.get(DataSource);
+    const connection = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     const vectorProfile = embeddingProfileId({
       model: 'fixture',
       revision: 'fixed',
@@ -592,7 +617,7 @@ describe('word provenance and independent forks (#556)', () => {
       await (await reader('second_fork')).query('SELECT count(*)::int AS count FROM en_meaning_embeddings'),
     ).toEqual([{ count: 2 }]);
     const list = await api().get('/api/en/datasets').set(auth).expect(200);
-    expect(list.body.active).toBe('default');
+    expect(list.body).not.toHaveProperty('active');
     const second = list.body.datasets.find((dataset: { name: string }) => dataset.name === 'second_fork');
     expect(second.origins).toHaveLength(2);
     expect(second.origins.flatMap((origin: OriginT) => origin.acquisitions ?? [])).toHaveLength(2);
@@ -642,7 +667,7 @@ describe('word provenance and independent forks (#556)', () => {
       .expect(200);
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await api()
-      .get(`/api/en/dictionary/export/download/${exportId}`)
+      .get(`/api/en/dictionary/export/download/${exportId}?dataset=second_fork`)
       .set(auth)
       .buffer(true)
       .parse((res, done) => {
@@ -1039,6 +1064,7 @@ describe('word provenance and independent forks (#556)', () => {
       expect(service.forkProgress('serial_fork').state).toBe('copying');
       await api()
         .post('/api/en/dictionary/import/upload')
+        .field('dataset', 'default')
         .set(auth)
         .attach('words', Buffer.from('{"word":"blocked-import","part_of_speech":"noun"}\n'), 'words.jsonl')
         .expect(409);
@@ -1154,7 +1180,6 @@ describe('word provenance and independent forks (#556)', () => {
         const datasets = await api().get('/api/en/datasets').set(auth).expect(200);
         for (const name of [left, right])
           expect(datasets.body.datasets.find((row: { name: string }) => row.name === name)).toMatchObject({
-            active: false,
             is_public: false,
           });
       } finally {

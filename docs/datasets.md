@@ -1,22 +1,18 @@
 # Datasets: several dictionaries in one instance
 
-An instance is born with one dictionary, the project's own dataset. It can hold more — the
-English Wiktionary, Open English WordNet, Princeton WordNet, OpenGloss, and
-[dictionaries of the owner's own](#datasets-of-the-instances-own) — each one complete and
-separate, **one of them served at a time**. Datasets are never mixed: an answer of the API comes
-from one dataset (or separate dataset groups) and carries its terms. Within a dataset,
-a word can retain [several sources and licenses](#multiple-origins-and-word-licenses).
+An instance can hold zero or more dictionaries. With `DICTIONARY_AUTO_IMPORT=false` a fresh
+database starts empty. Catalog cards and schema templates remain available. Create a dictionary
+or install one from the catalog. Each dictionary owns its data and terms. A request names the
+dictionary to use, or reads several in separate groups.
 
-|                     |                                                                                                                                               |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needs               | PostgreSQL. On SQLite (development) there is the default dataset only and the page says so                                                    |
-| Where               | Admin → **Managing → Datasets**; `/api/en/datasets` of the admin API                                                                          |
-| Which datasets      | the ones the code knows — a closed catalog, with the license and the attribution of each stated in it — and the owner's own                   |
-| A dataset is        | a pinned schema revision and its own PostgreSQL tables                                                                                        |
-| The default dataset | `default`, the original dictionary registered at installation. It cannot be deleted                                                           |
-| Switching           | a click changes the default for new requests                                                                                                  |
-| Upgrading to this   | [fresh v2 installs and standalone conversion of older databases](./migrations.md#upgrading-a-database-with-dataset-schemas)                   |
-| Editing             | every dataset, [served or not](#the-dataset-that-is-edited); what was changed is kept as [a history](#editing-a-dataset-the-history-of-edits) |
+|                   |                                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Needs             | PostgreSQL. On SQLite (development) only the project dictionary is supported and the page says so                                              |
+| Where             | Admin → **Managing → Datasets**; `/api/en/datasets` of the admin API                                                                           |
+| Which datasets    | the ones the code knows — a closed catalog, with the license and the attribution of each stated in it — and the owner's own                    |
+| A dataset is      | a pinned schema revision and its own PostgreSQL tables                                                                                         |
+| Upgrading to this | [fresh v2 installs and standalone conversion of older databases](./migrations.md#upgrading-a-database-with-dataset-schemas)                    |
+| Editing           | every dataset, [open or closed](#the-dataset-that-is-edited); what was changed is kept as [a history](#editing-a-dataset-the-history-of-edits) |
 
 ## The catalog
 
@@ -110,10 +106,8 @@ On the card of a dataset that is not installed, **How to install** opens its ins
 2. **Upload files manually** is the fallback for a server without internet access or a failed
    download. Download from the direct links or source pages, attach each file to its slot without
    unpacking it, then press _Start_. Both modes validate the same files and import the same data
-   into the selected dictionary. **The active dataset keeps serving meanwhile.**
-3. **Activate it** on its card when the installation is done to serve it through the main API.
-   Installed datasets are already visible through the all-datasets read and word-page tabs;
-   activation changes which dataset the ordinary reads and search serve.
+   into the selected dictionary.
+3. Choose **Open dataset** on the card to publish a closed dictionary. Check its terms first.
 
 The instruction also states the license with its link, the attribution line to show, and what
 to know before serving the data: that a share-alike license binds what is built on it, that
@@ -175,18 +169,16 @@ curl -N -b cookies.txt \
   -F lexicon_2=@lexicon/train-00002.parquet \
   http://localhost:3010/api/en/datasets/opengloss/install
 
-curl -b cookies.txt -X POST http://localhost:3010/api/en/datasets/wiktionary/activate
-curl -b cookies.txt -X DELETE http://localhost:3010/api/en/datasets/wordnet       # not the active one, not `default`
+curl -b cookies.txt -X DELETE http://localhost:3010/api/en/datasets/wordnet
 ```
 
 | Route                                           | What it does                                                                                                                                                   |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/en/datasets`                          | `{ supported, active, datasets: [...] }`: the catalog with `installed`, `active`, `version`                                                                    |
+| `GET /api/en/datasets`                          | `{ supported, datasets: [...] }`: the catalog with `installed`, `is_public`, `version`                                                                         |
 | `GET /api/en/datasets/updates`                  | `{ enabled, datasets: [{ name, installed, latest, url, comparable, update_available, checked_at }] }`: what the sources of the installed datasets have now     |
 | `POST /api/en/datasets/{name}/install`          | installs or updates from the file of the source. `400 dataset_source_invalid` for another file                                                                 |
 | `POST /api/en/datasets/{name}/install/download` | downloads the required catalog files and installs or updates them; optional JSON `pronunciations: true` includes CMUdict for WordNet. No custom URLs accepted. |
-| `POST /api/en/datasets/{name}/activate`         | makes it the one the instance serves                                                                                                                           |
-| `DELETE /api/en/datasets/{name}`                | deletes the registry row and its owned data. `409 dataset_is_active` / `dataset_is_default`                                                                    |
+| `DELETE /api/en/datasets/{name}`                | deletes the registry row and its owned data (including the last dictionary)                                                                                    |
 
 Downloads make up to three attempts for interrupted transfers and stop an attempt after 60 seconds
 without data. Temporary downloads are deleted on success or failure.
@@ -196,7 +188,7 @@ the original error instead of success. The CLI can leave partial output files, w
 a completed dataset. A failure during the later database import may leave imported rows;
 installation is not one transaction over the entire dictionary.
 
-One import or installation runs at a time, including its download, and no dataset is activated or deleted while one
+One import or installation runs at a time, including its download, and no dataset is deleted while one
 runs (`409 import_in_progress`, `409 datasets_busy`). On SQLite the routes that change the set
 of datasets answer `409 datasets_not_supported`.
 
@@ -238,10 +230,8 @@ same file report the same `dataset_version`.
   that somebody wrote: an export of another instance, imported through the card of a dataset, brings the
   version of its manifest, and a manifest filled in by hand there brings the one that was typed
   ([`offline-import.md`](./offline-import.md)). The registry keeps what was installed and
-  `GET /api/v1/meta` reports it; the settings field `en_dataset_version` mirrors the version of
-  the active dataset for the readers of the settings and is not edited by hand — a version is
-  what the file said for a catalog dataset. Own datasets and forks have an
-  [editable version](#datasets-of-the-instances-own), which also updates that mirror when active.
+  `GET /api/v1/meta?dataset=NAME` reports it. Own datasets and forks have an
+  [editable version](#datasets-of-the-instances-own).
 - **A dataset installed by an earlier version of the server** keeps the day of its installation
   until it is installed again: the server does not have the file any more.
 - The version is written into every entry of the dataset, into the registry and the manifest of
@@ -324,8 +314,7 @@ UI) — named by its SPDX identifier, or **a license of the owner's own** when n
 { "license": { "name": "House License 1.0", "url": "https://example.org/license", "text": "…" } }
 ```
 
-The text of such a license is served in full as `license_text` — by `/api/v1/meta` while the
-dataset is active, in its group of `/api/v1/words/{word}/datasets`, on `/dataset-terms` of the
+The text of such a license is served in full as `license_text` — by `/api/v1/meta?dataset=NAME` for that dictionary, in its group of `/api/v1/words/{word}/datasets`, on `/dataset-terms` of the
 website — and written into the `LICENSE` file of an export, the way the notice of WordNet is. A
 request that mixes the two, names a license the list does not have or leaves a part out answers
 `400 dataset_license_invalid`.
@@ -364,18 +353,12 @@ hides it from public readers. Closing keeps its words, terms and edit history in
 The admin can still edit, import, export, copy and fork it. Visibility is an instance setting,
 not a term of the source's license; it is not transferred in exports or imports.
 
-Existing datasets remain open on upgrade. New non-active installations, own datasets and
-forks start closed, independently of their parent's visibility. Imports and updates preserve
-the target's visibility. The default active dataset is open on first start.
-
-The active dataset must stay open: activate another open dataset before closing it.
-Open a closed dataset before activating it. On SQLite the only dataset stays open;
-visibility mutations return `409 datasets_not_supported`, like other dataset operations.
+Existing dictionaries keep their visibility. Installing the project dictionary (`default`)
+opens it to readers. Other new installations, own dictionaries and forks start closed.
+An administrator can close any open dictionary, including the last one.
 
 `PATCH /api/en/datasets/{name}/visibility` accepts `{ "is_public": true }` or
-`{ "is_public": false }` with admin authentication. The admin list reports `is_public`.
-Closing the active dataset returns `409 dataset_active_must_be_public`; activating a
-closed one returns `409 dataset_is_closed`. Changes are recorded in the instance audit journal.
+`{ "is_public": false }`. The admin list reports `is_public`. Changes are audited.
 
 All public transports use the same open-dataset selection: native multi-dataset reads,
 compatibility responses and DICT lists, wildcard lookups and named databases. Closed history
@@ -387,88 +370,48 @@ Visibility changes invalidate dataset-set validators. Multi-dataset HTTP respons
 clients revalidate before reuse using ETag. Date-only conditional requests receive a fresh
 response, since HTTP dates cannot distinguish two visibility changes within one second.
 Word pages, their dataset tabs, history and terms fetch the
-API without the Next.js data cache and word pages render on each request. Ordinary active-dataset
-HTTP reads retain their configured max-age and stale-while-revalidate lifetimes: a previously
-served dataset's cached answers may remain until those expire after switching and closing it.
+API without the Next.js data cache and word pages render on each request. Previously cached HTTP responses can remain
+available until their configured lifetimes expire.
 The browse/sitemap headword index refreshes every 24 hours and retains the previous index if
 refreshing fails; old word links can remain there, but their word pages fetch current public data.
 Already downloaded pages, in-flight reads and independent copies cannot be recalled. On upgrade,
 purge any reverse-proxy copies stored under the former cache policy.
 
-## What a switch changes
-
-- **Unselected reads of the public API** go to the new active dataset: words, search and the list.
-  Suggestions without an explicit `dataset` also use it. Selected search and
-  [grouped search](./api.md#selected-and-grouped-search-652) use the requested public datasets;
-  the read of a headword from every dataset ([below](#reading-every-dataset-at-once)) answers
-  from all open datasets whichever is active. The admin UI works on
-  [the dataset that is edited](#the-dataset-that-is-edited) — the active one, unless its switch
-  names another.
-- **`GET /api/v1/meta`** reports the dataset (`dataset`, `source`, `dataset_version`) and its
-  terms (`license`, `license_url`, `attribution`, `attribution_url`, `notice`, and `license_text`
-  — the notices of the source in full, where its license asks for them); every word of the public API names its `source`, and so does every part of a word served on its own and every edit of the history. The word pages of the website print the license and the
-  attribution of the dataset and lead to `/dataset-terms`, the page with the terms in full; the
-  form _Report a mistake_ names the license a correction is sent under.
-- **Caches are invalidated**: the `ETag` and `Last-Modified` of the public API change with the
-  switch, so a client that revalidates gets the new data. The website keeps a rendered word page
-  for up to an hour; rebuild or restart it to show the new dataset everywhere at once.
-- **Case may tell two words apart.** The project's dataset writes its headwords in lower case;
-  Wiktionary and WordNet hold `Polish` next to `polish`. Where a dataset holds both, each is a
-  word of its own in the API and a page of its own on the website
-  ([`api.md`](./api.md#spellings-that-differ-by-case)).
-- **Ids are per dataset.** The entry with id 42 of one dataset has nothing to do with id 42 of
-  another: a client that stored ids re-reads them by headword after a switch.
-- **The history of edits is per dataset** too: the _History_ page lists the edits of the dataset
-  that is edited, and says of every event of the instance which dataset it was about.
-- **The moderation queue is per dataset**: a report about an entry stays with the dataset the
-  entry belongs to — a report is filed in the active one — and is moderated while that dataset
-  is the one that is edited.
-- **The automatic first-start import** (`DICTIONARY_AUTO_IMPORT`) fills `default` only, and only
-  while `default` is the active dataset.
-
 ## The dataset that is edited
 
-The admin edits any dataset the instance holds without serving it: an empty dataset is filled
-while the public API and the website go on serving the active one.
+Choose a dictionary in the admin header. The UI can select the sole installed dictionary.
+Dictionary pages keep the selection in the URL, so two tabs can edit different dictionaries.
+The cookie remembers the last choice for a new visit. Switching dictionaries from a word
+opens the search or the quality report because word IDs belong to one dictionary.
+Each request carries `?dataset=NAME`, including changes, export and
+statistics for one dictionary. The catalog, aggregate statistics and audit journal work
+with an empty registry. Imports name their target in the request body.
 
-- **One switch in the header of the admin UI**: the dataset that is edited. The active dataset
-  by default, any installed dataset on a choice; the choice is kept while the admin moves between
-  pages (a cookie), and falls back to the active dataset when the chosen one is deleted or
-  becomes the active one.
-- It applies to **everything the admin does with the dictionary**: adding and editing words,
-  meanings, translations and forms, deleting, the search, the lists, the statistics, the history
-  of edits and the queue of suggestions. The import and the export name the dataset of their
-  card.
-  The datasets page, the settings and the journal of the instance are no part of one dataset.
-- **Under the switch**, what the chosen dataset is: its title, source and license, the number of
-  its entries, whether it is the one that is served, whether it is a dataset of the catalog or
-  the owner's. For a dataset of a public source it reminds that an edit marks the entry as
-  modified.
+For a public lookup, list `GET /api/v1/datasets` and use the exact `dataset` value, for
+example `GET /api/v1/words/run?dataset=wiktionary`. IDs are local to the named dictionary.
+There is no activation endpoint or implicit selection on the server.
 
-**In the API.** The admin routes of the dictionary (`/api/en/*` but `/api/en/datasets`,
-`/api/en/dictionary/import` and `/api/en/audit`) take an optional `?dataset=<name>`. Without it
-they work on the active dataset, as before; the selector pins the named registry ID for the operation. The search of the admin UI is
-`GET /api/en/search`, the flat search of the public API on the dataset the request names; the
-public search defaults to the active dataset and accepts a public `dataset` selector (#652). A name that is no dataset answers
-`400 dataset_name_invalid`, a dataset the instance does not hold `404 dataset_not_found`.
+The first catalog import commits the registry entry, schema binding, dictionary tables and
+content together. If the import fails, the dictionary stays uninstalled and can be retried.
+A first import from Hugging Face downloads the files to temporary storage before creating
+the tables. Allow disk space for all the files together.
 
-- An edit leaves its row in `en_changes` **of the dataset it was made in**. Content edits are
-  not duplicated in the audit journal; dataset operations such as changing terms are recorded there.
-- **An edit of an open dataset that is not served is public at once** on the tab of that dataset of a
-  word page (`GET /api/v1/words/{word}/datasets`), and counts into the `Last-Modified` of the
-  reads of every dataset; nothing the active dataset serves changes.
-- "Report a mistake" is offered on every public dataset tab and names its target and license.
-  The website sends the panel’s `dataset` explicitly, including on the active tab.
+### Automatic import
+
+With `DICTIONARY_AUTO_IMPORT=true`, startup targets the project dictionary (`default`)
+explicitly. It imports from the configured directory or Hugging Face when that dictionary
+is missing or has neither a recorded import nor a version. Other dictionaries do not
+affect this decision. Disable the flag before restarting to keep a deleted `default` absent.
+PostgreSQL permits deleting the last dictionary from its card. A previously registered
+empty dictionary remains installed until explicitly removed.
 
 ### Reader reports in a viewed dataset (#651)
 
-`POST /api/v1/suggestions` accepts an optional `dataset` name. When omitted, it uses the
-active dataset for compatibility. An explicit target must be installed and publicly open;
+`POST /api/v1/suggestions` requires the `dataset` name in the body. It must be installed and open.
 unknown, closed and removed targets answer `404 dataset_not_found`, with no fallback.
 All word, meaning and translation IDs are local to that dataset and must belong to the
 submitted headword. The target connection is pinned through validation, before-value and
-version capture, and insertion into that dataset’s `suggestions` table. A concurrent
-activation cannot redirect a submission. PostgreSQL intake locks the registry row while
+version capture, and insertion into that dataset’s `suggestions` table. PostgreSQL intake locks the registry row while
 checking the queue cap and inserting, so visibility/terms changes and submissions serialize.
 
 The rate budget remains per client across all targets; the queue cap applies per dataset.
@@ -486,18 +429,16 @@ to their compatibility lookup routes. Each group carries its dataset terms, stat
 complete adapter response. This reads open datasets without activation, with the spelling
 rules of the chosen adapter: [compatibility responses from every dataset](./api.md#compatibility-responses-from-every-dataset).
 
-The public API serves the active dataset. One read answers from all open datasets:
+One read answers from all open datasets:
 `GET /api/v1/words/{word}/datasets` gives the headword as every open dataset of the instance has it,
 **a group per dataset** with the terms of that dataset, and
 `GET /api/v1/words/{word}/datasets/{dataset}/history` gives what was changed in one of them
-([`api.md`](./api.md#a-headword-in-every-dataset)). Nothing is activated for it and nothing is
-merged: an entry stays in the group of its dataset, under the license of its source.
+([`api.md`](./api.md#a-headword-in-every-dataset)). Each entry stays in the group of its dataset, under the license of its source.
 
 - **One connection pool serves every dataset.** Each group carries the source and terms
   of its pinned registry row. Installing more dictionaries uses the same pool budget.
-- **The list and unselected search use the active dataset.** Selected and grouped search
-  use named public datasets ([contract](./api.md#selected-and-grouped-search-652)). Reader
-  reports can name the viewed dataset; omission targets the active one. IDs remain local.
+- **Search names one or more dictionaries.** See the [contract](./api.md#selected-and-grouped-search-652).
+  Reader reports must name the viewed dataset. IDs remain local.
 - **A word page of the website has a tab per dataset.** The page of a headword shows this read
   as tabs, one for every open dataset that holds the word — the dataset of the project first,
   Wiktionary second, the others in the order of the instance; a headword one dataset holds has
@@ -513,9 +454,7 @@ merged: an entry stays in the group of its dataset, under the license of its sou
   Case-normalizing redirects retain the selector, and alternate-spelling links retain an
   explicit selection. Tab URLs have `noindex, follow` and canonicalize to the normal word page;
   their titles, descriptions and social metadata describe the visible entry. The sitemap
-  and the index of words still list only headwords of the active dataset, and a headword the
-  active dataset does not hold remains excluded from the search index, with or without a
-  selector. "Report a mistake" is offered on every public tab.
+  and browse index include headwords across open dictionaries. "Report a mistake" is offered on every public tab.
 - **Each tab has its own word graph.** Open **Word connections** and choose a part-of-speech
   tab. Switch to **Translations by meaning** to see meaning-specific
   translations in the language selected by the page’s translation picker: individual translation variants in the same language share a node when their spelling matches
@@ -617,16 +556,16 @@ data ([`data.md`](./data.md#personal-data)): _Take a name out of the history_ on
 page removes it from the history and the reports of **every dataset of the instance**; the
 edits stay.
 
-| Route                                | What it does                                                                                                                                                                                              |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/words/{word}/history`   | public: the edits of a headword that show, the latest first ([`api.md`](./api.md#the-history-of-a-headword))                                                                                              |
-| `GET /api/en/changes`                | admin: the whole history of the dataset a request names (`dataset`, the active one without it); `headword`, `part_of_speech`, `search`, `author`, `entity`, `action`, `origin`, `active`, `page`, `limit` |
-| `POST /api/en/changes/{id}/revert`   | admin: takes one change back. `409 change_outdated`, `409 change_not_revertible`                                                                                                                          |
-| `POST /api/en/changes/forget-author` | admin: `{ "author": "…" }` — takes a name out of every dataset; answers how many rows named it                                                                                                            |
+| Route                                | What it does                                                                                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/words/{word}/history`   | public: the edits of a headword that show, the latest first ([`api.md`](./api.md#the-history-of-a-headword))                                                                            |
+| `GET /api/en/changes`                | admin: the whole history of the dataset a request names (required `dataset`); `headword`, `part_of_speech`, `search`, `author`, `entity`, `action`, `origin`, `active`, `page`, `limit` |
+| `POST /api/en/changes/{id}/revert`   | admin: takes one change back. `409 change_outdated`, `409 change_not_revertible`                                                                                                        |
+| `POST /api/en/changes/forget-author` | admin: `{ "author": "…" }` — takes a name out of every dataset; answers how many rows named it                                                                                          |
 
 The history is a part of the data, and the _History_ page keeps it apart from the journal of
 the instance: **edits of the dictionary** on one tab — kept for good, exported with the dataset
-— and **events of the instance** on the other: imports, settings, switches of the dataset,
+— and **events of the instance** on the other: imports, settings, visibility changes,
 verdicts on reports (`audit_log`, kept for `AUDIT_RETENTION_DAYS`). An edit is written to the
 history only.
 
@@ -641,15 +580,14 @@ history only.
 
 An import is refused with `409 dataset_source_mismatch` when the data names another source than
 the dataset it would go into: an export of a Wiktionary dataset does not land in the project's
-dataset because the target was left on _the active dataset_, and the published dataset of the
-project does not land in an active Wiktionary. A dataset without a `source` in its manifest (an
+dataset, and the project's dictionary cannot be imported into Wiktionary. A dataset without a `source` in its manifest (an
 export of an older version, files assembled by hand) is taken for what the target holds. An
 installation cannot mix at all: the file of a source goes into the dataset of that source. A
 [dataset of the instance's own](#datasets-of-the-instances-own) takes the exports of itself
 under the license it has now, and nothing else.
 
 > [!WARNING]
-> Run one serving API process per database. The active registry row, HTTP validators,
+> Run one serving API process per database. HTTP validators,
 > import slot and reconciliation gate are cached or coordinated in that process.
 > [Deployment](./deployment/README.md).
 
@@ -672,17 +610,16 @@ the folder they write is a dataset like an export.
 
 > [!IMPORTANT]
 > **The license of a source binds the instance that serves it.** Wiktionary is share-alike: what
-> the instance serves, exports and accepts as corrections while that dataset is active is under
+> the instance serves, exports and accepts as corrections for that dataset is under
 > CC BY-SA 4.0, and a product built on it has to say so and keep derived data under the same
 > license. Show the `attribution` of `GET /api/v1/meta` wherever you show the data. GPL sources
 > (GCIDE) have no converter on purpose.
 
 ## On SQLite
 
-SQLite supports the development workflow: the instance holds the
-default dataset, the datasets page shows the catalog and every instruction, and nothing can be
-installed or created — the page says why, and the switch of the dataset that is edited lists the
-one dataset. A dataset of a public source, and one of the owner's, needs PostgreSQL.
+SQLite supports an empty registry or one project dictionary installed by an explicit
+import or auto-import. Other sources, own dictionaries, visibility changes and deletion
+require PostgreSQL.
 
 ## In the database
 
@@ -782,7 +719,7 @@ On an installed dataset's card, **Create fork** makes a complete independent own
 PostgreSQL. Set a unique name, title, description, and terms for contributions. Content,
 relationships, origins, notices, and history are copied in one consistent database snapshot.
 Progress reports copied tables. The new dataset appears only after the transaction commits;
-a failed operation rolls back the registry row and all copies and can be retried. It is not activated automatically.
+a failed operation rolls back the registry row and all copies and can be retried.
 Progress is held in memory; after a server restart, consult the dataset list for a completed
 fork. An interrupted, uncommitted fork leaves no registered dataset or partial copy.
 
@@ -889,7 +826,7 @@ The destination remains editable during review. Applying rejects a stale destina
 terms, or a baseline advanced by another operation. Prepare a fresh comparison in that case.
 A later edit of the parent cannot change an already prepared incoming snapshot. Publication
 uses one transaction for content, history, baseline, version and audit summary; failure rolls
-all of them back. Retrying an applied operation is idempotent. A merge does not activate or
+all of them back. Retrying an applied operation is idempotent. A merge does not
 open the destination. A fork keeps its own dataset version label.
 
 ### History, completeness and portability

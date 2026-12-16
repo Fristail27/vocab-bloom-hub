@@ -1,6 +1,4 @@
 export enum ErrorCodes {
-  dataset_is_closed = 'dataset_is_closed',
-  dataset_active_must_be_public = 'dataset_active_must_be_public',
   provenance_invalid = 'provenance_invalid',
   provenance_inherited = 'provenance_inherited',
   provenance_license_conflict = 'provenance_license_conflict',
@@ -37,8 +35,6 @@ export enum ErrorCodes {
   // the name is not one of the catalog of datasets
   dataset_name_invalid = 'dataset_name_invalid',
   // the active dataset cannot be deleted, nor the one the instance was born with
-  dataset_is_active = 'dataset_is_active',
-  dataset_is_default = 'dataset_is_default',
   // another dataset is being created, activated or deleted right now
   datasets_busy = 'datasets_busy',
   // datasets are never mixed: the data names another source than the dataset it would go into

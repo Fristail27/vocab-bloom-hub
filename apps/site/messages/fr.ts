@@ -304,9 +304,8 @@ export default {
     search_placeholder: 'Un mot ou une expression…',
     search_label: 'Chercher dans le dictionnaire',
     search_datasets: 'Dictionnaires',
-    search_dataset_hint:
-      'Sélectionnez jusqu’à {count} dictionnaires. Sans sélection, la recherche porte sur le dictionnaire actif.',
-    search_active_dataset: 'Dictionnaire actif (par défaut)',
+    search_dataset_hint: 'Choisissez de 1 à {count} dictionnaires.',
+    search_no_datasets: 'Aucun dictionnaire public',
     search_partial: 'La recherche a échoué dans certains dictionnaires.',
     search_group_unavailable: 'La recherche a échoué dans ce dictionnaire. Réessayez.',
     search_retry: 'Réessayer',

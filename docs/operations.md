@@ -16,8 +16,7 @@ The **database behind `DATABASE_URL`** is the only state of an instance:
 - each dataset’s physical tables, including entries, history, reviews, suggestions, reconciliation data,
   embeddings and their local identity sequences;
 - the `datasets` registry, terms and visibility, schema definitions, revisions and dataset bindings;
-- the `settings` table containing the active dataset name and its mirrored
-  `en_dataset_version`;
+- the `settings` table for instance configuration;
 - the `migrations` journal for the installation. A full database dump includes all of this state.
 
 Both processes (server and frontend) are stateless: the only files the server writes are
@@ -65,8 +64,7 @@ The admin UI has _Export_ on the card of a dataset (`GET /api/en/dictionary/expo
 | Made for           | Disaster recovery, rollback of an upgrade             | Sharing, versioning, moving content between instances, publishing                                             |
 | Format             | Postgres-specific, tied to the schema version         | Portable, diffable, independent of the database                                                               |
 
-The export is taken from the **dataset selected on its card** (the active one when the API
-request specifies none). Its manifest and word/history records retain that dataset's terms
+The export is taken from the **dataset selected on its card** (required `dataset` query parameter). Its manifest and word/history records retain that dataset's terms
 and the sources and contributions of its words; the database backup holds all datasets.
 
 Take the export when you want the _content_ — to publish it, diff it against the upstream

@@ -17,7 +17,7 @@ from vocab_bloom_hub import (
 
 @pytest.fixture(scope="module")
 def client(server_url: str) -> VocabBloomClient:
-    return VocabBloomClient(server_url, cache=True)
+    return VocabBloomClient(server_url, dataset="default", cache=True)
 
 
 def test_suggest_files_a_report(client: VocabBloomClient) -> None:
@@ -85,9 +85,8 @@ def test_headword_reads_and_by_id(client: VocabBloomClient) -> None:
     datasets = client.word_datasets("ran")
     assert (datasets.meta.word, datasets.meta.datasets, datasets.meta.found) == ("ran", 1, 1)
     group = datasets.data[0]
-    assert (group.dataset, group.active, group.source, group.license) == (
+    assert (group.dataset, group.source, group.license) == (
         "default",
-        True,
         "vocab-bloom-hub",
         "CC-BY-4.0",
     )
@@ -167,7 +166,7 @@ def test_errors_and_etag_revalidation(server_url: str, client: VocabBloomClient)
             statuses.append(response.status_code)
             return response
 
-    spying = VocabBloomClient(server_url, cache=True, transport=Spy())
+    spying = VocabBloomClient(server_url, dataset="default", cache=True, transport=Spy())
     first = spying.words(limit=1)
     second = spying.words(limit=1)
     assert statuses == [200, 304]
@@ -180,7 +179,7 @@ def test_dead_host_is_a_network_error() -> None:
 
 
 async def test_async_client(server_url: str) -> None:
-    async with AsyncVocabBloomClient(server_url, cache=True) as client:
+    async with AsyncVocabBloomClient(server_url, dataset="default", cache=True) as client:
         flat = await client.search("run")
         assert "run" in [w.word for w in flat.data]
         headword = await client.word("run")
@@ -221,7 +220,7 @@ def test_selected_search(client: VocabBloomClient) -> None:
 async def test_async_selected_search(server_url: str) -> None:
     from vocab_bloom_hub import SearchDatasetResult
 
-    async with AsyncVocabBloomClient(server_url) as client:
+    async with AsyncVocabBloomClient(server_url, dataset="default") as client:
         assert [d.dataset for d in (await client.datasets()).data] == ["default"]
         assert (await client.search("run", dataset="default")).meta.dataset == "default"
         assert (await client.search_detailed("run", dataset="default")).meta.dataset == "default"

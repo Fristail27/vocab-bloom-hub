@@ -3,7 +3,7 @@
   "paths": {
     "/api/v1/suggestions": {
       "post": {
-        "description": "Files a report for the instance admin to review: what is wrong with a headword (optionally one specific entry of it) and, ideally, what would be right. The headword must exist in the selected publicly open dataset. Pass dataset to target a viewed dataset; omitted means the active dataset. All IDs must belong to that dataset and headword. Closed, unknown or removed targets answer 404 without fallback. Rate limits are shared across datasets; a full target queue answers 503.",
+        "description": "Files a report for the instance admin to review: what is wrong with a headword (optionally one specific entry of it) and, ideally, what would be right. The headword must exist in the selected publicly open dataset. The dataset field is required. All IDs must belong to that dataset and headword. Closed, unknown or removed targets answer 404 without fallback. Rate limits are shared across datasets; a full target queue answers 503.",
         "operationId": "PublicSuggestionsController_create",
         "parameters": [],
         "requestBody": {
@@ -125,9 +125,9 @@
           },
           {
             "name": "dataset",
-            "required": false,
+            "required": true,
             "in": "query",
-            "description": "One public dataset; omitted = active dataset. Closed/unknown targets return 404.",
+            "description": "One public dataset. Closed/unknown targets return 404.",
             "schema": {
               "pattern": "^(default|[a-z][a-z0-9_]{1,39})$",
               "type": "string"
@@ -205,7 +205,7 @@
     },
     "/api/compat/dictionaryapi/v2/entries/{language}/{word}/datasets": {
       "get": {
-        "description": "One group per installed dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. Does not activate any dataset. One public rate-limit unit; cached across all datasets.",
+        "description": "One group per open dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. One public rate-limit unit; cached across all datasets.",
         "operationId": "CompatibilityDatasetsController_dictionaryApiV2",
         "parameters": [
           {
@@ -284,7 +284,7 @@
     },
     "/api/compat/dictionaryapi/v1/entries/{language}/{word}/datasets": {
       "get": {
-        "description": "One group per installed dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. Does not activate any dataset. One public rate-limit unit; cached across all datasets.",
+        "description": "One group per open dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. One public rate-limit unit; cached across all datasets.",
         "operationId": "CompatibilityDatasetsController_dictionaryApiV1",
         "parameters": [
           {
@@ -363,7 +363,7 @@
     },
     "/api/compat/freedictionaryapi/v1/entries/{language}/{word}/datasets": {
       "get": {
-        "description": "One group per installed dataset with its terms, status 200 and the adapter object in response. Exact spelling; en and all read English. Missing words and other languages have empty response.entries. The outer request returns 200 even when no dataset matches. Does not activate any dataset. One public rate-limit unit; cached across all datasets. Empty source links point here rather than active-only /meta.",
+        "description": "One group per open dataset with its terms, status 200 and the adapter object in response. Exact spelling; en and all read English. Missing words and other languages have empty response.entries. The outer request returns 200 even when no dataset matches. One public rate-limit unit; cached across all datasets. Empty source links point to this route.",
         "operationId": "CompatibilityDatasetsController_freeDictionaryApi",
         "parameters": [
           {
@@ -446,7 +446,7 @@
     },
     "/api/compat/dictionaryapi/v2/entries/{language}/{word}": {
       "get": {
-        "description": "Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. No dataset query parameter.",
+        "description": "Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. Specify dataset in the query.",
         "operationId": "DictionaryApiController_v2",
         "parameters": [
           {
@@ -471,6 +471,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -516,7 +525,7 @@
             }
           }
         },
-        "summary": "dictionaryapi.dev v2 lookup in the active dataset",
+        "summary": "dictionaryapi.dev v2 lookup in the selected dataset",
         "tags": [
           "dictionaryapi.dev compatibility"
         ]
@@ -549,6 +558,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -594,7 +612,7 @@
             }
           }
         },
-        "summary": "dictionaryapi.dev legacy v1 lookup in the active dataset",
+        "summary": "dictionaryapi.dev legacy v1 lookup in the selected dataset",
         "tags": [
           "dictionaryapi.dev compatibility"
         ]
@@ -642,6 +660,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -676,7 +703,7 @@
             }
           }
         },
-        "summary": "freedictionaryapi.com lookup in the active dataset",
+        "summary": "freedictionaryapi.com lookup in the selected dataset",
         "tags": [
           "freedictionaryapi.com compatibility"
         ]
@@ -684,7 +711,7 @@
     },
     "/api/compat/freedictionaryapi/v1/languages": {
       "get": {
-        "description": "English only. Counts include phrases, inflections and alternative-only entry rows in the active dataset, once per readable spelling; unlinked placeholders are excluded.",
+        "description": "English only. Counts include phrases, inflections and alternative-only entry rows in the selected dataset, once per readable spelling; unlinked placeholders are excluded.",
         "operationId": "FreeDictionaryApiController_languages",
         "parameters": [
           {
@@ -694,6 +721,15 @@
             "description": "Indent JSON with two spaces; default false.",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -779,9 +815,9 @@
           },
           {
             "name": "dataset",
-            "required": false,
+            "required": true,
             "in": "query",
-            "description": "Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback.",
+            "description": "Public dataset name. Unknown or closed targets return 404, never a fallback.",
             "schema": {
               "pattern": "^(default|[a-z][a-z0-9_]{1,39})$",
               "type": "string"
@@ -943,9 +979,9 @@
           },
           {
             "name": "dataset",
-            "required": false,
+            "required": true,
             "in": "query",
-            "description": "Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback.",
+            "description": "Public dataset name. Unknown or closed targets return 404, never a fallback.",
             "schema": {
               "pattern": "^(default|[a-z][a-z0-9_]{1,39})$",
               "type": "string"
@@ -1618,6 +1654,15 @@
               "default": false,
               "type": "boolean"
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1662,7 +1707,17 @@
       "post": {
         "description": "Every spelling is matched like `GET /words/{word}`; the answer keeps the request order, collapses duplicates, and lists the spellings without an entry under `meta.not_found` instead of failing. One request against the rate limit, whatever the size of the batch.",
         "operationId": "PublicWordsController_batch",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1724,6 +1779,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1788,6 +1852,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1854,6 +1927,15 @@
               "minLength": 1,
               "maxLength": 128
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1918,6 +2000,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2004,6 +2095,15 @@
                 ]
               }
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2069,6 +2169,15 @@
               "minLength": 1,
               "maxLength": 128
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2133,6 +2242,15 @@
               "minLength": 1,
               "maxLength": 128
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2193,6 +2311,15 @@
             "in": "path",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2406,6 +2533,15 @@
                 ]
               }
             }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2459,7 +2595,17 @@
     "/api/v1/meta": {
       "get": {
         "operationId": "PublicDictionaryController_meta",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "query",
+            "description": "The dataset the request works on: an installed dataset of the instance.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -2579,7 +2725,7 @@
         "properties": {
           "dataset": {
             "type": "string",
-            "description": "Installed, publicly open dataset containing the headword and all supplied IDs. Omit to use the active dataset.",
+            "description": "Installed, publicly open dataset containing the headword and all supplied IDs.",
             "pattern": "^(default|[a-z][a-z0-9_]{1,39})$",
             "maxLength": 40
           },
@@ -2621,6 +2767,7 @@
           }
         },
         "required": [
+          "dataset",
           "headword"
         ]
       },
@@ -4462,9 +4609,6 @@
           "title": {
             "type": "string"
           },
-          "active": {
-            "type": "boolean"
-          },
           "source": {
             "type": "string"
           },
@@ -4494,7 +4638,6 @@
         },
         "required": [
           "dataset",
-          "active",
           "source",
           "dataset_version",
           "license",
@@ -4716,9 +4859,6 @@
           "title": {
             "type": "string"
           },
-          "active": {
-            "type": "boolean"
-          },
           "source": {
             "type": "string"
           },
@@ -4747,7 +4887,6 @@
           }
         },
         "required": [
-          "active",
           "attribution",
           "attribution_url",
           "dataset",
@@ -4822,9 +4961,6 @@
           "title": {
             "type": "string"
           },
-          "active": {
-            "type": "boolean"
-          },
           "source": {
             "type": "string"
           },
@@ -4853,7 +4989,6 @@
           }
         },
         "required": [
-          "active",
           "attribution",
           "attribution_url",
           "count",
@@ -5274,9 +5409,6 @@
                     "title": {
                       "type": "string"
                     },
-                    "active": {
-                      "type": "boolean"
-                    },
                     "source": {
                       "type": "string"
                     },
@@ -5305,7 +5437,6 @@
                     }
                   },
                   "required": [
-                    "active",
                     "attribution",
                     "attribution_url",
                     "dataset",
@@ -5353,9 +5484,6 @@
                     "title": {
                       "type": "string"
                     },
-                    "active": {
-                      "type": "boolean"
-                    },
                     "source": {
                       "type": "string"
                     },
@@ -5384,7 +5512,6 @@
                     }
                   },
                   "required": [
-                    "active",
                     "attribution",
                     "attribution_url",
                     "dataset",
@@ -5664,9 +5791,6 @@
                     "title": {
                       "type": "string"
                     },
-                    "active": {
-                      "type": "boolean"
-                    },
                     "source": {
                       "type": "string"
                     },
@@ -5695,7 +5819,6 @@
                     }
                   },
                   "required": [
-                    "active",
                     "attribution",
                     "attribution_url",
                     "dataset",
@@ -5743,9 +5866,6 @@
                     "title": {
                       "type": "string"
                     },
-                    "active": {
-                      "type": "boolean"
-                    },
                     "source": {
                       "type": "string"
                     },
@@ -5774,7 +5894,6 @@
                     }
                   },
                   "required": [
-                    "active",
                     "attribution",
                     "attribution_url",
                     "dataset",
@@ -5979,9 +6098,6 @@
                 "title": {
                   "type": "string"
                 },
-                "active": {
-                  "type": "boolean"
-                },
                 "source": {
                   "type": "string"
                 },
@@ -6010,7 +6126,6 @@
                 }
               },
               "required": [
-                "active",
                 "attribution",
                 "attribution_url",
                 "dataset",
@@ -6419,9 +6534,6 @@
           "title": {
             "type": "string"
           },
-          "active": {
-            "type": "boolean"
-          },
           "source": {
             "type": "string"
           },
@@ -6450,7 +6562,6 @@
           }
         },
         "required": [
-          "active",
           "attribution",
           "attribution_url",
           "data",
@@ -6502,9 +6613,6 @@
           "title": {
             "type": "string"
           },
-          "active": {
-            "type": "boolean"
-          },
           "source": {
             "type": "string"
           },
@@ -6533,7 +6641,6 @@
           }
         },
         "required": [
-          "active",
           "attribution",
           "attribution_url",
           "dataset",

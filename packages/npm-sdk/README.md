@@ -23,7 +23,7 @@ Stable releases publish under `latest`. A prerelease publishes under its channel
 ```ts
 import { VocabBloomClient, NotFoundError } from '@vocab-bloom-hub/client';
 
-const client = new VocabBloomClient({ baseUrl: 'https://dict.example.com' });
+const client = new VocabBloomClient({ baseUrl: 'https://dict.example.com', dataset: 'default' });
 
 // search: relevance tiers, typo tolerance
 const { data, meta } = await client.search({ search: 'definately' });
@@ -118,7 +118,7 @@ display and error handling around it. Running both loops reads the same entries 
 | `suggest(request)`                  | `POST /suggestions`                            | `SuggestionCreatedResponse` — files a reader report (or an edit proposal) into the instance's moderation queue |
 
 For a report from a dataset tab, pass its `dataset` name: `client.suggest({ headword: "run", dataset: "reader_words", message: "Please check this definition." })`.
-Omitting it uses the active dataset. Unknown, closed or deleted targets raise `NotFoundError`;
+Provide the dictionary name in the request or on the client. Unknown, closed or deleted targets raise `NotFoundError`;
 the client-wide rate limit is shared across targets.
 
 Every method resolves to the `{ data, meta }` envelope the API answers with and takes an optional last argument `{ signal, headers, timeoutMs }`. The request and response types (`Word`, `Meaning`, `SearchRequest`, `ListWordsQuery`, …) are exported — the request types of the `GET` reads are their query strings, so a `SearchRequest` is `{ search, type?, limit? }` — and so are the raw generated `paths` / `components` / `operations` for anything not aliased. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
@@ -127,7 +127,8 @@ Every method resolves to the `{ data, meta }` envelope the API answers with and 
 
 ```ts
 new VocabBloomClient({
-  baseUrl: 'https://dict.example.com', // origin of the instance; /api/v1 is appended
+  baseUrl: 'https://dict.example.com',
+  dataset: 'default', // origin of the instance; /api/v1 is appended
   headers: { 'X-App': 'my-app' }, // sent with every request
   cache: true, // ETag revalidation (see below); or your own ResponseCache
   fetch: myFetch, // a custom fetch (instrumentation, polyfills, tests)
@@ -213,7 +214,7 @@ for (const group of grouped.data) {
 }
 ```
 
-Omit `dataset` to keep active-dictionary behavior. Explicit unknown or closed targets fail with
+A single-dictionary request needs `dataset` on the client or request. Explicit unknown or closed targets fail with
 404, without fallback. Grouped search accepts 1–5 names; each costs one unit of the shared public
 budget. Pagination and ranking are per group; request only that name to advance one group.
 Both selected searches and inventory revalidate on every read. Partial-failure responses are

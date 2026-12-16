@@ -1,6 +1,6 @@
 import { dictionarySql } from '../dataset-storage/relations';
 import { DataSource, type QueryRunner } from 'typeorm';
-import { currentDataset } from '../../core/utils/dataset-scope';
+import { currentDataset, currentDatasetScope } from '../../core/utils/dataset-scope';
 
 const owners = new WeakMap<QueryRunner, number>();
 
@@ -33,7 +33,7 @@ function createRunner(source: DataSource, id: number, mode?: 'master' | 'slave')
 /** Install on the initialized root. Migration connections deliberately operate on physical tables. */
 export function enableDictionaryScope(source: DataSource): DataSource {
   if (source.options.type === 'postgres')
-    source.createQueryRunner = (mode) => createRunner(source, currentDataset().id, mode);
+    source.createQueryRunner = (mode) => createRunner(source, currentDatasetScope()?.dataset.id ?? 0, mode);
   return source;
 }
 

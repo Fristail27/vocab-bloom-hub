@@ -42,8 +42,6 @@ import { publishPlan } from './publish';
 import { contentHash, equalSides, present } from './compare';
 import { alignDocument } from './snapshot';
 import { ReconciliationRecord } from './entities';
-import { Settings } from '../../../SettingsModule/entities/settings.entity';
-import { DATASET_VERSION_SETTINGS_FIELD } from '../EnImportDictionary/constants';
 import { batches } from './batches';
 
 @Injectable()
@@ -557,10 +555,6 @@ export class ReconciliationService {
               const incoming = await store.revision(plan.incoming);
               const version = typeof incoming.metadata.version === 'string' ? incoming.metadata.version : null;
               await em.update(Dataset, { id: dataset.id }, { version, imported_at: new Date() });
-              if (dataset.name === this.datasets.getActive().name) {
-                if (version) await em.save(Settings, { field: DATASET_VERSION_SETTINGS_FIELD, value: version });
-                else await em.delete(Settings, { field: DATASET_VERSION_SETTINGS_FIELD });
-              }
             }
           },
           progress,

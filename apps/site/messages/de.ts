@@ -304,9 +304,8 @@ export default {
     search_placeholder: 'Ein Wort oder eine Phrase…',
     search_label: 'Im Wörterbuch suchen',
     search_datasets: 'Wörterbücher',
-    search_dataset_hint:
-      'Wählen Sie bis zu {count} Wörterbücher. Ohne Auswahl wird das aktive Wörterbuch durchsucht.',
-    search_active_dataset: 'Aktives Wörterbuch (Standard)',
+    search_dataset_hint: 'Wählen Sie 1 bis {count} Wörterbücher.',
+    search_no_datasets: 'Keine öffentlichen Wörterbücher',
     search_partial: 'Einige Wörterbücher konnten nicht durchsucht werden.',
     search_group_unavailable: 'Dieses Wörterbuch konnte nicht durchsucht werden. Versuchen Sie es erneut.',
     search_retry: 'Erneut versuchen',

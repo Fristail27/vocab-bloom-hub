@@ -80,8 +80,7 @@ export class Dataset {
   @Column({ type: timestamp(), nullable: true })
   imported_at!: Date | null;
 
-  // when the dataset last became the active one: a switch is a change of
-  // everything the public API serves, so it counts into Last-Modified
+  // Historical v1 value retained for conversion. Never used to select a dictionary.
   @Column({ type: timestamp(), nullable: true })
   activated_at!: Date | null;
 }

@@ -49,8 +49,8 @@
 ## 📖 What it is
 
 A dictionary server you run yourself. It comes with the data, an API to read it, an admin
-panel to edit it, and SDKs to build on it. An instance holds several dictionaries — datasets —
-and serves one of them; the others are read next to it.
+panel to edit it, and SDKs to build on it. An instance can start empty and serve several dictionaries in parallel.
+Each dictionary request names its dataset.
 
 **The dictionary** — the project's own dataset, the one an instance starts with
 
@@ -71,8 +71,8 @@ and serves one of them; the others are read next to it.
   license; prefill a new word from another dataset or declare manually transferred sources
 - preserve source names, versions, links, notices and multiple licenses per word. Unchanged
   copies retain original terms; actual edits add the fork's contribution terms and history
-- read datasets separately: the main API serves one, while `GET /api/v1/words/{word}/datasets`
-  and word-page tabs show every installed dataset with its own terms
+- use `?dataset=NAME` for one dictionary. `GET /api/v1/words/{word}/datasets`
+  and word-page tabs show every public dataset with its own terms
 
 **The API** — `/api/v1`, read-only, no keys
 
@@ -137,18 +137,20 @@ Open `.env` and set two passwords: `ADMIN_PASSWORD` (the admin login) and `POSTG
 docker compose up -d
 ```
 
-The first start downloads the dictionary and imports it — a few minutes. `GET /api/ready`
+With the Compose default `DICTIONARY_AUTO_IMPORT=true`, the first start imports the
+project dictionary as `default`. Set the flag to `false` to start with an empty registry. `GET /api/ready`
 answers `503` until it is in and `200` after; then sign in with `ADMIN_USERNAME` /
 `ADMIN_PASSWORD` from `.env`.
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # the dictionary answers
+curl -s localhost:3240/api/v1/datasets
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # the dictionary answers
 
 # search: the entries matching a term, best match first
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # the same with meanings, examples and translations
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

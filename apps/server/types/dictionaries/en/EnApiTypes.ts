@@ -328,7 +328,7 @@ export type GetEnStatisticsResT = EnStatisticsT | ErrorResT;
 
 /** Per-dataset counts, never a count of unique words across dictionaries. */
 export type EnDatasetStatisticsT = {
-  dataset: Pick<DatasetT, 'name' | 'title' | 'version' | 'active' | 'is_public'>;
+  dataset: Pick<DatasetT, 'name' | 'title' | 'version' | 'is_public'>;
   /** An import overlapped this read; figures may be intermediate. */
   updating: boolean;
 } & ({ totals: EnStatisticsT['totals']; error: null } | { totals: null; error: 'statistics_unavailable' });

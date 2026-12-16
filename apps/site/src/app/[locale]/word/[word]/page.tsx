@@ -9,10 +9,7 @@ import { WordSearch } from '@/components/WordSearch';
 import {
   DictionaryUnavailableError,
   fetchDatasetHistory,
-  fetchDatasetTerms,
-  fetchHeadword,
   fetchHeadwordDatasets,
-  fetchHeadwordHistory,
   fetchWordFields,
 } from '@/core/dictionary';
 import { pageMeta, trimDescription } from '@/core/site';
@@ -68,14 +65,9 @@ type ResolvedT =
 // Query strings are primitive cache keys; redirects retain all parameters.
 const resolve = cache(async (locale: string, word: string, query: string): Promise<ResolvedT> => {
   const selectors = new URLSearchParams(query).getAll('dataset');
-  const [headword, terms, groups] = await Promise.all([
-    fetchHeadword(word),
-    fetchDatasetTerms(),
-    fetchHeadwordDatasets(word),
-  ]);
-  if (headword.kind === 'unavailable') return { kind: 'unavailable' };
-
-  const panels = wordPanels({ headword: headword.kind === 'found' ? headword.result : null, terms, groups });
+  const groups = await fetchHeadwordDatasets(word);
+  if (!groups) return { kind: 'unavailable' };
+  const panels = wordPanels({ groups });
   const first = defaultPanel(panels);
   const selector = selectors.length === 1 ? selectors[0] : null;
   const lead =
@@ -137,13 +129,6 @@ export const generateMetadata = async ({ params, searchParams }: WordPageP): Pro
         .filter(Boolean)
         .join(' ')
     : definition || t('page_description', { word: headword });
-  // The search engines are given the words of the dictionary the site
-  // serves: the sitemap and the index of words are its headwords. A word the
-  // served dataset does not hold is a page for a reader who followed a link
-  if (!panels.some((panel) => panel.active) && !new URLSearchParams(query).has('dataset')) {
-    return { title, description: trimDescription(description), robots: { index: false, follow: true } };
-  }
-
   const selected = new URLSearchParams(query).get('dataset');
   const canonical = wordPath(defaultPanel(panels)!.word);
   const metadata = pageMeta({
@@ -169,7 +154,7 @@ export const generateMetadata = async ({ params, searchParams }: WordPageP): Pro
 const historyOf = async (panel: WordPanelT): Promise<PublicChangeV1T[]> => {
   if (!panel.entries.some((entry) => entry.modified)) return [];
 
-  return panel.active ? fetchHeadwordHistory(panel.word) : fetchDatasetHistory(panel.word, panel.dataset);
+  return fetchDatasetHistory(panel.word, panel.dataset);
 };
 
 export default async function WordPage({ params, searchParams }: WordPageP) {

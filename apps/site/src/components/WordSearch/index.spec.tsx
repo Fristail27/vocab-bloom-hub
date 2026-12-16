@@ -34,9 +34,11 @@ describe('WordSearch status', () => {
     root = createRoot(container);
     fetchMock = jest.fn();
     globalThis.fetch = ((url: string, init?: RequestInit) =>
-      url.endsWith('/search/semantic/status')
-        ? Promise.resolve({ ok: true, json: async () => ({ data: { enabled: false } }) } as Response)
-        : fetchMock(url, ...(init ? [init] : []))) as typeof fetch;
+      url.endsWith('/datasets') && !url.includes('search/')
+        ? Promise.resolve({ ok: true, json: async () => ({ data: [{ dataset: 'default' }] }) } as Response)
+        : url.endsWith('/search/semantic/status')
+          ? Promise.resolve({ ok: true, json: async () => ({ data: { enabled: false } }) } as Response)
+          : fetchMock(url, ...(init ? [init] : []))) as typeof fetch;
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -124,7 +126,7 @@ describe('WordSearch status', () => {
   });
 
   it('announces completion for a restored query', async () => {
-    window.history.replaceState(null, '', '/?q=run');
+    window.history.replaceState(null, '', '/?q=run&dataset=default');
     fetchMock.mockResolvedValue(response(1));
     await render();
     expect(status().textContent).toBe('1 result shown.');

@@ -30,7 +30,7 @@ test.describe('authentication', () => {
   });
 
   test('rejects API requests without a token', async ({ request }) => {
-    const res = await request.get(`${API_URL}/en/check-word/run?partOfSpeech=verb`);
+    const res = await request.get(`${API_URL}/en/check-word/run?partOfSpeech=verb&dataset=default`);
     expect(res.status()).toBe(401);
   });
 

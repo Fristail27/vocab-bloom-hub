@@ -29,15 +29,13 @@ import { toArray, toBoolean } from '../../EnModule/modules/EnAdminLists/dto/Pagi
 // required).
 
 export class SearchV1QueryDTO extends SearchReqDTO {
-  @ApiPropertyOptional({
-    description:
-      'Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback.',
+  @ApiProperty({
+    description: 'Public dataset name. Unknown or closed targets return 404, never a fallback.',
     pattern: DATASET_TARGET_PATTERN.source,
   })
-  @IsOptional()
   @IsString()
   @Matches(DATASET_TARGET_PATTERN)
-  dataset?: string;
+  dataset!: string;
 
   @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
@@ -49,15 +47,13 @@ export class SearchV1QueryDTO extends SearchReqDTO {
 }
 
 export class SearchDetailedV1QueryDTO extends SearchDetailedReqDTO {
-  @ApiPropertyOptional({
-    description:
-      'Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback.',
+  @ApiProperty({
+    description: 'Public dataset name. Unknown or closed targets return 404, never a fallback.',
     pattern: DATASET_TARGET_PATTERN.source,
   })
-  @IsOptional()
   @IsString()
   @Matches(DATASET_TARGET_PATTERN)
-  dataset?: string;
+  dataset!: string;
 
   @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 20, default: 10 })
   @IsOptional()

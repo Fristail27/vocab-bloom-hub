@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Tabs } from 'antd';
+import { useEditedDataset } from '@/components/EditedDataset';
 import { useTranslations } from 'next-intl';
 import { ChangesHistory, ForgetAuthor } from '@/components/ChangesHistory';
 import { HistorySection } from '../HistorySection';
@@ -15,16 +16,19 @@ import styles from './styles.module.scss';
  */
 export const HistoryTabs: React.FC = () => {
   const t = useTranslations('history');
+  const { edited } = useEditedDataset();
   // bumped when a name was taken out: the list of edits is read again
   const [forgotten, setForgotten] = React.useState(0);
 
   return (
     <Tabs
-      defaultActiveKey="edits"
+      key={edited?.name ?? ''}
+      defaultActiveKey={edited ? 'edits' : 'events'}
       destroyOnHidden
       items={[
         {
           key: 'edits',
+          disabled: !edited,
           label: t('tab_edits'),
           children: (
             <div className={styles.tab}>

@@ -191,7 +191,7 @@ describe('synonyms and antonyms survive an export → import round trip (issues 
     targetDs = makeDataSource();
     await targetDs.initialize();
     await makeServices(targetDs).importService.importDictionary(
-      {},
+      { dataset: 'default' },
       new FakeProgressRes() as unknown as Response,
     );
 
@@ -201,7 +201,7 @@ describe('synonyms and antonyms survive an export → import round trip (issues 
     fileDs = makeDataSource();
     await fileDs.initialize();
     await makeServices(fileDs).importService.importDictionary(
-      { source: { kind: ImportSourceKindE.file, path: path.basename(zipPath) } },
+      { dataset: 'default', source: { kind: ImportSourceKindE.file, path: path.basename(zipPath) } },
       new FakeProgressRes() as unknown as Response,
     );
   });

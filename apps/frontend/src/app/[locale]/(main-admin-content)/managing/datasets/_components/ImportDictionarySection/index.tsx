@@ -37,8 +37,7 @@ type ImportDictionarySectionP = {
  * its source instead.
  */
 export const ImportDictionarySection: React.FC<ImportDictionarySectionP> = ({ dataset, onFinished }) => {
-  // what the request names: nothing for the active dataset, as before
-  const targetName = dataset.active ? undefined : dataset.name;
+  const targetName = dataset.name;
   const [percents, setPercents] = React.useState<number>(0);
   const [status, setStatus] = React.useState<ImportStatusE>(ImportStatusE.idle);
   const [statusMessage, setStatusMessage] = React.useState<string>('');
@@ -214,7 +213,7 @@ export const ImportDictionarySection: React.FC<ImportDictionarySectionP> = ({ da
       }
       return EnApi.importDictionary(
         {
-          ...(targetName ? { dataset: targetName } : {}),
+          dataset: targetName,
           ...(sourceTab === ImportSourceTabE.archive && serverPath
             ? { source: { kind: ImportSourceKindE.file, path: serverPath } }
             : fromHuggingFace && revision

@@ -66,6 +66,7 @@ describe('selected and grouped public search (#652)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     datasets = app.get(DatasetsService);
     await add('amber');
     await add('ambergris');
@@ -103,17 +104,15 @@ describe('selected and grouped public search (#652)', () => {
     process.env.PUBLIC_API_RATE_LIMIT = '10000/60';
   });
 
-  it('preserves the default envelope and selects the SQLite/default dictionary explicitly', async () => {
-    const old = await request(server())
-      .get('/api/v1/search?search=amber')
+  it('requires an explicit search target', async () => {
+    await request(server()).get('/api/v1/search?search=amber').expect(400);
+    const explicit = await request(server())
+      .get('/api/v1/search?search=amber&dataset=default')
       .set('Origin', 'https://site.example')
       .expect(200);
-    expect(old.body.meta).toEqual({ count: 2, fuzzy: false, short_term: false });
-    expect(old.headers['x-dataset']).toBe('default');
-    expect(old.headers['access-control-expose-headers']).toContain('X-Dataset');
-    const explicit = await request(server()).get('/api/v1/search?search=amber&dataset=default').expect(200);
-    expect(explicit.body.data).toEqual(old.body.data);
-    expect(explicit.body.meta).toEqual({ ...old.body.meta, dataset: 'default' });
+    expect(explicit.body.meta).toEqual({ count: 2, fuzzy: false, short_term: false, dataset: 'default' });
+    expect(explicit.headers['x-dataset']).toBe('default');
+    expect(explicit.headers['access-control-expose-headers']).toContain('X-Dataset');
     expect(explicit.headers['cache-control']).toBe('public, no-cache, must-revalidate');
     expect(explicit.headers['last-modified']).toBeDefined();
     await request(server())
@@ -175,7 +174,7 @@ describe('selected and grouped public search (#652)', () => {
   });
 
   pg('finds inactive-only words and preserves local IDs, spelling, attribution and history', async () => {
-    const old = await request(server()).get('/api/v1/search?search=receive').expect(200);
+    const old = await request(server()).get('/api/v1/search?search=receive&dataset=default').expect(200);
     expect(old.body.data).toEqual([]);
     const single = await request(server()).get(`/api/v1/search?search=receive&dataset=${OTHER}`).expect(200);
     expect(single.body.data).toEqual([
@@ -195,7 +194,6 @@ describe('selected and grouped public search (#652)', () => {
     expect(b.meanings[0].definition).toBe(OTHER);
     expect(b.meanings[0].translations.map((t) => t.language)).toEqual(['ru']);
     expect(second.data.map((w) => w.word)).toContain('Amber');
-    expect(datasets.getActive().name).toBe('default');
   });
 
   pg('applies filters, fuzzy tiers and independent paging inside selected dictionaries', async () => {
@@ -254,9 +252,9 @@ describe('selected and grouped public search (#652)', () => {
     const ip = '192.0.2.52';
     const first = await grouped(['default', OTHER]).set('X-Forwarded-For', ip).expect(200);
     expect(first.headers['x-ratelimit-remaining']).toBe('3');
-    await request(server()).get('/api/v1/meta').set('X-Forwarded-For', ip).expect(200);
+    await request(server()).get('/api/v1/meta?dataset=default').set('X-Forwarded-For', ip).expect(200);
     const flat = await request(server())
-      .get('/api/v1/search?search=amber')
+      .get('/api/v1/search?search=amber&dataset=default')
       .set('X-Forwarded-For', ip)
       .expect(200);
     expect(flat.headers['x-ratelimit-remaining']).toBe('1');

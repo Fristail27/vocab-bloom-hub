@@ -17,8 +17,14 @@ describe('AbstractBaseApi', () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState({}, '', '/en/managing?dataset=default');
     fetchMock = jest.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+    document.cookie = 'edited_dataset=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
   });
 
   describe('request / error unions', () => {
@@ -79,7 +85,7 @@ describe('AbstractBaseApi', () => {
       });
 
       const [url] = fetchMock.mock.calls[0];
-      expect(url).toBe(`${BASE}/en/check-word/run?partOfSpeech=verb&limit=5`);
+      expect(url).toBe(`${BASE}/en/check-word/run?partOfSpeech=verb&limit=5&dataset=default`);
     });
   });
 
@@ -223,6 +229,7 @@ describe('AbstractBaseApi: the dataset that is edited', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     document.cookie = 'edited_dataset=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
   });
 
@@ -242,15 +249,18 @@ describe('AbstractBaseApi: the dataset that is edited', () => {
     }
   });
 
-  it('sends nothing without a choice: the active dataset', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
-    await AbstractBaseApi.get(`${BASE}/en/words`, { query: { page: 2 } });
-    expect(urlOf(0).searchParams.get('dataset')).toBeNull();
-    expect(urlOf(0).searchParams.get('page')).toBe('2');
+  it('does not request dictionary data without a selection even with a cookie', async () => {
+    document.cookie = 'edited_dataset=other; path=/';
+    window.history.replaceState({}, '', '/en/managing/edit-word/1');
+    expect(await AbstractBaseApi.get(AbstractBaseApi.baseURL + '/en/words')).toEqual({
+      error: true,
+      message: ErrorCodes.dataset_name_invalid,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('names the chosen dataset on the routes of the dictionary, and on no other', async () => {
-    document.cookie = 'edited_dataset=my_words; path=/';
+    window.history.replaceState({}, '', '/en/managing?dataset=my_words');
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
 
     await AbstractBaseApi.get(`${BASE}/en/words`, { query: { page: 2 } });
@@ -271,8 +281,8 @@ describe('AbstractBaseApi: the dataset that is edited', () => {
 
 describe('statistics dataset selection', () => {
   afterEach(() => {
-    document.cookie = 'edited_dataset=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     window.history.replaceState({}, '', '/');
+    document.cookie = 'edited_dataset=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
   });
   it.each(['common', 'translations', 'issues'])('uses the explicit dataset on the %s page', async (page) => {
     document.cookie = 'edited_dataset=other; path=/';

@@ -6,6 +6,7 @@ import { test as setup } from '@playwright/test';
 import { hashLoginString } from '../../server/core/utils/crypto';
 import { createJwt } from '../../server/core/utils/auth';
 import { E2E_PASSWORD, E2E_USERNAME, SITE_API_URL } from '../config';
+import { installDictionary } from '../helpers/install';
 import { FIXTURE_WORDS } from '../helpers/site-fixture';
 
 // Seeds the dictionary the website renders (issue #330). The words mirror
@@ -17,9 +18,10 @@ setup('seed the fixture words through the admin API', async ({ request }) => {
   const token = createJwt({ role: 'admin' }, secretHash + hashByEnv);
   const headers = { Authorization: `Bearer ${token}` };
 
+  await installDictionary(request, SITE_API_URL, headers);
   const ids = new Map<string, number>();
   for (const word of FIXTURE_WORDS) {
-    const res = await request.post(`${SITE_API_URL}/en/add/word`, { data: word, headers });
+    const res = await request.post(`${SITE_API_URL}/en/add/word?dataset=default`, { data: word, headers });
     if (!res.ok()) {
       throw new Error(
         `Seeding "${(word as { word: string }).word}" failed with ${res.status()}: ${await res.text()}`,
@@ -35,7 +37,7 @@ setup('seed the fixture words through the admin API', async ({ request }) => {
     ['polish', 'verb', 'to make smooth and shiny'],
     ['Polish', 'noun', 'the language of Poland'],
   ]) {
-    const res = await request.post(`${SITE_API_URL}/en/add/word`, {
+    const res = await request.post(`${SITE_API_URL}/en/add/word?dataset=default`, {
       data: {
         word,
         part_of_speech,
@@ -51,7 +53,7 @@ setup('seed the fixture words through the admin API', async ({ request }) => {
     if (!res.ok()) throw new Error(`Seeding "${word}" failed with ${res.status()}: ${await res.text()}`);
     ids.set(word, ((await res.json()) as { id: number }).id);
   }
-  const edited = await request.patch(`${SITE_API_URL}/en/common-info/${ids.get('Polish')}`, {
+  const edited = await request.patch(`${SITE_API_URL}/en/common-info/${ids.get('Polish')}?dataset=default`, {
     data: { description: 'the language spoken in Poland' },
     headers,
   });
@@ -61,6 +63,7 @@ setup('seed the fixture words through the admin API', async ({ request }) => {
   // (issue #531): the page of "sprint" says what was changed and who sent it
   const sent = await request.post(`${SITE_API_URL}/v1/suggestions`, {
     data: {
+      dataset: 'default',
       headword: 'sprint',
       kind: 'edit',
       edits: [
@@ -76,7 +79,9 @@ setup('seed the fixture words through the admin API', async ({ request }) => {
   });
   if (!sent.ok()) throw new Error(`The correction was not taken: ${sent.status()} ${await sent.text()}`);
   const { data } = (await sent.json()) as { data: { id: number } };
-  const applied = await request.post(`${SITE_API_URL}/en/suggestions/${data.id}/apply`, { headers });
+  const applied = await request.post(`${SITE_API_URL}/en/suggestions/${data.id}/apply?dataset=default`, {
+    headers,
+  });
   if (!applied.ok()) {
     throw new Error(`The correction was not applied: ${applied.status()} ${await applied.text()}`);
   }

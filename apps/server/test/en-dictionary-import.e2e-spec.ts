@@ -1,3 +1,5 @@
+import { datasetScopeMiddleware } from '../src/modules/DatasetsModule/dataset-scope.middleware';
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -51,7 +53,9 @@ describe('dictionary import sources (e2e, issue #269)', () => {
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.use(datasetScopeMiddleware(app.get(DatasetsService)));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterAll(async () => {
@@ -63,8 +67,8 @@ describe('dictionary import sources (e2e, issue #269)', () => {
 
   it('requires the admin token on every import endpoint', async () => {
     await request(server()).get('/api/en/dictionary/import/sources').expect(401);
-    await request(server()).post('/api/en/dictionary/import').send({}).expect(401);
-    await request(server()).post('/api/en/dictionary/import/upload').expect(401);
+    await request(server()).post('/api/en/dictionary/import').send({ dataset: 'default' }).expect(401);
+    await request(server()).post('/api/en/dictionary/import/upload').field('dataset', 'default').expect(401);
   });
 
   it('reports no server-side files while DICTIONARY_IMPORT_DIR is unset and rejects file imports', async () => {
@@ -78,7 +82,7 @@ describe('dictionary import sources (e2e, issue #269)', () => {
     await request(server())
       .post('/api/en/dictionary/import')
       .set(auth)
-      .send({ source: { kind: 'file', path: 'export.zip' } })
+      .send({ dataset: 'default', source: { kind: 'file', path: 'export.zip' } })
       .expect(400)
       .expect((res) => expect(res.body.message).toBe('import_dir_not_configured'));
   });
@@ -95,23 +99,23 @@ describe('dictionary import sources (e2e, issue #269)', () => {
     await request(server())
       .post('/api/en/dictionary/import')
       .set(auth)
-      .send({ source: { kind: 'file' } })
+      .send({ dataset: 'default', source: { kind: 'file' } })
       .expect(400);
     await request(server())
       .post('/api/en/dictionary/import')
       .set(auth)
-      .send({ source: { kind: 'ftp', path: 'x' } })
+      .send({ dataset: 'default', source: { kind: 'ftp', path: 'x' } })
       .expect(400);
     await request(server())
       .post('/api/en/dictionary/import')
       .set(auth)
-      .send({ source: { kind: 'file', path: '../../etc/passwd' } })
+      .send({ dataset: 'default', source: { kind: 'file', path: '../../etc/passwd' } })
       .expect(400)
       .expect((res) => expect(res.body.message).toBe('dataset_file_not_found'));
     await request(server())
       .post('/api/en/dictionary/import')
       .set(auth)
-      .send({ source: { kind: 'file', path: 'missing.zip' } })
+      .send({ dataset: 'default', source: { kind: 'file', path: 'missing.zip' } })
       .expect(400)
       .expect((res) => expect(res.body.message).toBe('dataset_file_not_found'));
   });
@@ -119,11 +123,13 @@ describe('dictionary import sources (e2e, issue #269)', () => {
   it('rejects an upload without files and one that is neither an archive nor dataset files', async () => {
     await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .expect(400)
       .expect((res) => expect(res.body.message).toBe('dataset_upload_missing'));
     await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .attach('archive', Buffer.from('not a zip'), 'notes.txt')
       .expect(400)
@@ -162,6 +168,7 @@ describe('dictionary import sources (e2e, issue #269)', () => {
 
     const res = await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       // the slot decides what the file is; its own name does not matter
       .attach('words', Buffer.from(JSON.stringify(words) + '\n'), 'anything.txt')
@@ -175,7 +182,7 @@ describe('dictionary import sources (e2e, issue #269)', () => {
     expect(chunks.some((c) => c.datasetVersion !== undefined)).toBe(false);
 
     const check = await request(server())
-      .get('/api/en/check-word/glimmer?partOfSpeech=verb')
+      .get('/api/en/check-word/glimmer?partOfSpeech=verb&dataset=default')
       .set(auth)
       .expect(200);
     expect(check.body.hasWord).toBe(true);
@@ -183,6 +190,7 @@ describe('dictionary import sources (e2e, issue #269)', () => {
     // manifest values typed by hand travel as text fields and are validated
     const manual = await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .field('version', '2.0.0')
       .field('synonym_links', '0')
@@ -191,6 +199,7 @@ describe('dictionary import sources (e2e, issue #269)', () => {
     expect(manual.text).toContain('"datasetVersion":"2.0.0"');
     await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .field('synonym_links', 'many')
       .attach('words', Buffer.from(JSON.stringify(words) + '\n'), 'words.jsonl')

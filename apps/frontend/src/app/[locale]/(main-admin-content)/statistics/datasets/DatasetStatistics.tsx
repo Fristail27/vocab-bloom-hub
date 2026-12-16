@@ -80,7 +80,6 @@ export const DatasetStatistics = () => {
               >
                 <Space wrap>
                   <code className={styles.name}>{dataset.name}</code>
-                  {dataset.active && <Tag color="green">{datasetsT('status_active')}</Tag>}
                   <Tag>{datasetsT(dataset.is_public ? 'status_public' : 'status_closed')}</Tag>
                 </Space>
                 <p>

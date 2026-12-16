@@ -50,7 +50,7 @@ test('warns before source editing and saves manual word attribution with a corre
     .fill('Examples were transferred manually.');
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).not.toBeVisible();
-  const saved = await (await request.get(`${API_URL}/en/${id}`)).json();
+  const saved = await (await request.get(`${API_URL}/en/${id}?dataset=default`)).json();
   expect(saved.origins).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -74,7 +74,9 @@ test('warns before source editing and saves manual word attribution with a corre
     url: 'https://example.org/license',
     text: 'Keep attribution when reusing.',
   });
-  const history = await (await request.get(`${API_URL}/en/changes?headword=provenance-example`)).json();
+  const history = await (
+    await request.get(`${API_URL}/en/changes?headword=provenance-example&dataset=default`)
+  ).json();
   expect(history.items[0].reason).toBe('Examples were transferred manually.');
   await page.reload();
   await expect(warning).not.toBeVisible();

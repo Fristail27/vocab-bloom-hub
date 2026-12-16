@@ -371,8 +371,6 @@ export class SuggestionsService {
 
   // the version of the served dataset the report is about: the registry's, what its file said (issue #530)
   private async getDatasetVersion(): Promise<string | null> {
-    const active = this.datasets?.getActive();
-    if (active) return active.version;
     try {
       return await this.settingsService.findOne(DATASET_VERSION_SETTINGS_FIELD);
     } catch (error) {

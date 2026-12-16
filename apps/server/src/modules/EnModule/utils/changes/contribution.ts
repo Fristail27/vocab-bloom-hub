@@ -10,7 +10,12 @@ const METADATA_FIELDS = new Set(['origins', 'version', 'generated', 'generated_b
 
 /** A snapshot belongs to the edit, so reverting it also retires its contribution terms. */
 export const captureContribution = async (em: EntityManager, diff: ChangeDiffT): Promise<OriginT | null> => {
-  if (!currentDataset().own || !Object.keys(diff).some((field) => !METADATA_FIELDS.has(field))) return null;
+  if (
+    !em.connection.hasMetadata(Dataset) ||
+    !currentDataset().own ||
+    !Object.keys(diff).some((field) => !METADATA_FIELDS.has(field))
+  )
+    return null;
   const dataset = await em.findOneOrFail(Dataset, { where: { name: currentDataset().name } });
   const origin = datasetOrigin(dataset);
   const revision = createHash('sha256').update(originSnapshotKey(origin)).digest('hex');

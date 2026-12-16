@@ -57,14 +57,8 @@ export const DatasetNote = ({ panel, t, terms: names }: DatasetNoteP) => {
             <dd>
               {isOwnData ? (
                 <Link href="/docs/data-license">{license}</Link>
-              ) : panel.active ? (
-                // the terms of the source, with its notice in full where it asks for one (issue #531)
-                <Link href="/dataset-terms">{license}</Link>
               ) : (
-                // the page of the terms is about the served dataset: another one is sent to its license
-                <a href={terms.license_url} rel="license noreferrer" target="_blank">
-                  {license}
-                </a>
+                <Link href={`/dataset-terms?dataset=${encodeURIComponent(panel.dataset)}`}>{license}</Link>
               )}
             </dd>
           </div>
@@ -103,18 +97,16 @@ export const DatasetNote = ({ panel, t, terms: names }: DatasetNoteP) => {
             <dd>
               <code dir="ltr">
                 GET /api/v1/words/{word}
-                {panel.active ? '' : '/datasets'}
+                ?dataset={panel.dataset}
               </code>{' '}
-              <Link
-                href={`/playground?endpoint=${panel.active ? 'get-words-word' : 'get-words-word-datasets'}`}
-              >
+              <Link href={`/playground?endpoint=get-words-word&dataset=${encodeURIComponent(panel.dataset)}`}>
                 {t('try_in_playground')}
               </Link>
             </dd>
           </div>
         </dl>
         {/* a license that wants its text on every copy (issue #531): the page of the terms prints the served one's */}
-        {!panel.active && terms.license_text && (
+        {terms.license_text && (
           <details className={styles.licenseText}>
             <summary>{names('full_text')}</summary>
             <pre lang="en" dir="ltr">

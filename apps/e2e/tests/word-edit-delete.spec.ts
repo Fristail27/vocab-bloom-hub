@@ -9,7 +9,7 @@ import { seedWord } from '../helpers/seed';
 // through its card modal here, with the persisted result verified via the API.
 
 const getWord = async (request: APIRequestContext, id: number) => {
-  const res = await request.get(`${API_URL}/en/${id}`);
+  const res = await request.get(`${API_URL}/en/${id}?dataset=default`);
   expect(res.ok()).toBe(true);
   return res.json();
 };
@@ -73,7 +73,7 @@ test.describe('UI-driven word edit and delete', () => {
   // issue #531: what was changed in an entry, and the way back
   test('the card shows the history of the word and takes an edit back', async ({ page, request }) => {
     const id = await seedWord(request, 'ramble');
-    const edited = await request.patch(`${API_URL}/en/common-info/${id}`, {
+    const edited = await request.patch(`${API_URL}/en/common-info/${id}?dataset=default`, {
       data: { description: 'to walk without a goal' },
     });
     expect(edited.ok()).toBe(true);
@@ -110,6 +110,7 @@ test.describe('UI-driven word edit and delete', () => {
   test('a dialog saved as it was opened leaves the entry as its source has it', async ({ page, request }) => {
     const imported = await request.post(`${API_URL}/en/dictionary/import/upload`, {
       multipart: {
+        dataset: 'default',
         words: { name: 'words.jsonl', mimeType: 'application/x-ndjson', buffer: Buffer.from(SOURCE_ENTRY) },
       },
     });
@@ -129,8 +130,10 @@ test.describe('UI-driven word edit and delete', () => {
     }
     const applied = await request.post(`${API_URL}/en/datasets/default/reconciliation/${plan}/apply`);
     expect(applied.ok(), await applied.text()).toBe(true);
-    const initialHistory = await (await request.get(`${API_URL}/en/changes?headword=ambler`)).json();
-    const check = await request.get(`${API_URL}/en/check-word/ambler?partOfSpeech=noun`);
+    const initialHistory = await (
+      await request.get(`${API_URL}/en/changes?headword=ambler&dataset=default`)
+    ).json();
+    const check = await request.get(`${API_URL}/en/check-word/ambler?partOfSpeech=noun&dataset=default`);
     const { id } = (await check.json()) as { id: number };
     const before = await getWord(request, id);
     expect(before).toEqual(
@@ -155,7 +158,7 @@ test.describe('UI-driven word edit and delete', () => {
     await save();
 
     expect(await getWord(request, id)).toEqual(before);
-    const history = await request.get(`${API_URL}/en/changes?headword=ambler`);
+    const history = await request.get(`${API_URL}/en/changes?headword=ambler&dataset=default`);
     expect(await history.json()).toEqual(initialHistory);
     await expect(page.getByText('Modified by you')).toHaveCount(0);
   });

@@ -147,12 +147,12 @@ Der erste Start lädt das Wörterbuch herunter und importiert es — einige Minu
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # das Wörterbuch antwortet
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # das Wörterbuch antwortet
 
 # Suche: die passenden Einträge, der beste Treffer zuerst
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # dasselbe mit Bedeutungen, Beispielen und Übersetzungen
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

@@ -1,6 +1,22 @@
 # API surfaces: public `/api/v1` and the admin API
 
-The server exposes two surfaces on one host:
+## Choosing a dictionary in v2
+
+Start with `GET /api/v1/datasets`. Its `data` array can be empty. Use a returned `dataset`
+name on every single-dictionary read, including `/meta`, search, semantic search, compatibility
+lookups and `POST /api/v1/words/batch`. For example, `GET /api/v1/words/run?dataset=default`
+looks up a word in the project dictionary if installed and open. `default` is a literal name.
+Missing or duplicate selectors return 400. Closed or unknown dictionaries return 404.
+
+Send `dataset` in the JSON body of `POST /api/v1/suggestions`. Grouped search uses repeated
+`datasets` parameters. Cross-dictionary word reads use `/words/{word}/datasets`. Routes with
+`{dataset}` in their path already name the target. Service status and OpenAPI need no selector.
+
+Admin dictionary routes use `?dataset=NAME`. Imports name their target in the body or
+multipart fields. Registry operations, aggregate statistics, schemas, authentication,
+settings and the audit log are available before the first installation.
+
+## API surfaces
 
 | Surface    | Prefixes                                                                      | Auth                              | Purpose                                                                   |
 | ---------- | ----------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------- |
@@ -116,23 +132,19 @@ The examples use `localhost:3010`, the port of a start without Docker; a docker 
 installation publishes the API on `localhost:3240` by default (`SERVER_PORT`).
 
 ```bash
-curl 'http://localhost:3010/api/v1/search?search=run&limit=5'
-curl 'http://localhost:3010/api/v1/search/detailed?search=run&with_meanings=true'
+curl 'http://localhost:3010/api/v1/search?search=run&limit=5&dataset=default'
+curl 'http://localhost:3010/api/v1/search/detailed?search=run&with_meanings=true&dataset=default'
 
-curl 'http://localhost:3010/api/v1/words/run'
-curl 'http://localhost:3010/api/v1/words?part_of_speech=noun&word_level=B1&word_level=B2&limit=50'
-curl 'http://localhost:3010/api/v1/random?part_of_speech=verb&word_level=A2'
+curl 'http://localhost:3010/api/v1/words/run?dataset=default'
+curl 'http://localhost:3010/api/v1/words?part_of_speech=noun&word_level=B1&word_level=B2&limit=50&dataset=default'
+curl 'http://localhost:3010/api/v1/random?part_of_speech=verb&word_level=A2&dataset=default'
 ```
 
 #### Selected and grouped search (#652)
 
-`GET /api/v1/search` and `/search/detailed` accept optional `dataset=<name>`.
-Omitting it retains the existing active-dataset envelope and behavior. An explicit selector
-searches that public dataset without activating it and adds `meta.dataset`. Unknown, closed
-and deleted targets all return `404 dataset_not_found`, without fallback or private details.
-A temporarily unreadable selected dictionary returns `503 dataset_unavailable`.
-Unselected search also sends `X-Dataset`, identifying the active dictionary without changing
-its JSON envelope. Use the result's exact spelling and dataset in a website link:
+`GET /api/v1/search` and `/search/detailed` require `dataset=<name>` and return `meta.dataset`.
+Unknown, closed and deleted targets return `404 dataset_not_found`. An unavailable dictionary
+returns `503 dataset_unavailable`. Use the result's exact spelling and dataset in a website link:
 `/en/word/Amber?dataset=my_words`; IDs are local to that dataset.
 
 `GET /api/v1/datasets` lists publicly readable dataset terms in installation order and
@@ -164,7 +176,7 @@ two results with separate local IDs, content and source terms.
 - Selected searches and the selector inventory use `Cache-Control: public, no-cache,
 must-revalidate` and a body ETag. Only ETags validate these responses; `Last-Modified` is
   informational because visibility changes can occur within one HTTP-date second.
-  Changing an inactive selected dictionary changes its results and ETag. Closing a target
+  Changing a selected dictionary changes its results and ETag. Closing a target
   yields 404 even with a previously valid validator. Partial failures use `no-store` and
   never return 304. Unselected search retains the existing cache policy.
 
@@ -173,8 +185,7 @@ curl 'http://localhost:3010/api/v1/search?search=run&dataset=wiktionary'
 curl 'http://localhost:3010/api/v1/search/datasets?search=run&datasets=default&datasets=wiktionary&limit=5&with_meanings=true'
 ```
 
-On the website, open **Dictionaries**, select up to five, and submit the search. No selection
-means the active dictionary. The query and selection travel in `q`, `dataset` (one selection)
+On the website, open **Dictionaries**, select up to five, and submit the search. The query and selection travel in `q`, `dataset` (one selection)
 or repeated `datasets` keys (several), including when switching interface language. Results
 link to their originating dictionary's word-page tab; unsuccessful groups are shown separately.
 
@@ -278,9 +289,8 @@ stays on the admin API (`GET /api/en/{id}`), where the admin UI reads it.
 Every word names its `source`: where the data of the entry comes from — `vocab-bloom-hub` for
 the project's own dataset, `wiktionary`, `wordnet`, `princeton-wordnet`, `opengloss`, or an own
 dataset's name. This identifies the serving dataset, not the complete ancestry of a word.
-An instance serves one dataset at a time
-([`datasets.md`](./datasets.md)), so every word of an answer has the same source; the terms
-that go with it are in `GET /api/v1/meta`. The one read that answers from several datasets,
+Each single-dictionary request identifies one [dataset](./datasets.md).
+Read its terms from `GET /api/v1/meta?dataset=NAME`. The cross-dictionary route
 [`/words/{word}/datasets`](#a-headword-in-every-dataset), groups the entries by dataset and
 states the terms of each group. Word-specific `origins`, `contributions` and `licenses`
 retain additional terms ([below](#word-origins-and-license-associations)). The field was added after 1.0 and is optional
@@ -353,7 +363,7 @@ latest. How the history is kept and undone:
 
 #### A headword in every dataset
 
-An instance may hold several datasets and serves one of them. `GET /api/v1/words/{word}/datasets`
+`GET /api/v1/words/{word}/datasets`
 reads the headword from **every open dataset the instance holds**, for a consumer that compares what
 the sources say — the entry of the project's dataset next to the one of Wiktionary or WordNet —
 without the owner switching anything. The answer is one group per dataset, in the order the
@@ -364,7 +374,6 @@ datasets were installed, and the groups are **never merged**:
   "data": [
     {
       "dataset": "default",
-      "active": false,
       "source": "vocab-bloom-hub",
       "dataset_version": "1.0.0",
       "license": "CC-BY-4.0",
@@ -380,7 +389,6 @@ datasets were installed, and the groups are **never merged**:
     },
     {
       "dataset": "wiktionary",
-      "active": true,
       "source": "wiktionary",
       "dataset_version": null,
       "license": "CC-BY-SA-4.0",
@@ -402,7 +410,6 @@ datasets were installed, and the groups are **never merged**:
 | Field                                                                                                             | What it says                                                                                                                                                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dataset`                                                                                                         | the name of the dataset on the instance: `default`, `wiktionary`, `wordnet`, `wordnet_princeton`, `opengloss`, or an own dataset/fork name                                                                                        |
-| `active`                                                                                                          | whether it is the dataset the other routes of the API serve                                                                                                                                                                       |
 | `source`, `dataset_version`, `license`, `license_url`, `attribution`, `attribution_url`, `notice`, `license_text` | the terms of that dataset, the ones [`/meta`](#meta) states for the served one                                                                                                                                                    |
 | `word`, `variants`                                                                                                | the headword the entries belong to in that dataset and its other spellings there ([by the rule of a headword read](#spellings-that-differ-by-case)); the asked spelling in lower case and `[]` for a dataset without the headword |
 | `count`, `entries`                                                                                                | what `GET /words/{word}` would answer under `data` if that dataset were the served one; `0` and `[]` for a dataset without the headword                                                                                           |
@@ -418,7 +425,7 @@ datasets were installed, and the groups are **never merged**:
   [the history of a headword](#the-history-of-a-headword), read from the dataset that is named;
   `404 dataset_not_found` for a dataset the instance does not hold.
 - **Ids are per dataset**: the `id` of an entry means something in its group only. `/words/id/{id}`
-  reads the served dataset.
+  requires the same `dataset` that returned the ID.
 - **The terms are per group.** An entry is used under the terms of the group it was taken from,
   and a consumer that takes entries from several groups is bound by the terms of each: a
   share-alike license of one group does not reach the entries of another, and does not leave its
@@ -427,11 +434,11 @@ datasets were installed, and the groups are **never merged**:
   empty group: that the source has no such word is information.
 - **One request** against the rate limit for this headword read, whatever the number of datasets.
   Grouped search has a separate weighted budget cost (see above).
-- **Only publicly open datasets are read**, whether active or not, with their edit history and
-  credited authors. New installations and own datasets start closed; the administrator controls visibility.
+- **Only publicly open datasets are read**, with their edit history and
+  credited authors. New third-party installations and own datasets start closed; the administrator controls visibility.
 - **A report names the viewed dataset.** Send its group’s `dataset` with
   `POST /api/v1/suggestions`; all IDs are validated in that dataset and headword.
-  Omitting `dataset` uses the active dataset. Closed, unknown or deleted targets answer
+  Omitting `dataset` returns 400. Closed, unknown or deleted targets answer
   `404 dataset_not_found` without fallback. The client rate budget is shared across targets;
   each dataset has its own queue cap. Reports remain available for admin moderation after
   closing a dataset. See [reader reports](./datasets.md#reader-reports-in-a-viewed-dataset-651).
@@ -537,7 +544,7 @@ and the obligation passes to whoever shows the data further:
 | `modified_entries` of `/meta` above `0`     | know that the instance serves data that differs from its source                                                                           |
 | word `origins`, `contributions`, `licenses` | retain each source's and contribution's attribution, notices and associated licenses; the dataset's primary license does not replace them |
 
-Read them from the API rather than hard-coding them: the owner may activate another dataset, edit
+Read them from the API rather than hard-coding them: the owner may edit
 an entry or take a change back at any time. The terms in full:
 [`DATA_LICENSE.md`](../DATA_LICENSE.md#using-data-that-was-changed-on-an-instance).
 
@@ -600,8 +607,7 @@ languages a translation may carry on this build (`["ru", "es", "fr", "de", "pt",
 `?language=` accepts. They describe the schema, not the data: a language is listed whether or not a
 translation in it has been imported yet.
 
-The terms are the ones of the **active dataset** and change when the owner activates another
-one ([`datasets.md`](./datasets.md)): read them from `meta` rather than hard-coding the
+The terms are the ones of the **selected dataset** ([`datasets.md`](./datasets.md)): read them from `meta` rather than hard-coding the
 license of the project's dataset. `license_text` holds the notices the source of the dataset
 asks to be kept with its data, in full — the WordNet license, the one of the CMU Pronouncing
 Dictionary; an empty string for a dataset whose license is named by its link alone. Show it, or
@@ -658,7 +664,7 @@ CDNs and reverse proxies. Every successful `GET` answer carries:
 | Header          | Value                                                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ETag`          | weak, a hash of the JSON body: `W/"…"`. Changes exactly when the answer changes                                                                                                                                                                                      |
-| `Last-Modified` | the newest change anywhere in the dictionary (entries, words, meanings, translations), refreshed once a minute; for the reads of every dataset, the newest change of any dataset the instance holds and of their set (one installed, activated or deleted)           |
+| `Last-Modified` | the newest change anywhere in the dictionary (entries, words, meanings, translations), refreshed once a minute; for the reads of every dataset, the newest change of any dataset the instance holds and of their set (one installed, opened, closed or deleted)      |
 | `Cache-Control` | `public, max-age=<PUBLIC_API_CACHE_MAX_AGE>, stale-while-revalidate=<the same>` (default `3600`): a shared cache keeps the answer for an hour and may serve it stale for another while it revalidates in the background; `public, no-cache` when the variable is `0` |
 
 `HEAD` answers with the same three headers as the `GET` of that URL, so a cache that checks
@@ -666,9 +672,9 @@ freshness with `HEAD` sees the validators it stored. A client that sends the tag
 revalidates in one bodiless round trip:
 
 ```bash
-curl -i 'http://localhost:3010/api/v1/words/run'                                   # 200, ETag: W/"…"
-curl -i -H 'If-None-Match: W/"…"' 'http://localhost:3010/api/v1/words/run'         # 304, no body
-curl -i -H 'If-Modified-Since: <Last-Modified>' 'http://localhost:3010/api/v1/words/run'
+curl -i 'http://localhost:3010/api/v1/words/run?dataset=default'                                   # 200, ETag: W/"…"
+curl -i -H 'If-None-Match: W/"…"' 'http://localhost:3010/api/v1/words/run?dataset=default'         # 304, no body
+curl -i -H 'If-Modified-Since: <Last-Modified>' 'http://localhost:3010/api/v1/words/run?dataset=default'
 ```
 
 Invalidation is implicit: the `ETag` is a content hash, so the first answer after an edit or
@@ -773,16 +779,14 @@ Replace the base URL `https://api.dictionaryapi.dev/api` with
 `https://<your-instance>/api/compat/dictionaryapi`. Both lookup versions are supported:
 
 ```text
-GET /api/compat/dictionaryapi/v2/entries/en/hello
-GET /api/compat/dictionaryapi/v1/entries/en/hello
+GET /api/compat/dictionaryapi/v2/entries/en/hello?dataset=default
+GET /api/compat/dictionaryapi/v1/entries/en/hello?dataset=default
 ```
 
-The ordinary lookup routes are anonymous reads of **the active dataset only**, using the native headword reader;
-they never contact dictionaryapi.dev or combine dictionaries. Activate the desired dataset
-in the admin UI. `vocabBloom.dataset` identifies it in each result. Only English is supported:
+The ordinary lookup routes are anonymous reads of **the selected dataset only**, using the native headword reader;
+they never contact dictionaryapi.dev or combine dictionaries. Supply `?dataset=NAME`. `vocabBloom.dataset` identifies it in each result. Only English is supported:
 `en`, and the historical `en_US` / `en_GB` aliases (case-insensitive). The aliases do not filter
-pronunciation regions. A language is not stored on each word. Query parameters, including
-`dataset` and the historical `include=example` option, are unsupported and return 400.
+pronunciation regions. A language is not stored on each word. Only `dataset` is accepted. Other query parameters, including `include=example`, return 400.
 
 ### Response mapping
 
@@ -832,7 +836,7 @@ entries, the dataset-specific edit history. These native links are absolute URLs
 requested host. A reverse proxy must preserve the public Host and configure `TRUST_PROXY`
 correctly for HTTPS links. Follow the group named by `vocabBloom.dataset` in a datasets response.
 The inline snapshots remain the authoritative terms of the returned content even if the
-instance later changes its active dataset or terms.
+instance later changes its selected dataset or terms.
 
 ### HTTP behavior and compatibility limits
 
@@ -870,11 +874,11 @@ Replace `https://freedictionaryapi.com/api/v1` with
 `https://<your-instance>/api/compat/freedictionaryapi/v1`:
 
 ```http
-GET /api/compat/freedictionaryapi/v1/entries/en/hello?translations=true
-GET /api/compat/freedictionaryapi/v1/languages?pretty=true
+GET /api/compat/freedictionaryapi/v1/entries/en/hello?translations=true&dataset=default
+GET /api/compat/freedictionaryapi/v1/languages?pretty=true&dataset=default
 ```
 
-These routes read the **active dataset**, without calling the upstream service. The entries
+These routes read the **selected dataset**, without calling the upstream service. The entries
 response has `word`, `entries` and `source`; the languages response is an array of
 `{ code, name, words }`. The native API and dictionaryapi.dev adapter keep their own contracts.
 
@@ -896,10 +900,9 @@ response has `word`, `entries` and `source`; the languages response is an array 
 - Both options accept only the lowercase strings `true` and `false`. Empty strings, `1`, `0`
   and other values produce a `400` plain-text boolean parsing error. For repeated parameters,
   the first occurrence wins. `/languages` ignores `translations`, as upstream does.
-  Other unrecognized parameters are ignored, except `dataset`, which returns `400` because
-  these routes cannot select another dataset.
+  Supply `dataset` exactly once. Other unrecognized parameters are ignored.
 - `/languages` returns only English, even when empty. `words` counts distinct **readable
-  spellings** in the active database, including phrases, inflections and one-hop alternative-only
+  spellings** in the selected database, including phrases, inflections and one-hop alternative-only
   spellings. Multiple parts of speech count once. Unlinked placeholder rows created for
   thesaurus links do not count. This is not a count of meanings or translation languages.
 
@@ -944,9 +947,9 @@ source URL is retained; multiple sources use a link to the native word/datasets 
 license is summarized by name and URL; custom terms without a URL link to that native response.
 Multiple licenses use a summary pointing to the full terms, without choosing one license to
 cover the whole response. Unknown terms are identified as unavailable. Empty results use the
-active dataset's terms and the native metadata URL.
+selected dataset's terms and the native metadata URL.
 
-The additive `vocabBloom` object at the top contains the active dataset's terms. On every entry
+The additive `vocabBloom` object at the top contains the selected dataset's terms. On every entry
 it contains the dataset, resolved spelling, source, modified state, exact origin and contribution
 snapshots, and their derived licenses. These retain attribution, notices, custom license text,
 versions and `all`/`any` license relations. Consumers must retain the applicable terms in these
@@ -978,9 +981,8 @@ website's internal token. See [dataset visibility](./datasets.md#opening-and-clo
 
 ## Compatibility responses from every dataset
 
-Add `/datasets` to an adapter lookup to read every open dataset without switching the
-active one. These routes are Vocab Bloom Hub extensions for comparison and integration tools:
-the ordinary adapter routes retain their upstream-shaped responses and active-dataset behavior.
+Add `/datasets` to an adapter lookup to read every open dataset in one request. These routes are Vocab Bloom Hub extensions for comparison and integration tools:
+the ordinary adapter routes retain their upstream-shaped responses .
 
 | Method | Path                                                                  | Query                    |
 | ------ | --------------------------------------------------------------------- | ------------------------ |
@@ -989,7 +991,7 @@ the ordinary adapter routes retain their upstream-shaped responses and active-da
 | `GET`  | `/api/compat/freedictionaryapi/v1/entries/{language}/{word}/datasets` | `translations`, `pretty` |
 
 The outer JSON object is `{ data, meta }`. Each item of `data` contains the dataset terms
-(`PublicDatasetTermsV1T`: `dataset`, `title`, `active`, `source`, `dataset_version`, attribution,
+(`PublicDatasetTermsV1T`: `dataset`, `title`, `source`, `dataset_version`, attribution,
 notices, license text and provenance) and two additional fields:
 
 | Field      | dictionaryapi.dev v1/v2                                                             | freedictionaryapi.com v1                                                        |
@@ -1009,18 +1011,15 @@ the native rules. An unsupported language gives an outer 404 and query parameter
 freedictionaryapi.com requires exact spelling, resolves forms and one-hop spelling aliases,
 and reads English for `en` and `all`; other languages produce empty groups. Its `translations`
 and `pretty` use the same boolean parsing rules as the ordinary route. `pretty` formats the
-whole wrapper. `dataset` is rejected by both adapters; these routes always read all installed
-datasets, including the active one and the owner's datasets/forks. SQLite returns `default` only.
+whole wrapper. `dataset` is rejected by both adapters; these routes always read all open
+datasets, including the owner's public datasets and forks. SQLite returns `default` only.
 
 The nested `response` preserves word sources, modification state and complete `vocabBloom`
-terms. Its `active` flag, when present, says which dataset is actually served; reading another
-dataset does not change it. In empty freedictionaryapi.com results, source/license fallback
-links point to this all-datasets route rather than `/api/v1/meta`, which describes only the
-active dataset. Keep the terms of every group whose data you use.
+terms. Keep the terms of every group whose data you use.
 
 One request costs one unit of the shared public rate limit. `PUBLIC_API_ENABLED`, anonymous
 CORS and the respective adapter's outer error format apply. GET/HEAD support ETag and
-Last-Modified, based on **all datasets**, including edits to an inactive one, registry changes
+Last-Modified, based on **all datasets**, including edits to any dictionary, registry changes
 and deletion. Compact/pretty responses have different ETags. These routes do not call the
 upstream services or merge entries from different datasets. They are listed in OpenAPI, the
 site's API reference and Playground; both SDKs include generated types, without native wrapper
@@ -1043,7 +1042,7 @@ It has its own port and configuration and does not change these HTTP contracts.
 `GET /api/v1/search/semantic?query=<description>&dataset=<name>&limit=10` returns matching
 existing senses from one public dataset, each with its word, definition, cosine score,
 source and modification marker. The response metadata includes the dataset's terms.
-The description is 1–1,000 characters and the limit 1–20; dataset omission uses the active one.
+The description is 1–1,000 characters and the limit 1–20; `dataset` is required.
 Both routes share the public rate budget and return `Cache-Control: no-store`.
 
 This is a separate mode: spelling search is unchanged, and semantic failures never fall

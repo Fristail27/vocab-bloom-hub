@@ -35,6 +35,9 @@ const makeWord = (id: number, word: string): PublicSearchWordV1T =>
 const typeSearch = (value: string) =>
   fireEvent.change(screen.getByRole('textbox', { name: /^(search|word)$/ }), { target: { value } });
 
+const fillDataset = () =>
+  fireEvent.change(screen.getByRole('textbox', { name: 'dataset' }), { target: { value: 'default' } });
+
 const send = async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'send_request' }));
@@ -50,9 +53,12 @@ describe('ApiPlayground (issue #245)', () => {
     (EnApi.publicGet as jest.Mock).mockResolvedValue({ word: 'take flight', entries: [], source: {} });
     const endpoint = DOCUMENTED_ENDPOINTS.find(({ key }) => key === ApiEndpointKeyE.freedictionaryapi_entries)!;
     render(<ApiPlayground endpoint={endpoint} />);
+    fillDataset();
     typeSearch('take flight');
     await send();
-    expect(EnApi.publicGet).toHaveBeenCalledWith('/compat/freedictionaryapi/v1/entries/en/take%20flight', {});
+    expect(EnApi.publicGet).toHaveBeenCalledWith('/compat/freedictionaryapi/v1/entries/en/take%20flight', {
+      dataset: 'default',
+    });
     expect(screen.getByText(/"entries":/)).toBeInTheDocument();
   });
 
@@ -62,9 +68,12 @@ describe('ApiPlayground (issue #245)', () => {
     ]);
     const endpoint = DOCUMENTED_ENDPOINTS.find(({ key }) => key === ApiEndpointKeyE.dictionaryapi_v1)!;
     render(<ApiPlayground endpoint={endpoint} />);
+    fillDataset();
     typeSearch('take flight');
     await send();
-    expect(EnApi.publicGet).toHaveBeenCalledWith('/compat/dictionaryapi/v1/entries/en/take%20flight', {});
+    expect(EnApi.publicGet).toHaveBeenCalledWith('/compat/dictionaryapi/v1/entries/en/take%20flight', {
+      dataset: 'default',
+    });
     expect(screen.getByText(/"meaning":/)).toBeInTheDocument();
   });
 
@@ -74,7 +83,8 @@ describe('ApiPlayground (issue #245)', () => {
     expect(screen.getByRole('button', { name: 'send_request' })).toBeDisabled();
 
     typeSearch('run');
-
+    expect(screen.getByRole('button', { name: 'send_request' })).toBeDisabled();
+    fillDataset();
     expect(screen.getByRole('button', { name: 'send_request' })).toBeEnabled();
   });
 
@@ -82,17 +92,23 @@ describe('ApiPlayground (issue #245)', () => {
     (EnApi.publicGet as jest.Mock).mockResolvedValue({ data: [makeWord(1, 'run')], meta: { count: 1 } });
 
     render(<ApiPlayground endpoint={searchEndpoint} />);
+    fillDataset();
     typeSearch('run');
     await send();
 
-    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/search', { search: 'run', limit: 10 });
+    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/search', {
+      search: 'run',
+      dataset: 'default',
+      limit: 10,
+    });
     expect(screen.getByText(/"word": "run"/)).toBeInTheDocument();
     expect(screen.getByText(/"count": 1/)).toBeInTheDocument();
   });
 
-  it('sends an optional selected dataset without confusing it with the search term', async () => {
+  it('sends a selected dataset without confusing it with the search term', async () => {
     (EnApi.publicGet as jest.Mock).mockResolvedValue({ data: [], meta: { count: 0 } });
     render(<ApiPlayground endpoint={searchEndpoint} />);
+    fillDataset();
     typeSearch('run');
     fireEvent.change(screen.getByRole('textbox', { name: 'dataset' }), {
       target: { value: 'reader_words' },
@@ -127,6 +143,7 @@ describe('ApiPlayground (issue #245)', () => {
     (EnApi.publicGet as jest.Mock).mockResolvedValue({ data: [makeWord(1, 'run')], meta: { count: 1 } });
 
     render(<ApiPlayground endpoint={searchEndpoint} />);
+    fillDataset();
     typeSearch('run');
     await send();
 
@@ -145,6 +162,7 @@ describe('ApiPlayground (issue #245)', () => {
     });
 
     render(<ApiPlayground endpoint={searchEndpoint} />);
+    fillDataset();
     typeSearch('run');
     await send();
 
@@ -154,9 +172,12 @@ describe('ApiPlayground (issue #245)', () => {
 
   it('строит пример запроса из текущих фильтров', () => {
     render(<ApiPlayground endpoint={searchEndpoint} />);
+    fillDataset();
     typeSearch('run');
 
-    expect(screen.getByText(/curl -X GET '.*\/v1\/search\?search=run&limit=10'/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/curl -X GET '.*\/v1\/search\?search=run&dataset=default&limit=10'/),
+    ).toBeInTheDocument();
   });
 
   it('выполняет GET-метод с path-параметром через публичный префикс (issue #272)', async () => {
@@ -166,13 +187,14 @@ describe('ApiPlayground (issue #245)', () => {
     });
 
     render(<ApiPlayground endpoint={wordEndpoint} />);
+    fillDataset();
     expect(screen.getByRole('button', { name: 'send_request' })).toBeDisabled();
 
     typeSearch('run');
-    expect(screen.getByText(/curl -X GET '.*\/v1\/words\/run'/)).toBeInTheDocument();
+    expect(screen.getByText(/curl -X GET '.*\/v1\/words\/run\?dataset=default'/)).toBeInTheDocument();
     await send();
 
-    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/words/run', {});
+    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/words/run', { dataset: 'default' });
     expect(screen.getByText(/"count": 1/)).toBeInTheDocument();
   });
 
@@ -183,9 +205,16 @@ describe('ApiPlayground (issue #245)', () => {
     });
 
     render(<ApiPlayground endpoint={wordsEndpoint} />);
+    fillDataset();
     await send();
 
-    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/words', { form_of_word: ['base_form'], limit: 20 });
-    expect(screen.getByText(/\/v1\/words\?form_of_word=base_form&limit=20'/)).toBeInTheDocument();
+    expect(EnApi.publicGet).toHaveBeenCalledWith('/v1/words', {
+      dataset: 'default',
+      form_of_word: ['base_form'],
+      limit: 20,
+    });
+    expect(
+      screen.getByText(/\/v1\/words\?dataset=default&form_of_word=base_form&limit=20'/),
+    ).toBeInTheDocument();
   });
 });

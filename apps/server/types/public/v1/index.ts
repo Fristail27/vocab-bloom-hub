@@ -314,8 +314,6 @@ export type PublicDatasetTermsV1T = {
   // gives a dataset of a public source, the one its owner gave a dataset of
   // the instance's own. Optional in the contract: an instance of 1.1 sends none
   title?: string;
-  // whether it is the dataset the other routes of the API serve
-  active: boolean;
   source: string;
   dataset_version: string | null;
   license: string;

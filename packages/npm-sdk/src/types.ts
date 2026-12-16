@@ -40,16 +40,24 @@ export type TranslationLanguage = Schemas['AvailableTranslationLanguagesE'];
 
 // -------------------------------------------------------------- requests
 // the searches are GET reads (issue #396): their request types are the query strings
-export type SearchRequest = NonNullable<operations['PublicSearchController_searchGet']['parameters']['query']>;
-export type DetailedSearchRequest = NonNullable<
-  operations['PublicSearchController_searchDetailedGet']['parameters']['query']
+// The client or per-call options may supply the dataset instead.
+type WithDataset<T> = Omit<T, 'dataset'> & { dataset?: string };
+export type SearchRequest = WithDataset<
+  NonNullable<operations['PublicSearchController_searchGet']['parameters']['query']>
 >;
-export type WordFilters = NonNullable<operations['PublicDictionaryController_random']['parameters']['query']>;
-export type ListWordsQuery = NonNullable<operations['PublicWordsController_list']['parameters']['query']>;
-export type TranslationsQuery = NonNullable<
-  operations['PublicWordsController_translations']['parameters']['query']
+export type DetailedSearchRequest = WithDataset<
+  NonNullable<operations['PublicSearchController_searchDetailedGet']['parameters']['query']>
 >;
-export type SuggestionRequest = Schemas['CreateSuggestionV1ReqDTO'];
+export type WordFilters = WithDataset<
+  NonNullable<operations['PublicDictionaryController_random']['parameters']['query']>
+>;
+export type ListWordsQuery = WithDataset<
+  NonNullable<operations['PublicWordsController_list']['parameters']['query']>
+>;
+export type TranslationsQuery = WithDataset<
+  NonNullable<operations['PublicWordsController_translations']['parameters']['query']>
+>;
+export type SuggestionRequest = WithDataset<Schemas['CreateSuggestionV1ReqDTO']>;
 export type WordsBatchRequest = Schemas['WordsBatchV1ReqDTO'];
 
 // ------------------------------------------------------------- responses
@@ -78,8 +86,8 @@ export type SearchDataset = Schemas['PublicSearchDatasetV1T'];
 export type DatasetsResponse = Schemas['PublicDatasetsV1ResT'];
 export type DatasetTerms = Schemas['PublicDatasetTermsV1T'];
 
-export type SemanticSearchRequest = NonNullable<
-  operations['PublicSemanticController_search']['parameters']['query']
+export type SemanticSearchRequest = WithDataset<
+  NonNullable<operations['PublicSemanticController_search']['parameters']['query']>
 >;
 export type SemanticSearchResponse = Schemas['PublicSemanticSearchV1ResT'];
 export type SemanticStatusResponse = Schemas['PublicSemanticStatusV1ResT'];

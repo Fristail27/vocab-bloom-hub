@@ -1,4 +1,4 @@
-import { fetchRandomWord } from '@/core/dictionary';
+import { firstPublicDataset, fetchRandomWord } from '@/core/dictionary';
 
 // `/en/word/random` → a random word's page; the index when the API does not answer
 export const dynamic = 'force-dynamic';
@@ -14,8 +14,11 @@ type RouteContextT = { params: Promise<{ locale: string }> };
  */
 export const GET = async (_req: Request, { params }: RouteContextT): Promise<Response> => {
   const { locale } = await params;
-  const word = await fetchRandomWord();
-  const target = word ? `/${locale}/word/${encodeURIComponent(word)}` : `/${locale}/word`;
+  const dataset = new URL(_req.url).searchParams.get('dataset') ?? (await firstPublicDataset());
+  const word = dataset ? await fetchRandomWord(dataset) : null;
+  const target = word
+    ? `/${locale}/word/${encodeURIComponent(word)}?dataset=${encodeURIComponent(dataset!)}`
+    : `/${locale}/word`;
 
   return new Response(null, { status: 307, headers: { Location: target, 'Cache-Control': 'no-store' } });
 };
