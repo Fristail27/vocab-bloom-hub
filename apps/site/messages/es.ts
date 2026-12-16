@@ -291,6 +291,8 @@ export default {
     semantic_dataset_hint: 'La búsqueda por significado usa un diccionario a la vez.',
     semantic_placeholder: 'Un científico que estudia las aves',
     semantic_label: 'Describe un significado',
+    semantic_missing_data:
+      'Este diccionario requiere campos de significado asignados y vectores compatibles actualizados.',
     semantic_unavailable:
       'La búsqueda por significado no está disponible. Puedes elegir la búsqueda por escritura.',
     semantic_results: 'Significados cercanos',

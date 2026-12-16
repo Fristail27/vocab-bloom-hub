@@ -20,7 +20,16 @@ export type SchemaFieldT = SchemaLabelT & {
   target?: string;
 };
 export type SchemaEntityT = SchemaLabelT & { fields: SchemaFieldT[] };
-export type SchemaDefinitionT = { name: string; entities: SchemaEntityT[] };
+/** Scalar field IDs on one sense entity. The record's sync_id is its portable identity. */
+export type SchemaMeaningT = {
+  entity: string;
+  word: string;
+  part_of_speech?: string;
+  title?: string;
+  definition?: string;
+  sort_order?: string;
+};
+export type SchemaDefinitionT = { name: string; entities: SchemaEntityT[]; meaning?: SchemaMeaningT };
 export type SchemaRevisionT = { schema_id: number; revision: number; definition: SchemaDefinitionT };
 export type SchemaSummaryT = {
   id: number;

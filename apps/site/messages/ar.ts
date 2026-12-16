@@ -285,6 +285,7 @@ export default {
     semantic_dataset_hint: 'يستخدم البحث حسب المعنى قاموسًا واحدًا في كل مرة.',
     semantic_placeholder: 'عالم يدرس الطيور',
     semantic_label: 'صف المعنى',
+    semantic_missing_data: 'يحتاج هذا القاموس إلى ربط حقول المعاني ومتجهات متوافقة ومحدثة للبحث بالمعنى.',
     semantic_unavailable: 'البحث حسب المعنى غير متاح. يمكنك اختيار البحث حسب الكتابة.',
     semantic_results: 'معانٍ قريبة',
     semantic_modified: 'عُدّل في هذا الخادم',

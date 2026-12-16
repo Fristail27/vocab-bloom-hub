@@ -320,6 +320,16 @@ export default {
     admin_panel_sign_in: 'Anmeldung am Admin-Panel',
   },
   schema_editor: {
+    mapping: 'Suche nach Bedeutung',
+    mapping_hint:
+      'Wähle die Bedeutungseinheit, die genaue Schreibweise des Wortes oder Ausdrucks und mindestens Titel oder Definition. Die übrigen Felder sind optional.',
+    mapping_entity: 'Bedeutungseinheit',
+    mapping_auto: 'Automatisch erkennen',
+    mapping_word: 'Wort oder Ausdruck',
+    mapping_title: 'Titel der Bedeutung',
+    mapping_definition: 'Definition',
+    mapping_sort_order: 'Reihenfolge',
+    mapping_part_of_speech: 'Wortart',
     new_record: 'Neuer Eintrag',
     save_record: 'Eintrag speichern',
     choose_record: 'Eintrag auswählen',

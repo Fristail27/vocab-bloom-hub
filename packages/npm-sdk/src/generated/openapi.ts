@@ -33,7 +33,7 @@ export interface paths {
     };
     /**
      * Whether the instance enables semantic search
-     * @description Reflects only SEMANTIC_SEARCH_ENABLED. Performs no inference and does not promise model/vector availability. Never cached.
+     * @description Omit dataset for the instance switch. Supply one public dataset to check its mapping, matching vectors and model digest without inference. Unavailable datasets report a reason. Closed or unknown names return 404. Never cached.
      */
     get: operations['PublicSemanticController_status'];
     put?: never;
@@ -1656,6 +1656,11 @@ export interface components {
     PublicSemanticStatusV1ResT: {
       data: {
         enabled: boolean;
+        /** @description Present when the caller supplied a dataset. */
+        dataset?: string;
+        available?: boolean;
+        reason?: string;
+        profile_id?: string;
       };
     };
   };
@@ -1729,7 +1734,10 @@ export interface operations {
   };
   PublicSemanticController_status: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Check readiness for one public dataset without embedding a query. */
+        dataset?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -1743,6 +1751,24 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublicSemanticStatusV1ResT'];
+        };
+      };
+      /** @description Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Nothing matches */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
         };
       };
       /** @description Rate limit of the public prefix exceeded (PUBLIC_API_RATE_LIMIT); retry after the window */

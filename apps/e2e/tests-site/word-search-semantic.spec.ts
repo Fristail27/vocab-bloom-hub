@@ -19,6 +19,15 @@ const result = {
 test('meaning mode uses only the semantic endpoint, shows the matching sense, and never falls back on failure', async ({
   page,
 }) => {
+  const checks: string[] = [];
+  await page.route('**/api/v1/datasets', (route) =>
+    route.fulfill({ json: { data: [result.meta.dataset], meta: { max_search_datasets: 5 } } }),
+  );
+  await page.route('**/api/v1/search/semantic/status?**', (route) => {
+    const dataset = new URL(route.request().url()).searchParams.get('dataset');
+    checks.push(dataset ?? '');
+    return route.fulfill({ json: { data: { enabled: true, available: true, dataset } } });
+  });
   let lexical = 0;
   let fail = false;
   await page.route('**/api/v1/search/semantic/status', (route) =>
@@ -35,6 +44,7 @@ test('meaning mode uses only the semantic endpoint, shows the matching sense, an
   await page.getByRole('radio', { name: 'By meaning', exact: true }).check();
   const input = page.getByRole('searchbox', { name: 'Describe a meaning' });
   await input.fill('A person who studies birds');
+  await expect.poll(() => checks).toEqual(['wordnet']);
   await input.press('Enter');
   await expect(page.getByRole('heading', { name: 'Closest meanings' })).toBeVisible();
   await expect(page.getByText('A scientist who studies birds.', { exact: true })).toBeVisible();

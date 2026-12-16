@@ -294,6 +294,8 @@ export default {
     semantic_dataset_hint: 'Die Bedeutungssuche verwendet jeweils ein Wörterbuch.',
     semantic_placeholder: 'Ein Wissenschaftler, der Vögel erforscht',
     semantic_label: 'Beschreibe eine Bedeutung',
+    semantic_missing_data:
+      'Für die Bedeutungssuche benötigt dieses Wörterbuch zugeordnete Bedeutungsfelder und aktuelle kompatible Vektoren.',
     semantic_unavailable: 'Die Bedeutungssuche ist nicht verfügbar. Du kannst nach Schreibweise suchen.',
     semantic_results: 'Ähnliche Bedeutungen',
     semantic_modified: 'Auf dieser Instanz bearbeitet',

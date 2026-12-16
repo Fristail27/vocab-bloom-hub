@@ -1024,6 +1024,10 @@ and terms. Source updates and fork merges compare typed field values and let
 the editor resolve competing changes before publication. Public word responses
 use the lexical projection. Readers can also request [public word and form fields](./api.md#schema-defined-word-and-form-fields) from a selected public dataset. The admin record API returns the full field set.
 
+To use your own field IDs, select **Meaning search** in the schema editor before
+creating the dataset. The [mapping and profile guide](./semantic-search.md#custom-meanings-and-query-profiles-713)
+covers the owner spelling, document order, optional fields and vector preparation.
+
 For typed schemas using the standard sense fields (`meanings-word`, `meanings-title`,
 `meanings-definition` and `meanings-sort_order`), a sense has the same portable
 UUID in the record API’s storage and the native embedding file. The semantic

@@ -203,9 +203,9 @@ export class VocabBloomClient {
     return this.get('/search/semantic', request, options);
   }
 
-  /** Whether semantic search is enabled; does not invoke or probe the model. */
+  /** Omit dataset for the instance switch. An explicit dataset checks readiness without inference. */
   semanticStatus(options?: RequestOptions): Promise<SemanticStatusResponse> {
-    return this.get('/search/semantic/status', undefined, options);
+    return this.get('/search/semantic/status', { dataset: options?.dataset }, options);
   }
 
   /** Public dataset selector inventory; closed datasets are omitted. */

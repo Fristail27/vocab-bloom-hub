@@ -121,3 +121,44 @@ it('opens the invalid field and keeps historical properties read-only while brow
   expect(screen.queryByRole('button', { name: 'add_entity' })).toBeNull();
   expect(change).not.toHaveBeenCalled();
 });
+
+it('maps meaning fields by ID and clears the optional mapping when returning to automatic detection', () => {
+  const definition = emptySchema();
+  definition.name = 'Mapped dictionary';
+  const field = definition.entities[0].fields[0];
+  definition.entities[0].label = 'Word';
+  field.label = 'Headword';
+  definition.entities.push({
+    id: 'senses',
+    label: 'Senses',
+    fields: [
+      { ...field, id: 'owner', label: 'Entry' },
+      { ...field, id: 'gloss', label: 'Text' },
+    ],
+  });
+  let saved = definition;
+  function Editor() {
+    const [value, setValue] = useState(definition);
+    return (
+      <SchemaEditor
+        value={value}
+        onChange={(next) => {
+          saved = next;
+          setValue(next);
+        }}
+      />
+    );
+  }
+  render(<Editor />);
+  fireEvent.click(screen.getByText('mapping'));
+  const select = (key: string, value: string) =>
+    fireEvent.change(screen.getByLabelText('mapping_' + key), { target: { value } });
+  select('entity', 'senses');
+  select('word', 'owner');
+  expect(schemaProblem(saved)).toBe('meaning');
+  select('definition', 'gloss');
+  expect(saved.meaning).toEqual({ entity: 'senses', word: 'owner', definition: 'gloss' });
+  expect(schemaProblem(saved)).toBeUndefined();
+  select('entity', '');
+  expect(saved).not.toHaveProperty('meaning');
+});

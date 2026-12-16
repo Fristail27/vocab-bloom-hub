@@ -318,6 +318,16 @@ export default {
     admin_panel_sign_in: "Connexion au panneau d'administration",
   },
   schema_editor: {
+    mapping: 'Recherche par sens',
+    mapping_hint:
+      'Sélectionnez une entité de sens, la graphie exacte du mot ou de l’expression et au moins un titre ou une définition. Les autres champs sont facultatifs.',
+    mapping_entity: 'Entité de sens',
+    mapping_auto: 'Détection automatique',
+    mapping_word: 'Mot ou expression',
+    mapping_title: 'Titre du sens',
+    mapping_definition: 'Définition',
+    mapping_sort_order: 'Ordre du sens',
+    mapping_part_of_speech: 'Catégorie grammaticale',
     new_record: 'Nouvelle fiche',
     save_record: 'Enregistrer la fiche',
     choose_record: 'Choisir une fiche',

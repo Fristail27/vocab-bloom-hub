@@ -310,6 +310,16 @@ export default {
     admin_panel_sign_in: 'Вход в панель администратора',
   },
   schema_editor: {
+    mapping: 'Поиск по смыслу',
+    mapping_hint:
+      'Выберите сущность значения, поле с точным написанием слова или фразы и хотя бы одно из полей заголовка или определения. Остальные поля необязательны.',
+    mapping_entity: 'Сущность значения',
+    mapping_auto: 'Определять автоматически',
+    mapping_word: 'Слово или фраза',
+    mapping_title: 'Заголовок значения',
+    mapping_definition: 'Определение',
+    mapping_sort_order: 'Порядок значения',
+    mapping_part_of_speech: 'Часть речи',
     new_record: 'Новая запись',
     save_record: 'Сохранить запись',
     choose_record: 'Выберите запись',

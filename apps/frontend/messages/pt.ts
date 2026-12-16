@@ -314,6 +314,16 @@ export default {
     admin_panel_sign_in: 'Acesso ao painel de administração',
   },
   schema_editor: {
+    mapping: 'Busca por significado',
+    mapping_hint:
+      'Selecione a entidade de sentidos, a grafia exata da palavra ou expressão e pelo menos o título ou a definição. Os demais campos são opcionais.',
+    mapping_entity: 'Entidade de sentidos',
+    mapping_auto: 'Detecção automática',
+    mapping_word: 'Palavra ou expressão',
+    mapping_title: 'Título do sentido',
+    mapping_definition: 'Definição',
+    mapping_sort_order: 'Ordem do sentido',
+    mapping_part_of_speech: 'Classe gramatical',
     new_record: 'Novo registro',
     save_record: 'Salvar registro',
     choose_record: 'Selecionar um registro',

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type {
   PublicDatasetsV1ResT,
   PublicSemanticSearchV1ResT,
+  PublicSemanticStatusV1ResT,
   PublicSearchDatasetsV1ResT,
   PublicSearchWordV1T,
   PublicSearchV1ResT,
@@ -137,6 +138,30 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     };
     // Read once on mount: this page can be statically prerendered.
   }, []);
+
+  const [capability, setCapability] = useState<PublicSemanticStatusV1ResT['data']>();
+  const target = semanticEnabled && mode === 'meaning' && selected.length === 1 ? selected[0] : undefined;
+  useEffect(() => {
+    if (!target) return;
+    let active = true;
+    void fetch(`${browserApiBase()}/v1/search/semantic/status?dataset=${encodeURIComponent(target)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const { data } = (await res.json()) as PublicSemanticStatusV1ResT;
+        if (active && data?.dataset === target) setCapability(data);
+      })
+      .catch(() => {
+        /* The search itself remains available for a retry. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [target]);
+  const reason =
+    target && capability?.dataset === target && capability.available === false ? capability.reason : undefined;
 
   const changeMode = (next: SearchModeT) => {
     requestId.current++;
@@ -273,7 +298,15 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
           </fieldset>
         )}
         {semanticEnabled && (
-          <p className={styles.note}>{t(mode === 'meaning' ? 'semantic_hint' : 'semantic_dataset_hint')}</p>
+          <p className={styles.note} aria-live="polite">
+            {reason && state.kind === 'idle'
+              ? t(
+                  reason === 'semantic_mapping_unavailable' || reason === 'semantic_vectors_unavailable'
+                    ? 'semantic_missing_data'
+                    : 'semantic_unavailable',
+                )
+              : t(mode === 'meaning' ? 'semantic_hint' : 'semantic_dataset_hint')}
+          </p>
         )}
         <div className={styles.form}>
           <input

@@ -663,6 +663,10 @@ class Meta4(BaseModel):
 
 class Data4(BaseModel):
     enabled: bool
+    dataset: str | None = Field(None, description="Present when the caller supplied a dataset.")
+    available: bool | None = None
+    reason: str | None = None
+    profile_id: str | None = None
 
 
 class PublicSemanticStatusV1ResT(BaseModel):

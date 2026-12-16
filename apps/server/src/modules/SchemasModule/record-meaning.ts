@@ -5,7 +5,8 @@ import { optionLabel } from './record-index';
 import type { RecordValues } from './record-values';
 
 export function meaningPart(table: PhysicalTable, values: RecordValues) {
-  return optionLabel(table, values, 'meanings-part_of_speech') ?? null;
+  const field = table.meaning?.part_of_speech;
+  return field ? (optionLabel(table, values, field) ?? null) : null;
 }
 
 export async function meaningOwner(
@@ -14,7 +15,7 @@ export async function meaningOwner(
   values: RecordValues,
   excluded?: number[],
 ): Promise<number> {
-  const params: unknown[] = [values['meanings-word'], meaningPart(table, values)];
+  const params: unknown[] = [values[table.meaning!.word], meaningPart(table, values)];
   if (excluded?.length) params.push(excluded);
   const words = await em.query(
     'SELECT id FROM en_words WHERE word=$1 AND "baseFormId" IS NULL AND ($2::text IS NULL OR part_of_speech::text=$2)' +
@@ -37,13 +38,13 @@ export async function saveMeaning(
   excluded?: number[],
 ) {
   const owner = await meaningOwner(em, table, values, excluded);
-  const missing = ['title', 'definition', 'sort_order'].filter((key) => values['meanings-' + key] == null);
-  const fields = [
-    owner,
-    values['meanings-title'] ?? '',
-    values['meanings-definition'] ?? '',
-    values['meanings-sort_order'] ?? 1,
-  ];
+  const columns = ['title', 'definition', 'sort_order'] as const;
+  const value = (key: (typeof columns)[number]) => {
+    const field = table.meaning![key];
+    return field ? values[field] : null;
+  };
+  const missing = columns.filter((key) => value(key) == null);
+  const fields = [owner, value('title') ?? '', value('definition') ?? '', value('sort_order') ?? 1];
   if (existing !== undefined) {
     await em.query(
       'UPDATE en_meanings SET word=$1,title=$2,definition=$3,sort_order=$4,"updateAt"=now() WHERE id=$5',

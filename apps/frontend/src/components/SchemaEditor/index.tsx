@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons';
 import { useTranslations } from 'next-intl';
 import type { SchemaDefinitionT } from 'server/types/dictionary-schema';
+import { MeaningSettings } from './MeaningSettings';
 import { FieldSettings } from './FieldSettings';
 import { EntryPreview } from './EntryPreview';
 import { editNode, newEntity, newField, outline, problemRow, type OutlineRow, type SchemaNode } from './model';
@@ -82,6 +83,7 @@ export function SchemaEditor({
           onChange={(e) => onChange({ ...value, name: e.target.value })}
         />
       </label>
+      <MeaningSettings value={value} onChange={onChange} readOnly={readOnly} problem={problem} />
       {problem && (
         <p role="alert" className={styles.error}>
           {t('invalid', {

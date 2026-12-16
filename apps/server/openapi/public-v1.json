@@ -76,9 +76,20 @@
     },
     "/api/v1/search/semantic/status": {
       "get": {
-        "description": "Reflects only SEMANTIC_SEARCH_ENABLED. Performs no inference and does not promise model/vector availability. Never cached.",
+        "description": "Omit dataset for the instance switch. Supply one public dataset to check its mapping, matching vectors and model digest without inference. Unavailable datasets report a reason. Closed or unknown names return 404. Never cached.",
         "operationId": "PublicSemanticController_status",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "dataset",
+            "required": false,
+            "in": "query",
+            "description": "Check readiness for one public dataset without embedding a query.",
+            "schema": {
+              "pattern": "^(default|[a-z][a-z0-9_]{1,39})$",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -86,6 +97,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicSemanticStatusV1ResT"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorT"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicApiErrorT"
                 }
               }
             }
@@ -7064,6 +7095,19 @@
             "properties": {
               "enabled": {
                 "type": "boolean"
+              },
+              "dataset": {
+                "type": "string",
+                "description": "Present when the caller supplied a dataset."
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "profile_id": {
+                "type": "string"
               }
             },
             "required": [

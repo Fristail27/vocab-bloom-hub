@@ -1,13 +1,18 @@
 import { defaultSpellings } from '../../../core/utils/schema-spellings';
 import { datasetRelation } from '../../db/dataset-storage/relations';
 import type { EntityManager } from 'typeorm';
-import type { SchemaDefinitionT, SchemaFieldT, SchemaSpellingsT } from '../../../types/dictionary-schema';
+import type {
+  SchemaDefinitionT,
+  SchemaFieldT,
+  SchemaSpellingsT,
+  SchemaMeaningT,
+} from '../../../types/dictionary-schema';
 
 /** Names only contain database IDs and positions in an immutable revision. User labels never enter SQL. */
 export type PhysicalTable = {
   datasetId: number;
   spelling?: string;
-  meaning?: boolean;
+  meaning?: SchemaMeaningT;
   key: string;
   name: string;
   columns: { name: string; field: SchemaFieldT }[];
@@ -57,8 +62,11 @@ export function datasetLayout(
             c.field.id === table.key + '-phrase')),
     );
     if (spelling) table.spelling = spelling.field.id;
-    if (!table.parent && table.key === 'meanings' && !spelling) {
-      table.meaning = Object.entries({
+    if (table.parent || spelling) continue;
+    if (definition.meaning) {
+      if (table.key === definition.meaning.entity) table.meaning = definition.meaning;
+    } else if (table.key === 'meanings') {
+      const standard = Object.entries({
         word: 'text',
         title: 'text',
         definition: 'text',
@@ -66,6 +74,15 @@ export function datasetLayout(
       }).every(([key, type]) =>
         table.columns.some((c) => c.field.id === 'meanings-' + key && c.field.type === type),
       );
+      if (standard)
+        table.meaning = {
+          entity: table.key,
+          word: 'meanings-word',
+          title: 'meanings-title',
+          definition: 'meanings-definition',
+          sort_order: 'meanings-sort_order',
+          part_of_speech: 'meanings-part_of_speech',
+        };
     }
   }
   return tables;
@@ -164,6 +181,6 @@ export function lexicalColumn(
 export function meaningColumn(table: PhysicalTable, field: SchemaFieldT) {
   if (table.meaning)
     return (['word', 'title', 'definition', 'sort_order'] as const).find(
-      (column) => field.id === 'meanings-' + column,
+      (column) => field.id === table.meaning?.[column],
     );
 }

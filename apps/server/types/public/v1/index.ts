@@ -628,4 +628,11 @@ export type PublicSemanticSearchV1ResT = PublicListResT<
     profile_id: string;
   }
 >;
-export type PublicSemanticStatusV1ResT = PublicItemResT<{ enabled: boolean }>;
+export type PublicSemanticStatusV1ResT = PublicItemResT<{
+  enabled: boolean;
+  /** Present when the caller supplied a dataset. */
+  dataset?: string;
+  available?: boolean;
+  reason?: string;
+  profile_id?: string;
+}>;
