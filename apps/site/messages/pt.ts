@@ -302,6 +302,18 @@ export default {
       'O dicionário em páginas: uma palavra com cada classe gramatical, suas formas, significados, exemplos e traduções — o que a API responde, em formato legível.',
     search_placeholder: 'Uma palavra ou uma frase…',
     search_label: 'Buscar no dicionário',
+    search_filters: 'Filtros',
+    search_filters_hint: 'Escolha até {count} campos comuns aos dicionários selecionados e repita a pesquisa.',
+    search_word_fields: 'Palavra ou expressão',
+    search_form_fields: 'Forma da palavra',
+    search_any: 'Qualquer',
+    search_remove_filter: 'Remover filtro',
+    search_clear_filters: 'Limpar filtros',
+    search_invalid_filters:
+      'Alguns filtros são inválidos para esta seleção. Remova-os ou altere os dicionários.',
+    search_no_shared_fields:
+      'Estes dicionários não têm filtros em comum. Selecione menos dicionários para filtrar os resultados.',
+    search_matched_form: 'Forma encontrada',
     search_datasets: 'Dicionários',
     search_dataset_hint: 'Selecione de 1 a {count} dicionários.',
     search_no_datasets: 'Nenhum dicionário público',

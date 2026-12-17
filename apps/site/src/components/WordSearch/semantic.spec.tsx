@@ -95,7 +95,9 @@ describe('separate meaning search mode', () => {
     });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [], meta: { fuzzy: false } }) });
     await submit();
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?search=bird+scientist&limit=20&dataset=wordnet');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/search?search=bird+scientist&limit=20&dataset=wordnet&include_schema=true',
+    );
     expect(window.location.search).not.toContain('mode=');
   });
   it('restores a meaning query once after StrictMode replays the mount effect', async () => {
@@ -110,5 +112,19 @@ describe('separate meaning search mode', () => {
     await render();
     expect(container.querySelector('[role="status"]')!.textContent).toContain('Meaning search is unavailable');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps spelling filters out of meaning requests and restores them on return', async () => {
+    window.history.replaceState(null, '', '/en/word?q=birds&dataset=wordnet&filter=proper=false');
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [], meta: { fuzzy: false } }) });
+    await render();
+    const modes = container.querySelectorAll<HTMLInputElement>('input[name="search-mode"]');
+    await act(async () => modes[1].click());
+    expect(window.location.search).not.toContain('filter=');
+    expect(container.textContent).not.toContain('Clear filters');
+    await submit();
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search/semantic?query=birds&limit=20&dataset=wordnet');
+    await act(async () => modes[0].click());
+    expect(new URLSearchParams(window.location.search).getAll('filter')).toEqual(['proper=false']);
   });
 });

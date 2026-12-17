@@ -153,7 +153,9 @@ describe('WordSearch status', () => {
     window.history.replaceState(null, '', '/en/word?q=run&dataset=wordnet');
     fetchMock.mockResolvedValue(response(1));
     await render();
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/search?search=run&limit=20&dataset=wordnet');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/search?search=run&limit=20&dataset=wordnet&include_schema=true',
+    );
     expect(container.querySelector('ul a')!.getAttribute('href')).toBe('/word/word0?dataset=wordnet');
   });
 
@@ -198,5 +200,225 @@ describe('WordSearch status', () => {
     expect(status().textContent).toBe('Some dictionaries could not be searched.');
     expect(container.querySelector('section')!.textContent).toContain('This dictionary could not be searched.');
     expect(container.textContent).not.toContain('Nothing found.');
+  });
+
+  const word = { entity: 'lexeme', scope: 'word', filterable: true };
+  const form = { ...word, scope: 'form' };
+  const caseField = {
+    ...form,
+    id: 'case',
+    label: 'Case',
+    type: 'choice',
+    options: [
+      { id: 'gen', label: 'Genitive' },
+      { id: 'dat', label: 'Dative' },
+    ],
+  };
+  const numberField = {
+    ...form,
+    id: 'number',
+    label: 'Number',
+    type: 'choice',
+    options: [{ id: 'sg', label: 'Singular' }],
+  };
+  const match = {
+    entity: 'lexeme',
+    fields: { proper: false, rank: 0 },
+    form: { id: 5, word: 'taras', fields: { case: 'gen', number: 'sg' } },
+  };
+  const lexeme = { ...hit(1), word: 'tara', schema_match: match };
+  const params = () => new URLSearchParams(window.location.search);
+  const lastRequest = () => new URL(fetchMock.mock.calls.at(-1)[0], window.location.href).searchParams;
+
+  it('keeps typed controls on empty results and sends false, zero, text and stable option IDs', async () => {
+    const fields = [
+      { ...word, id: 'proper', label: 'Proper noun', type: 'boolean' },
+      { ...word, id: 'rank', label: 'Rank', type: 'integer' },
+      { ...word, id: 'weight', label: 'Weight', type: 'number' },
+      { ...word, id: 'note', label: 'Note', type: 'text' },
+      caseField,
+      { ...numberField, filterable: false },
+    ];
+    const meta = { search_schema: { fields } };
+    window.history.replaceState(
+      null,
+      '',
+      '/?q=taras&dataset=tal&filter=proper=false&filter=rank=0&filter=weight=0.1&filter=note=a%3Db',
+    );
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [], meta }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [lexeme], meta }) });
+    await render();
+    expect(status().textContent).toBe('Nothing found.');
+    const selects = container.querySelectorAll('select');
+    expect(selects).toHaveLength(2);
+    expect(selects[0].value).toBe('false');
+    expect(
+      [...container.querySelectorAll<HTMLInputElement>('input[type=number]')].map((e) => [e.step, e.value]),
+    ).toEqual([
+      ['1', '0'],
+      ['any', '0.1'],
+    ]);
+    expect(container.querySelector<HTMLInputElement>('input[type=text]')?.value).toBe('a=b');
+    await act(async () => {
+      selects[1].value = 'gen';
+      selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await submit();
+    expect(lastRequest().get('include_schema')).toBe('true');
+    expect(lastRequest().getAll('filter')).toEqual([
+      'proper=false',
+      'rank=0',
+      'weight=0.1',
+      'note=a=b',
+      'case=gen',
+    ]);
+    expect(params().getAll('filter')).toEqual(lastRequest().getAll('filter'));
+    const result = container.querySelector('li')!;
+    for (const text of [
+      'Matched form taras',
+      'Case · Genitive',
+      'Number · Singular',
+      'Proper noun · no',
+      'Rank · 0',
+    ])
+      expect(result.textContent).toContain(text);
+    expect(result.querySelector('a')?.getAttribute('href')).toBe('/word/tara?dataset=tal');
+  });
+
+  it('intersects filters with empty groups, but resolves matches against each original schema', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/?q=taras&datasets=default&datasets=other&datasets=empty&filter=case=gen',
+    );
+    const group = (dataset: string, fields: object[], data: object[]) => ({
+      dataset,
+      status: 'ok',
+      data,
+      meta: { search_schema: { fields }, page: 1, has_more: false },
+    });
+    const data = [
+      group('default', [caseField, numberField], [lexeme]),
+      group(
+        'other',
+        [
+          { ...caseField, label: 'Kasus', options: [{ id: 'gen', label: 'Genitiv' }] },
+          { ...numberField, scope: 'word' },
+        ],
+        [lexeme],
+      ),
+      group('empty', [caseField], []),
+    ];
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data, meta: { partial: false } }) });
+    await render();
+    expect(container.querySelectorAll('select')).toHaveLength(1);
+    expect([...container.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Any', 'Genitive']);
+    const sections = container.querySelectorAll('section');
+    expect(sections[0].textContent).toContain('Case · Genitive');
+    expect(sections[1].textContent).toContain('Kasus · Genitiv');
+    expect(sections[2].textContent).toContain('Nothing found.');
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: [data[0], { dataset: 'other', status: 'unavailable' }, data[2]],
+        meta: { partial: true },
+      }),
+    });
+    await submit();
+    expect(container.querySelector('select')).toBeNull();
+    expect(container.querySelector('section')?.textContent).toContain('Case · Genitive');
+    expect(params().getAll('filter')).toEqual(['case=gen']);
+    expect(status().textContent).toContain('Some dictionaries could not be searched.');
+  });
+
+  it('offers no form fields for a dictionary without forms or form caption for a direct hit', async () => {
+    const fields = [{ ...word, id: 'proper', label: 'Proper noun', type: 'boolean' }];
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: [{ ...lexeme, schema_match: { entity: 'lexeme', fields: { proper: false } } }],
+        meta: { search_schema: { fields } },
+      }),
+    });
+    await render();
+    await submit();
+    expect(container.querySelectorAll('select')).toHaveLength(1);
+    expect(container.textContent).not.toContain('Matched form');
+    expect(container.querySelector('li')?.textContent).toContain('Proper noun · no');
+  });
+
+  it('disables only unused controls at eight distinct filters and lets the reader remove one', async () => {
+    const fields = Array.from({ length: 9 }, (_, i) => ({
+      ...word,
+      id: `f${i}`,
+      label: `Field ${i}`,
+      type: 'boolean',
+    }));
+    const filters = fields.slice(0, 8).map(({ id }) => `${id}=false`);
+    const query = new URLSearchParams({ q: 'run', dataset: 'default' });
+    filters.forEach((value) => query.append('filter', value));
+    window.history.replaceState(null, '', '/?' + query);
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: [], meta: { search_schema: { fields } } }),
+    });
+    await render();
+    expect(lastRequest().getAll('filter')).toEqual(filters);
+    const controls = container.querySelectorAll('select');
+    expect(controls[0].disabled).toBe(false);
+    expect(controls[8].disabled).toBe(true);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label^="Remove filter Field 0"]')!.click(),
+    );
+    expect(controls[8].disabled).toBe(false);
+    expect(params().getAll('filter')).toEqual(filters.slice(1));
+  });
+
+  it('withholds unverified filtered results and never retries without the filter', async () => {
+    window.history.replaceState(null, '', '/?q=run&dataset=default&filter=proper=false');
+    fetchMock.mockResolvedValueOnce(response(1));
+    await render();
+    expect(container.querySelector('li')).toBeNull();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Some filters are invalid');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lastRequest().getAll('filter')).toEqual(['proper=false']);
+  });
+
+  it('rejects a word field and a form field sharing an ID even if the server accepts the value', async () => {
+    window.history.replaceState(null, '', '/?q=taras&datasets=default&datasets=other&filter=case=gen');
+    const data = ['default', 'other'].map((dataset, i) => ({
+      dataset,
+      status: 'ok',
+      data: [lexeme],
+      meta: { search_schema: { fields: [{ ...caseField, scope: i ? 'word' : 'form' }] } },
+    }));
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data, meta: { partial: false } }) });
+    await render();
+    expect(container.querySelector('select')).toBeNull();
+    expect(container.querySelector('section')).toBeNull();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Some filters are invalid');
+    expect(params().getAll('filter')).toEqual(['case=gen']);
+  });
+
+  it.each([
+    'filter=case=gen&filter=case=dat',
+    'filter=broken',
+    Array.from({ length: 9 }, (_, i) => `filter=f${i}=1`).join('&'),
+  ])('blocks malformed, duplicate or excessive URL filters until cleared (%s)', async (raw) => {
+    window.history.replaceState(null, '', '/?q=run&dataset=default&' + raw);
+    await render();
+    await submit();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Some filters are invalid');
+    await act(async () =>
+      [...container.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Clear filters')!
+        .click(),
+    );
+    expect(params().has('filter')).toBe(false);
+    fetchMock.mockResolvedValueOnce(response(1));
+    await submit();
+    expect(status().textContent).toBe('1 result shown.');
   });
 });

@@ -305,6 +305,19 @@ export default {
       "Le dictionnaire en pages : un mot-vedette avec chaque catégorie grammaticale, ses formes, sens, exemples et traductions — ce que l'API répond, en version lisible.",
     search_placeholder: 'Un mot ou une expression…',
     search_label: 'Chercher dans le dictionnaire',
+    search_filters: 'Filtres',
+    search_filters_hint:
+      'Choisissez jusqu’à {count} champs communs aux dictionnaires sélectionnés et relancez la recherche.',
+    search_word_fields: 'Mot ou expression',
+    search_form_fields: 'Forme du mot',
+    search_any: 'Tous',
+    search_remove_filter: 'Supprimer le filtre',
+    search_clear_filters: 'Effacer les filtres',
+    search_invalid_filters:
+      'Certains filtres sont incompatibles avec cette sélection. Supprimez-les ou changez de dictionnaires.',
+    search_no_shared_fields:
+      'Ces dictionnaires n’ont aucun filtre en commun. Sélectionnez moins de dictionnaires pour filtrer les résultats.',
+    search_matched_form: 'Forme trouvée',
     search_datasets: 'Dictionnaires',
     search_dataset_hint: 'Choisissez de 1 à {count} dictionnaires.',
     search_no_datasets: 'Aucun dictionnaire public',

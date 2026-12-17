@@ -300,6 +300,18 @@ export default {
       'Словарь страницами: слово со всеми частями речи, формами, значениями, примерами и переводами — то, что отвечает API, в читаемом виде.',
     search_placeholder: 'Слово или фраза…',
     search_label: 'Поиск по словарю',
+    search_filters: 'Фильтры',
+    search_filters_hint: 'Выберите до {count} полей, общих для всех словарей, и повторите поиск.',
+    search_word_fields: 'Слово или фраза',
+    search_form_fields: 'Форма слова',
+    search_any: 'Любое значение',
+    search_remove_filter: 'Убрать фильтр',
+    search_clear_filters: 'Сбросить фильтры',
+    search_invalid_filters:
+      'Некоторые фильтры не подходят для выбранных словарей. Уберите их или измените выбор словарей.',
+    search_no_shared_fields:
+      'У этих словарей нет общих фильтров. Выберите меньше словарей, чтобы отфильтровать результаты.',
+    search_matched_form: 'Найдена форма',
     search_datasets: 'Словари',
     search_dataset_hint: 'Выберите от 1 до {count} словарей.',
     search_no_datasets: 'Нет публичных словарей',

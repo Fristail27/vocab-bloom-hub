@@ -191,6 +191,18 @@ link to their originating dictionary's word-page tab; unsuccessful groups are sh
 
 #### Schema filters and matched forms (#712)
 
+On the website, select **By spelling** if the mode selector is visible and search once.
+Open **Filters** under **Dictionaries** to refine the search, even if the first page was
+empty. Choose up to eight conditions under **Word or phrase** and **Matched form**, then
+press **Search** again. **Any** removes a condition. An explicit **no** filters for false.
+A result for `taras` can link to `tara` and show the matched form, case and number using
+that dictionary's labels.
+
+Only fields and choices common to all selected dictionaries are offered. If a changed
+selection rejects a filter, remove the condition or choose compatible dictionaries.
+The URL preserves the filters across reloads and language changes. Paging one group
+keeps the same filters. Search by meaning uses none of these conditions.
+
 Use `include_schema=true` on a flat, detailed or grouped lexical search to discover
 `meta.search_schema`, even when the result page is empty. Custom schemas and requests with
 filters include this metadata automatically. Built-in searches keep their usual response
