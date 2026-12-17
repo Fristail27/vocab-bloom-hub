@@ -182,7 +182,16 @@ test('word and form fields follow the selected public schema and its spelling ma
     fields: [
       field('written', 'Spelling', 'text'),
       {
+        ...field('number', 'Number', 'choice'),
+        searchable: true,
+        options: [
+          { id: 'sg', label: 'Singular' },
+          { id: 'pl', label: 'Plural' },
+        ],
+      },
+      {
         ...field('case', 'Case', 'choice'),
+        searchable: true,
         options: [
           { id: 'dat', label: 'Dative' },
           { id: 'gen', label: 'Genitive' },
@@ -209,8 +218,8 @@ test('word and form fields follow the selected public schema and its spelling ma
         note: 'Old Tal',
         usage: { proper: false, rank: 0, examples: ['tara vel', 'ara tara'] },
         inflections: [
-          { written: 'taras', case: 'gen' },
-          { written: 'tarai', case: 'dat' },
+          { written: 'taras', case: 'gen', number: 'sg' },
+          { written: 'tarai', case: 'dat', number: 'pl' },
         ],
       },
     },
@@ -242,6 +251,41 @@ test('word and form fields follow the selected public schema and its spelling ma
       const visible = await request.patch(`${base}/${name}/visibility`, { headers, data: { is_public: true } });
       expect(visible.ok(), await visible.text()).toBe(true);
     }
+
+    await page.goto('/en/word?q=taras&dataset=tal');
+    const result = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: 'tara', exact: true }) });
+    await expect(result).toContainText('Matched form taras');
+    await expect(result).toContainText('Case · Genitive');
+    await expect(result).toContainText('Number · Singular');
+    const search = page.getByRole('search');
+    await search.locator('summary').filter({ hasText: 'Filters' }).click();
+    await search.getByRole('combobox', { name: 'Case' }).selectOption('gen');
+    await search.getByRole('combobox', { name: 'Number' }).selectOption('pl');
+    const submit = search.getByRole('button', { name: 'Search', exact: true });
+    await submit.click();
+    await expect(page.getByRole('status')).toHaveText('Nothing found.');
+    await search.getByRole('combobox', { name: 'Number' }).selectOption('sg');
+    await submit.click();
+    await expect(result.getByRole('link')).toHaveAttribute('href', '/en/word/tara?dataset=tal');
+    await search.locator('summary').filter({ hasText: 'Dictionaries' }).click();
+    await search.getByRole('checkbox', { name: 'Short Tal' }).check();
+    await submit.click();
+    await expect(search.getByRole('alert')).toContainText('Some filters are invalid');
+    expect(new URL(page.url()).searchParams.getAll('filter')).toEqual(['case=gen', 'number=sg']);
+    await search.getByRole('button', { name: 'Clear filters' }).click();
+    await submit.click();
+    await expect(page.getByRole('region', { name: 'Tal grammar' })).toContainText('Case · Genitive');
+    await expect(search.locator('summary').filter({ hasText: 'Filters' })).toHaveCount(0);
+    await expect(search).toContainText('no filters in common');
+    await search.getByRole('checkbox', { name: 'Tal grammar' }).uncheck();
+    await search.getByRole('searchbox').fill('tara');
+    await submit.click();
+    await expect(page.getByRole('status')).toHaveText('1 result shown.');
+    await expect(result.getByRole('link')).toHaveAttribute('href', '/en/word/tara?dataset=tal_short');
+    await expect(result).not.toContainText('Matched form');
+    await expect(search.locator('legend').filter({ hasText: 'Matched form' })).toHaveCount(0);
 
     for (const word of ['taras', 'tara']) {
       await page.goto(`/en/word/${word}?dataset=tal`);

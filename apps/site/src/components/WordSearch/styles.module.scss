@@ -41,7 +41,9 @@
 
   li {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    gap: 4px 12px;
     align-items: baseline;
     padding: 8px 0;
     border-bottom: 1px solid var(--border);
@@ -132,4 +134,96 @@
   a {
     font-weight: 600;
   }
+}
+
+.filters {
+  max-inline-size: 560px;
+  overflow-wrap: anywhere;
+
+  summary {
+    cursor: pointer;
+  }
+
+  fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-inline-size: 0;
+    margin: 12px 0;
+    padding: 12px;
+  }
+
+  label {
+    display: grid;
+    align-content: end;
+    gap: 4px;
+    min-inline-size: 0;
+    font-size: 0.9rem;
+  }
+
+  input,
+  select,
+  button {
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    min-inline-size: 0;
+
+    &:disabled {
+      opacity: 0.55;
+    }
+  }
+
+  input,
+  select {
+    inline-size: 100%;
+    box-sizing: border-box;
+    font-size: 1rem;
+  }
+}
+
+.activeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 10px;
+
+  button {
+    cursor: pointer;
+    background: var(--surface);
+    font-size: 0.9rem;
+    max-inline-size: 100%;
+
+    &:last-child {
+      background: none;
+      color: var(--accent);
+      border-color: transparent;
+    }
+  }
+}
+
+.match,
+.wordFields {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.match {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+
+  strong {
+    color: var(--fg);
+  }
+}
+
+.wordFields summary {
+  cursor: pointer;
 }

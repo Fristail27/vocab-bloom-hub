@@ -3,11 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type {
+  PublicApiErrorT,
   PublicDatasetsV1ResT,
   PublicSemanticSearchV1ResT,
   PublicSemanticStatusV1ResT,
   PublicSearchDatasetsV1ResT,
   PublicSearchWordV1T,
+  PublicSearchSchemaV1T,
   PublicSearchV1ResT,
 } from 'server/types';
 import { MAX_SEARCH_DATASETS } from 'server/core/constants/datasets';
@@ -15,19 +17,23 @@ import { MAX_SEARCH_DATASETS } from 'server/core/constants/datasets';
 import { browserApiBase } from '@/core/apiBase';
 import { Link } from '@/i18n/navigation';
 
+import { SchemaFilters } from './SchemaFilters';
+import { SchemaMatch } from './SchemaMatch';
+import { acceptsFilter, appendFilters, readFilters, sharedFields, validFilters, type FilterT } from './schema';
 import styles from './styles.module.scss';
 
 type StateT =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'results'; items: PublicSearchWordV1T[]; fuzzy: boolean; dataset?: string }
+  | { kind: 'results'; items: PublicSearchWordV1T[]; fuzzy: boolean; dataset: string }
   | { kind: 'groups'; response: PublicSearchDatasetsV1ResT; query: string }
   | { kind: 'semantic'; response: PublicSemanticSearchV1ResT }
   | { kind: 'semantic_error' }
+  | { kind: 'filter_error' }
   | { kind: 'error' };
 type SearchModeT = 'spelling' | 'meaning';
 
-const syncUrl = (query: string, datasets: string[], mode: SearchModeT) => {
+const syncUrl = (query: string, datasets: string[], mode: SearchModeT, filters: FilterT[]) => {
   const url = new URL(window.location.href);
   if (mode === 'meaning') url.searchParams.set('mode', 'meaning');
   else url.searchParams.delete('mode');
@@ -36,8 +42,28 @@ const syncUrl = (query: string, datasets: string[], mode: SearchModeT) => {
   url.searchParams.delete('dataset');
   url.searchParams.delete('datasets');
   datasets.forEach((name) => url.searchParams.append(datasets.length === 1 ? 'dataset' : 'datasets', name));
+  url.searchParams.delete('filter');
+  if (mode === 'spelling') appendFilters(url.searchParams, filters);
   window.history.replaceState(null, '', url);
 };
+
+// Paging a single dictionary still uses the grouped contract. A new selection
+// is checked by the API with all conditions intact, even before we have its schema.
+async function fetchLexical(query: string, names: string[], filters: FilterT[], page?: number) {
+  const grouped = names.length > 1 || page !== undefined;
+  const params = new URLSearchParams({ search: query, limit: '20' });
+  names.forEach((name) => params.append(grouped ? 'datasets' : 'dataset', name));
+  if (page !== undefined) params.set('page', String(page));
+  params.set('include_schema', 'true');
+  appendFilters(params, filters);
+  const res = await fetch(`${browserApiBase()}/v1/search${grouped ? '/datasets' : ''}?${params}`);
+  if (res.ok) return res;
+  if (res.status === 400 && filters.length) {
+    const { message } = (await res.json()) as PublicApiErrorT;
+    if (message === 'invalid_search_filter') return null;
+  }
+  throw new Error(String(res.status));
+}
 
 /** A selected search keeps each dictionary's results and links attributable to that dataset. */
 export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
@@ -46,12 +72,29 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
   const [mode, setMode] = useState<SearchModeT>('spelling');
   const [semanticEnabled, setSemanticEnabled] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [state, setState] = useState<StateT>({ kind: 'idle' });
+  const [filters, setFilters] = useState<FilterT[]>([]);
+  const [schemas, setSchemas] = useState(() => new Map<string, PublicSearchSchemaV1T>());
   const [inventory, setInventory] = useState<PublicDatasetsV1ResT['data'] | null>(null);
   const [inventoryError, setInventoryError] = useState(false);
   const inventoryLoading = useRef(false);
-  const [state, setState] = useState<StateT>({ kind: 'idle' });
   const [paging, setPaging] = useState(false);
   const requestId = useRef(0);
+
+  const selectedSchemas = selected.map((name) => schemas.get(name));
+  const fields = sharedFields(selectedSchemas);
+  const known = selected.length > 0 && selectedSchemas.every(Boolean);
+  const missingSchema =
+    state.kind === 'results'
+      ? !schemas.has(state.dataset)
+      : state.kind === 'groups' &&
+        state.response.data.some((group) => group.status === 'ok' && !group.meta.search_schema);
+  const invalid =
+    mode === 'spelling' &&
+    (!validFilters(filters) ||
+      (filters.length > 0 && missingSchema) ||
+      (known && filters.some((filter) => !acceptsFilter(fields, filter))) ||
+      state.kind === 'filter_error');
 
   const loadDatasets = async () => {
     if (inventory || inventoryLoading.current) return;
@@ -70,8 +113,17 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     }
   };
 
-  const runSearch = async (query: string, names: string[], searchMode: SearchModeT = 'spelling') => {
-    if (!names.length) return;
+  const showGroups = (response: PublicSearchDatasetsV1ResT, query: string) => {
+    const next = new Map<string, PublicSearchSchemaV1T>();
+    for (const group of response.data) {
+      if (group.status === 'ok' && group.meta.search_schema) next.set(group.dataset, group.meta.search_schema);
+    }
+    setSchemas(next);
+    setState({ kind: 'groups', response, query });
+  };
+
+  const runSearch = async (query: string, names: string[], searchMode: SearchModeT, conditions: FilterT[]) => {
+    if (!names.length || (searchMode === 'spelling' && !validFilters(conditions))) return;
     const id = ++requestId.current;
     setState({ kind: 'loading' });
     try {
@@ -85,17 +137,20 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
         if (id === requestId.current) setState({ kind: 'semantic', response });
         return;
       }
-      const params = new URLSearchParams({ search: query, limit: '20' });
-      names.forEach((name) => params.append(names.length > 1 ? 'datasets' : 'dataset', name));
-      const res = await fetch(`${browserApiBase()}/v1/search${names.length > 1 ? '/datasets' : ''}?${params}`);
-      if (!res.ok) throw new Error(String(res.status));
+      const res = await fetchLexical(query, names, conditions);
+      if (!res) {
+        if (id === requestId.current) setState({ kind: 'filter_error' });
+        return;
+      }
       if (names.length > 1) {
         const response = (await res.json()) as PublicSearchDatasetsV1ResT;
-        if (id === requestId.current) setState({ kind: 'groups', response, query });
+        if (id === requestId.current) showGroups(response, query);
       } else {
         const { data, meta } = (await res.json()) as PublicSearchV1ResT;
-        const dataset = meta.dataset ?? names[0] ?? res.headers?.get('X-Dataset') ?? undefined;
-        if (id === requestId.current) setState({ kind: 'results', items: data, fuzzy: meta.fuzzy, dataset });
+        if (id !== requestId.current) return;
+        const dataset = meta.dataset ?? names[0];
+        setSchemas(new Map(meta.search_schema ? [[dataset, meta.search_schema]] : []));
+        setState({ kind: 'results', items: data, fuzzy: meta.fuzzy, dataset });
       }
     } catch {
       if (id === requestId.current) setState({ kind: searchMode === 'meaning' ? 'semantic_error' : 'error' });
@@ -108,13 +163,16 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     const params = new URLSearchParams(window.location.search);
     const names = params.has('datasets') ? params.getAll('datasets') : params.getAll('dataset');
     const restoredMode = params.get('mode') === 'meaning' ? 'meaning' : 'spelling';
+    const restoredFilters = restoredMode === 'spelling' ? readFilters(params) : [];
+    setFilters(restoredFilters);
     setMode(restoredMode);
     setSelected(names);
     void loadDatasets();
     const query = params.get('q')?.trim();
     if (query) {
       setTerm(query);
-      if (names.length && restoredMode === 'spelling') void runSearch(query, names);
+      if (names.length && restoredMode === 'spelling')
+        void runSearch(query, names, restoredMode, restoredFilters);
     }
     // One server flag controls both API and UI, including already-built images.
     // No model request is made by this capability read.
@@ -129,7 +187,7 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
         setSemanticEnabled(enabled);
         if (restoredMode === 'meaning' && requestId.current === restoredRequest) {
           if (!enabled || names.length > 1) setState({ kind: 'semantic_error' });
-          else if (query && names.length) void runSearch(query, names, 'meaning');
+          else if (query && names.length) void runSearch(query, names, 'meaning', []);
         }
       });
     return () => {
@@ -167,25 +225,33 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     requestId.current++;
     setMode(next);
     setState({ kind: 'idle' });
-    syncUrl(term.trim(), selected, next);
+    syncUrl(term.trim(), selected, next, filters);
   };
 
   const choose = (names: string[]) => {
+    requestId.current++;
+    setState({ kind: 'idle' });
     setSelected(names);
-    syncUrl(term.trim(), names, mode);
+    syncUrl(term.trim(), names, mode, filters);
+  };
+
+  const changeFilters = (next: FilterT[]) => {
+    setFilters(next);
+    setState({ kind: 'idle' });
+    syncUrl(term.trim(), selected, mode, next);
   };
 
   const search = (event: React.FormEvent) => {
     event.preventDefault();
     const query = term.trim();
-    if (!query || !selected.length || state.kind === 'loading' || paging) return;
-    syncUrl(query, selected, mode);
+    if (!query || !selected.length || invalid || state.kind === 'loading' || paging) return;
+    syncUrl(query, selected, mode, filters);
     if (mode === 'meaning' && !semanticEnabled) {
       requestId.current++;
       setState({ kind: 'semantic_error' });
       return;
     }
-    void runSearch(query, selected, mode);
+    void runSearch(query, selected, mode, filters);
   };
 
   const pageGroup = async (dataset: string, page: number) => {
@@ -193,19 +259,15 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
     const id = requestId.current;
     setPaging(true);
     try {
-      const params = new URLSearchParams({
-        search: state.query,
-        datasets: dataset,
-        limit: '20',
-        page: String(page),
-      });
-      const res = await fetch(`${browserApiBase()}/v1/search/datasets?${params}`);
-      if (!res.ok) throw new Error(String(res.status));
+      const res = await fetchLexical(state.query, [dataset], filters, page);
+      if (!res) {
+        if (id === requestId.current) setState({ kind: 'filter_error' });
+        return;
+      }
       const response = (await res.json()) as PublicSearchDatasetsV1ResT;
       if (id === requestId.current)
-        setState({
-          ...state,
-          response: {
+        showGroups(
+          {
             data: state.response.data.map((group) => (group.dataset === dataset ? response.data[0] : group)),
             meta: {
               ...state.response.meta,
@@ -214,7 +276,8 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
                 state.response.data.some((g) => g.dataset !== dataset && g.status === 'unavailable'),
             },
           },
-        });
+          state.query,
+        );
     } catch {
       // A closed target must not linger in a previously successful group.
       if (id === requestId.current) setState({ kind: 'error' });
@@ -252,17 +315,16 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
                 .join(' ')
             : '';
 
-  const results = (items: PublicSearchWordV1T[], dataset?: string) => (
+  const results = (items: PublicSearchWordV1T[], dataset: string) => (
     <ul className={styles.results}>
       {items.map((item) => (
         <li key={item.id}>
-          <Link
-            href={`/word/${encodeURIComponent(item.word)}${dataset ? `?dataset=${encodeURIComponent(dataset)}` : ''}`}
-          >
+          <Link href={`/word/${encodeURIComponent(item.word)}?dataset=${encodeURIComponent(dataset)}`}>
             {item.word}
           </Link>
           <small>{item.part_of_speech}</small>
           {item.transcription && <small>/{item.transcription.replace(/^[/[]|[/\]]$/g, '')}/</small>}
+          {item.schema_match && <SchemaMatch match={item.schema_match} schema={schemas.get(dataset)} />}
         </li>
       ))}
     </ul>
@@ -319,8 +381,8 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
           />
           <button
             type="submit"
-            disabled={!term.trim() || !selected.length}
-            aria-disabled={state.kind === 'loading' || paging || !term.trim() || !selected.length}
+            disabled={!term.trim() || !selected.length || invalid}
+            aria-disabled={state.kind === 'loading' || paging || !term.trim() || !selected.length || invalid}
           >
             {t('search_button')}
           </button>
@@ -384,11 +446,26 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
             </fieldset>
           )}
         </details>
+        {mode === 'spelling' && (
+          <>
+            {known && selected.length > 1 && !fields.length && !filters.length && (
+              <p className={styles.note}>{t('search_no_shared_fields')}</p>
+            )}
+            <SchemaFilters
+              fields={fields}
+              filters={filters}
+              labels={selectedSchemas.find(Boolean)?.fields}
+              invalid={invalid}
+              disabled={state.kind === 'loading' || paging}
+              onChange={changeFilters}
+            />
+          </>
+        )}
       </form>
       <p className={styles.note} role="status" aria-live="polite" aria-atomic="true">
-        {status}
+        {!invalid && status}
       </p>
-      {state.kind === 'results' && state.items.length > 0 && results(state.items, state.dataset)}
+      {!invalid && state.kind === 'results' && state.items.length > 0 && results(state.items, state.dataset)}
       {state.kind === 'semantic' && (
         <section className={styles.group} aria-label={t('semantic_results')}>
           <h2>{t('semantic_results')}</h2>
@@ -415,7 +492,8 @@ export const WordSearch = ({ initialTerm = '' }: { initialTerm?: string }) => {
           </ul>
         </section>
       )}
-      {state.kind === 'groups' &&
+      {!invalid &&
+        state.kind === 'groups' &&
         state.response.data.map((group) => (
           <section className={styles.group} key={group.dataset} aria-label={group.title ?? group.dataset}>
             <h2>{group.title ?? group.dataset}</h2>
