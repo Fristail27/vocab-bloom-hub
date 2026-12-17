@@ -1,5 +1,6 @@
 'use client';
 
+import { DatasetRecordsEditor } from './components/DatasetRecordsEditor';
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, App, Modal, Progress, Typography } from 'antd';
@@ -30,16 +31,17 @@ type TermsDialogT = { dataset?: DatasetT | undefined; parent?: DatasetT | undefi
  * The datasets of the instance (issues #527, #540), and everything that is
  * done with one: every dataset of the catalog, installed or not, with the
  * terms it comes under, and the datasets of the instance's own under them.
- * A card activates its dataset, opens its words for editing, imports into
+ * A card opens its words for editing, imports into
  * it, exports it, installs or updates it from the file of its source and —
- * for a dataset of the owner's — corrects its terms. On a driver without
- * schemas (SQLite) the cards are shown and nothing can be installed or
+ * for a dataset of the owner's — corrects its terms. On SQLite
+ * the cards are shown and nothing can be installed or
  * created; the one dataset is still imported and exported.
  */
 export const DatasetsSection: React.FC<DatasetsSectionP> = ({ initial }) => {
   const locale = useLocale();
   const params = useSearchParams();
   const p = useTranslations('provenance');
+  const [editing, setEditing] = React.useState<DatasetT | null>(null);
   const [fork, setFork] = React.useState<ForkProgressT | null>(null);
   const router = useRouter();
   const t = useTranslations('datasets');
@@ -143,16 +145,14 @@ export const DatasetsSection: React.FC<DatasetsSectionP> = ({ initial }) => {
         () => EnApi.setDatasetVisibility(dataset.name, !dataset.is_public),
         t(dataset.is_public ? 'closed' : 'opened', { name: dataset.title }),
       ),
-    activate: (dataset) =>
-      void run(
-        `activate ${dataset.name}`,
-        () => EnApi.activateDataset(dataset.name),
-        t('activated', { name: dataset.title }),
-      ),
     // its words are edited through the switch of the header: the managing page opens on them
     edit: (dataset) => {
+      if (dataset.schema && !dataset.schema.template) {
+        setEditing(dataset);
+        return;
+      }
       choose(dataset.name);
-      router.push(`/${locale}/managing`);
+      router.push(`/${locale}/managing?dataset=${encodeURIComponent(dataset.name)}`);
     },
     import: setImporting,
     export: setExporting,
@@ -224,6 +224,14 @@ export const DatasetsSection: React.FC<DatasetsSectionP> = ({ initial }) => {
         onClose={() => setInstruction(null)}
         onFinished={() => void reload()}
       />
+      {editing?.schema && (
+        <DatasetRecordsEditor
+          dataset={editing.name}
+          title={editing.title}
+          schema={editing.schema}
+          close={() => setEditing(null)}
+        />
+      )}
       <OwnDatasetForm
         open={!!terms}
         dataset={terms?.dataset}

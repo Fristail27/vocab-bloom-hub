@@ -1,5 +1,7 @@
 'use client';
 
+import { useEditedDataset } from '@/components/EditedDataset';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import React from 'react';
 import { App, Button, Input, Popconfirm, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -21,6 +23,8 @@ const STATUS_COLORS: Record<SuggestionStatusE, string> = {
 
 /** The moderation queue of reader reports (issue #327): filters + a server-paged table */
 export const SuggestionsSection: React.FC = () => {
+  const schemaT = useTranslations('schema_editor');
+  const { edited } = useEditedDataset();
   const t = useTranslations('suggestions');
   const tErr = useTranslations('errors');
   const { message } = App.useApp();
@@ -114,7 +118,9 @@ export const SuggestionsSection: React.FC = () => {
         // the entry reference survives until a dictionary update replaces the
         // rows (#328); the headword alone still finds the word via search
         row.word_id !== null ? (
-          <Link href={`/${locale}/managing/edit-word/${row.word_id}`}>{headword}</Link>
+          <Link href={datasetHref(`/${locale}/managing/edit-word/${row.word_id}`, edited?.name)}>
+            {headword}
+          </Link>
         ) : (
           headword
         ),
@@ -202,6 +208,7 @@ export const SuggestionsSection: React.FC = () => {
 
   return (
     <div className={styles.section}>
+      {edited?.schema && !edited.schema.template && <p>{schemaT('moderation_hint')}</p>}
       <div className={styles.filters}>
         <Select<SuggestionStatusE[]>
           label={t('filter_status')}

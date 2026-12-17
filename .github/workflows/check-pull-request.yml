@@ -209,8 +209,9 @@ jobs:
           node-version: 24
       - name: Compose flag/profile matrix
         run: node --test scripts/semantic-compose.spec.mjs
+      - uses: ./.github/actions/ci-buildx
       - name: Build bundled PostgreSQL with pgvector
-        run: docker build -f docker/postgres/Dockerfile -t vbh-semantic-pg .
+        run: docker buildx build --load -f docker/postgres/Dockerfile -t vbh-semantic-pg .
       - name: Existing volume and model service lifecycle
         run: bash .github/scripts/semantic-deployment-smoke.sh vbh-semantic-pg
       - name: Start isolated PostgreSQL
@@ -230,7 +231,8 @@ jobs:
 
   postgres:
     name: postgres-only tests
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 provides postgresql-client-16 for the postgres:16 service.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     # The suites that need Postgres: the query-plan guard of the public reads
@@ -240,7 +242,7 @@ jobs:
     # e2e suite on the production database (#400)
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab
@@ -268,22 +270,43 @@ jobs:
         with:
           node-version: 24
 
+      - name: Select PostgreSQL 16 client tools
+        run: |
+          pg_bin=/usr/lib/postgresql/16/bin
+          if [[ ! -x "$pg_bin/pg_dump" || ! -x "$pg_bin/pg_restore" ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends postgresql-client-16
+          fi
+          "$pg_bin/pg_dump" --version
+          "$pg_bin/pg_restore" --version
+          echo "$pg_bin" >> "$GITHUB_PATH"
+
       - name: Apply migrations
         run: yarn workspace server migration:run
 
-      # The newest migration must also come back down cleanly (issue #400)
-      - name: Migration revert smoke (down one, up again)
-        run: yarn workspace server migration:revert && yarn workspace server migration:run
+      - name: Verify the latest migration's rollback procedure
+        run: |
+          latest=$(psql "$DATABASE_URL" -Atc 'SELECT name FROM migrations ORDER BY id DESC LIMIT 1')
+          if [[ "$latest" == "CreateV2Registry1796000000000" ]]; then
+            if yarn workspace server migration:revert > "$RUNNER_TEMP/migration-revert.log" 2>&1; then
+              echo "Reverting the storage baseline must require restoring a backup"
+              exit 1
+            fi
+            grep -F 'Restore the database backup to revert the v2 storage format.' "$RUNNER_TEMP/migration-revert.log"
+          else
+            yarn workspace server migration:revert
+          fi
+          yarn workspace server migration:run
 
-      - name: Postgres-only tests (query plans, trigram search)
+      - name: Postgres tests and populated backup recovery
         run: yarn workspace server test:postgres
+        env:
+          TEST_UPGRADE_BACKUP: 'true'
 
       # The whole e2e suite on the database operators actually run (issue
       # #400): setup-e2e.ts gives every jest worker its own database derived
       # from this URL and resets its schema per spec file
-      # The service's connection limit is shared by those databases. Each
-      # app also opens pools for its datasets, so run one app suite at a time
-      # to stay within the stock Postgres limit of 100 connections.
+      # Keep the application's pools across worker databases within the service connection limit.
       - name: Server e2e suite on Postgres
         run: yarn workspace server test:e2e --runInBand
         env:
@@ -300,7 +323,7 @@ jobs:
     # then SIGTERM must stop the server gracefully within SHUTDOWN_TIMEOUT
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab
@@ -360,8 +383,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - uses: ./.github/actions/ci-buildx
 
       - name: Environment file
         run: |
@@ -382,7 +404,7 @@ jobs:
       # (issue #479) are checked by Prometheus's own tool, in the image's layout
       - name: Prometheus config and alert rules are valid
         run: |
-          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" --entrypoint promtool mirror.gcr.io/prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
 
       # the build override: the images of this checkout, not the published ones
       - name: Build images and start
@@ -403,6 +425,21 @@ jobs:
 
   e2e:
     name: browser e2e
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16
+        env:
+          POSTGRES_USER: vocab
+          POSTGRES_PASSWORD: vocab
+          POSTGRES_DB: vocab_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vocab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -437,6 +474,11 @@ jobs:
       - name: Run browser e2e tests
         run: yarn workspace e2e test
 
+      - name: Check the admin with custom PostgreSQL dictionaries
+        env:
+          ADMIN_E2E_POSTGRES_URL: postgresql://vocab:vocab@localhost:5432/vocab_admin
+        run: yarn workspace e2e exec playwright test --config playwright.admin-postgres.config.ts
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -454,7 +496,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: vocab
           POSTGRES_PASSWORD: vocab

@@ -236,7 +236,12 @@ export default {
     [ErrorCodes.dataset_terms_fixed]: 'The terms of a dataset of the catalog are the ones of its source',
     [ErrorCodes.dataset_license_invalid]:
       'Choose a license of the list, or give the name, the link and the text of your own',
-    [ErrorCodes.datasets_not_supported]: 'This database has no schemas: several datasets need Postgres',
+    [ErrorCodes.datasets_not_supported]: 'Managing multiple datasets requires PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]: 'Open this dictionary’s dataset card to edit its records.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'The schema revision and spelling fields must match the target dataset.',
+    [ErrorCodes.dataset_schema_invalid]: 'Select a valid schema revision or check the definition.',
+    [ErrorCodes.dataset_record_invalid]: 'The record does not match this dataset’s schema.',
     [ErrorCodes.dataset_not_found]: 'The dataset was not found',
     [ErrorCodes.dataset_name_invalid]: 'This instance knows no dataset of that name',
     [ErrorCodes.dataset_source_invalid]:
@@ -250,11 +255,6 @@ export default {
       'This change cannot be taken back: it no longer shows in what is served, or its values were never recorded',
     [ErrorCodes.change_outdated]:
       'The record was edited again after this change, or is gone: take the later changes back first',
-    [ErrorCodes.dataset_is_closed]: 'Open the dataset before activating it',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'The active dataset must stay public — activate another open dataset first',
-    [ErrorCodes.dataset_is_active]: 'The active dataset cannot be deleted — activate another one first',
-    [ErrorCodes.dataset_is_default]: 'The default dataset cannot be deleted',
     [ErrorCodes.datasets_busy]: 'Another dataset operation is running — try again in a moment',
     [ErrorCodes.dataset_source_mismatch]:
       'The data comes from another source than this dataset holds. Datasets are never mixed: import into a dataset of its own',
@@ -266,19 +266,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Select, create or import a dictionary',
     switch: 'The dataset that is edited',
     switch_prefix: 'Editing:',
     block: 'The dataset that is edited',
     editing: 'You are editing',
-    active: 'active',
-    not_served: 'not served',
     own: 'your own',
     catalog: 'of the catalog',
     source: 'Source',
     license: 'License',
     entries: 'Entries',
-    not_served_note:
-      'The API and the website serve “{active}”. What you change here is public on the tab of this dataset of a word page, and served in full once you activate it.',
     public_source_note:
       'An edit of “{title}” marks the entry as modified: its readers are told which entries differ from what the source published.',
   },
@@ -312,7 +309,91 @@ export default {
     sign_in: 'Sign In',
     admin_panel_sign_in: 'Admin Panel Sign In',
   },
+  schema_editor: {
+    find_record: 'Find a record',
+    earlier: 'Move up',
+    coverage: 'Field coverage · {count, plural, one {# record} other {# records}}',
+    missing: 'Empty {count}',
+    bulk_edit: 'Edit multiple records',
+    apply_count: 'Apply to {count, plural, one {# record} other {# records}}',
+    reviewed: 'Reviewed',
+    record_history: 'Record history',
+    moderation_hint: 'Only mapped word and sense fields can be applied. Review other suggestions manually.',
+    invalid_mapping: 'Choose fields from this revision and check the placeholders.',
+    mapping: 'Meaning search',
+    mapping_hint:
+      'Choose a sense entity, the exact spelling of its word or phrase, and at least one of title or definition. Other fields are optional.',
+    mapping_entity: 'Sense entity',
+    mapping_auto: 'Automatic detection',
+    mapping_word: 'Word or phrase',
+    mapping_title: 'Sense title',
+    mapping_definition: 'Definition',
+    mapping_sort_order: 'Sense order',
+    mapping_part_of_speech: 'Part of speech',
+    new_record: 'New record',
+    save_record: 'Save record',
+    choose_record: 'Choose a record',
+    load_more: 'Load more',
+    delete_record: 'Delete this record?',
+
+    templates: 'Built-in English schemas',
+    custom: 'Custom schemas',
+    use_template: 'Use as template',
+    template: 'Starting schema',
+    blank: 'Blank schema',
+    copy_name: 'Copy of {name}',
+    structure: 'Schema structure',
+    properties: 'Properties',
+    preview: 'Entry preview',
+    choices: 'Allowed values',
+    select_target: 'Select an entity',
+    unnamed_entity: 'Untitled entity',
+    unnamed_field: 'Untitled field',
+    add_child: 'Add nested field',
+    add_sibling: 'Add field at this level',
+    entity_example: 'e.g. Word',
+    field_example: 'e.g. Part of speech',
+    add_value: 'Add another value',
+    preview_hint: 'Try a sample entry here. Sample values are discarded when you leave the preview.',
+    title: 'Schemas',
+    create: 'Create schema',
+    name: 'Schema name',
+    entity: 'Entity name',
+    field: 'Field name',
+    type: 'Field type',
+    text: 'Text',
+    integer: 'Integer',
+    number: 'Number',
+    boolean: 'Boolean',
+    choice: 'Choice',
+    object: 'Object',
+    relation: 'Relationship',
+    required: 'Required',
+    many: 'List of values',
+    searchable: 'Searchable',
+    target: 'Target entity',
+    option: 'Option label',
+    add_option: 'Add option',
+    add_field: 'Add field',
+    add_entity: 'Add entity',
+    remove: 'Remove',
+    datasets: 'Datasets',
+    open: 'Open schema',
+    delete: 'Delete',
+    cancel: 'Cancel',
+    save: 'Save revision',
+    revision: 'Revision {revision}',
+    versions: 'Schema revisions',
+    empty: 'No saved schemas yet.',
+    failed: 'Could not complete the request.',
+    stale: 'This schema changed. Reopen the latest revision.',
+    in_use: 'A dataset still uses this schema.',
+    invalid: 'Check the definition at {path}.',
+    confirm: 'Delete “{name}” and its revisions?',
+    reload: 'Reload',
+  },
   menu: {
+    schemas: 'Schemas',
     menu_title: 'Menu',
     main: 'Main',
     managing: 'Managing',
@@ -381,8 +462,7 @@ export default {
       'What was done on this instance, newest first: imports, settings, switches of the dataset, verdicts on reports. Rows older than AUDIT_RETENTION_DAYS (90 by default) are deleted. Edits of the dictionary are on the other tab; those made before the history of edits existed stay listed here until they expire.',
     tab_edits: 'Edits of the dictionary',
     tab_events: 'Events of the instance',
-    intro_edits:
-      'Everything that was changed in the entries of the active dataset, newest first, with the values before and after. This history is a part of the data: it is kept for good and travels with an export.',
+    intro_edits: 'Changes in the selected dictionary, newest first. The history is included in exports.',
     col_time: 'When',
     col_action: 'Action',
     col_entity: 'What',
@@ -465,6 +545,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schema',
+    schema_legacy: 'Standard English dictionary',
+    schema_language: 'Headword language',
+    schema_language_invalid: 'Use a language code of up to 8 characters.',
+    schema_headword: 'Headword field',
+    schema_form: 'Form spelling field (optional)',
+
     status_public: 'Public',
     status_closed: 'Closed',
     visibility_open: 'Open dataset',
@@ -474,17 +561,14 @@ export default {
     opened: '“{name}” is now public',
     closed: '“{name}” is now closed',
     visibility_hint: 'Closing hides the dataset from public readers. Its data stays available to the admin.',
-    visibility_active_hint:
-      'The active dataset must stay public. Activate another open dataset before closing it.',
-    visibility_closed_hint: 'This dataset is closed. Open it before activating it.',
+    visibility_closed_hint: 'This dictionary is only visible to admins.',
 
     intro:
-      'The dictionary datasets this instance can hold. Each one keeps its own entries and comes under the license of its source; exactly one is active — the one the API and the website serve. Datasets are never mixed.',
+      'Install or create a dictionary. Requests name the dictionary to use. Each open dictionary is available under its own license.',
     public_note:
       'Only open datasets are public: {method} reads each under its own license. New datasets and forks start closed.',
     not_supported:
-      'This instance runs on SQLite, which has no schemas: it holds the default dataset only. Installing, activating and deleting datasets needs a Postgres database.',
-    status_active: 'active',
+      'SQLite supports only the project dictionary. Use PostgreSQL to install additional dictionaries.',
     status_installed: 'installed',
     status_not_installed: 'not installed',
     label_source: 'Source',
@@ -506,12 +590,9 @@ export default {
     share_alike: 'share-alike',
     size: '{entries} entries · {senses} senses · about {size} in the database',
     never: 'never',
-    activate: 'Activate',
-    activate_confirm: 'Serve “{name}” instead of the current dataset? The API and the website switch at once.',
     delete: 'Delete',
     delete_confirm: 'Delete “{name}” with all its entries and your edits in it? This cannot be undone.',
     cancel: 'Cancel',
-    activated: '“{name}” is now the active dataset',
     deleted: 'The dataset was deleted',
     how_to_install: 'How to install',
     update: 'Update from a newer file',
@@ -524,7 +605,7 @@ export default {
     import_title: 'Import into “{name}”',
     export_title: 'Export “{name}”',
     about_default:
-      'The dataset of the project: entries generated by language models, with CEFR levels and translations into seven languages. Every instance starts with it; it is loaded and updated on the import page.',
+      'The project dictionary includes generated entries, CEFR levels and translations into seven languages.',
     about_wiktionary:
       'The English Wiktionary, written by its community: the largest of the datasets, with pronunciations, inflected forms, synonyms and translations as single words.',
     about_opengloss:
@@ -562,16 +643,11 @@ export default {
     step_attach: 'Attach what you downloaded below, as it is: do not unpack or rename it. Press “Start”.',
     step_version:
       'The version of the dataset is read from the file: the day the extract was made, the edition of the release.',
-    step_wait:
-      'The server converts the file and imports it into a dataset of its own — about {minutes} min. The active dataset keeps serving meanwhile; keep this page open.',
-    step_wait_update:
-      'The server converts the file and updates the dataset — about {minutes} min. The active dataset keeps serving meanwhile; keep this page open.',
-    step_activate:
-      'When it is done, press “Activate” on the card of the dataset. Until then nothing a reader sees has changed.',
+    step_wait: 'Keep this page open during the import (about {minutes} min).',
+    step_wait_update: 'Keep this page open during the import (about {minutes} min).',
     terms_title: 'License and attribution',
     terms_license: 'The data comes under',
-    terms_served:
-      'While the dataset is active, the API, the word pages and the exports of this instance carry these terms.',
+    terms_served: 'These terms apply to the API, word pages and exports.',
     terms_attribution: 'Whoever shows the data has to show this line:',
     terms_share_alike:
       'A share-alike license: whatever is made from the data — a product, an export, a corrected entry — has to stay under the same license.',
@@ -598,14 +674,14 @@ export default {
     close: 'Close',
     uploading: 'Uploading the file…',
     converting: 'Converting the source…',
-    done: 'The dataset is installed. Activate it to serve it.',
+    done: 'Dictionary installed. Check its visibility before sharing it.',
     done_update: 'The dataset is updated.',
     done_summary: 'Replaced: {updated} · added: {added} · kept with your edits: {kept}',
     too_large: 'The file is larger than the server accepts',
     // the datasets of the instance's own (issue #540)
     own_title: 'Datasets of this instance',
     own_intro:
-      'A dictionary of your own, next to the ones of the catalog: created empty under the license you choose, filled by choosing it as the dataset that is edited or by an import, served once you activate it. Its source in the API is its name.',
+      'Choose a license and create an empty dictionary. Add words or import them, then open it to readers.',
     own_empty: 'No dataset of your own yet',
     own_create_button: 'Create a dataset',
     own_create_title: 'A new dataset of this instance',
@@ -1050,29 +1126,29 @@ export default {
   documentation: {
     endpoint_freedictionaryapi_entries_datasets: 'freedictionaryapi.com · all datasets',
     desc_freedictionaryapi_entries_datasets:
-      'Returns one group per installed dataset with its terms, status and response in the adapter format. Does not change the active dataset. The outer response is HTTP 200 even when no dataset contains the word.',
+      'Returns one group per installed dataset with its terms, status and response in the adapter format. The outer response is HTTP 200 even when no dataset contains the word.',
     endpoint_dictionaryapi_v1_datasets: 'dictionaryapi.dev v1 · all datasets',
     desc_dictionaryapi_v1_datasets:
-      'Returns one group per installed dataset with its terms, status and response in the adapter format. Does not change the active dataset. The outer response is HTTP 200 even when no dataset contains the word.',
+      'Returns one group per installed dataset with its terms, status and response in the adapter format. The outer response is HTTP 200 even when no dataset contains the word.',
     endpoint_dictionaryapi_v2_datasets: 'dictionaryapi.dev v2 · all datasets',
     desc_dictionaryapi_v2_datasets:
-      'Returns one group per installed dataset with its terms, status and response in the adapter format. Does not change the active dataset. The outer response is HTTP 200 even when no dataset contains the word.',
+      'Returns one group per installed dataset with its terms, status and response in the adapter format. The outer response is HTTP 200 even when no dataset contains the word.',
 
     endpoint_freedictionaryapi_entries: 'freedictionaryapi.com lookup',
     desc_freedictionaryapi_entries:
-      'Exact, case-sensitive English lookup in the active dataset (language: en or all). Returns word, entries and source; full terms in vocabBloom. Missing words return empty entries.',
+      'Exact, case-sensitive English lookup in the selected dataset (language: en or all). Returns word, entries and source; full terms in vocabBloom. Missing words return empty entries.',
     endpoint_freedictionaryapi_languages: 'Headword languages',
     desc_freedictionaryapi_languages:
-      'English and the number of readable spellings in the active dataset, including forms and alternatives.',
+      'English and the number of readable spellings in the selected dataset, including forms and alternatives.',
     param_desc_translations: 'Include supported sense translations (true/false; default false).',
     param_desc_pretty: 'Indent JSON with two spaces (true/false; default false).',
 
     endpoint_dictionaryapi_v1: 'dictionaryapi.dev v1',
     desc_dictionaryapi_v1:
-      'English lookup in the active dataset. Returns an array in dictionaryapi.dev v1 format, with complete sources and licenses in vocabBloom. Uses the shared public rate limit.',
+      'English lookup in the selected dataset. Returns an array in dictionaryapi.dev v1 format, with complete sources and licenses in vocabBloom. Uses the shared public rate limit.',
     endpoint_dictionaryapi_v2: 'dictionaryapi.dev v2',
     desc_dictionaryapi_v2:
-      'English lookup in the active dataset. Returns an array in dictionaryapi.dev v2 format, with complete sources and licenses in vocabBloom. Uses the shared public rate limit.',
+      'English lookup in the selected dataset. Returns an array in dictionaryapi.dev v2 format, with complete sources and licenses in vocabBloom. Uses the shared public rate limit.',
     intro:
       "The public read-only API under /api/v1: no authorization, every response in a '{ data, meta }' envelope, errors as '{ statusCode, message, error: true }', every response carries X-API-Version. Every page describes the request filters and lets you run a real request against the current database. Compatibility routes under /api/compat/dictionaryapi return v1/v2 arrays instead of the native envelope.",
     public_endpoints: 'Public endpoints',
@@ -1114,6 +1190,9 @@ export default {
     endpoint_word_datasets: 'Headword in every dataset',
     desc_word_datasets:
       'The headword as every dataset of the instance has it, one group per dataset and never merged: the terms of the dataset (license, attribution, license_text) and its entries. The spelling is matched inside each dataset, so a group has its own word and variants; a dataset without the headword answers empty entries, and 404 is answered when no dataset holds it. Entries taken from several groups are bound by the terms of each.',
+    endpoint_word_fields: 'Word and form fields',
+    desc_word_fields:
+      'Look up a word or an inflected form in a public dataset. The response includes field values and labels from its pinned schema revision.',
     endpoint_word_dataset_history: 'History of a headword in a dataset',
     desc_word_dataset_history:
       'What was changed or added on the instance in the entries of the headword in the dataset that is named: the answer of the history of a headword, read from that dataset. 404 for a dataset the instance does not hold.',
@@ -1150,8 +1229,7 @@ export default {
     param_desc_word_id: 'Id of one entry of the headword, when the report concerns a specific part of speech',
     param_desc_word:
       'Headword spelling; phrases may contain spaces. freedictionaryapi.com routes distinguish case.',
-    param_desc_dataset:
-      'Public dataset name. In search, omission uses the active dataset; unknown or closed targets return 404 without fallback.',
+    param_desc_dataset: 'Name of an open dictionary. Unknown or closed dictionaries return 404.',
     param_desc_words: 'Headword spellings, 1 to 50, comma-separated; each matched like the headword lookup',
     param_desc_id: 'Numeric id of the entry',
     param_desc_cursor: 'meta.next_cursor of the previous page; omit for the first page',

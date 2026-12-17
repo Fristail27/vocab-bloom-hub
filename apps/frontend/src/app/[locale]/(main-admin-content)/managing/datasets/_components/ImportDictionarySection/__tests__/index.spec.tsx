@@ -46,7 +46,7 @@ const datasetOf = (over: Partial<DatasetT> = {}): DatasetT =>
     installed: true,
     source: 'vocab-bloom-hub',
     version: null,
-    active: true,
+
     is_default: true,
     ...over,
   }) as DatasetT;
@@ -87,7 +87,11 @@ describe('ImportDictionarySection', () => {
 
     await screen.findByText('100.00%');
     // the default source is the published dataset: an empty body
-    expect(EnApi.importDictionary).toHaveBeenCalledWith({}, expect.any(Function), expect.any(Function));
+    expect(EnApi.importDictionary).toHaveBeenCalledWith(
+      { dataset: 'default' },
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(screen.queryByText('start_importing')).not.toBeInTheDocument();
     expect(screen.queryByText('retry_importing')).not.toBeInTheDocument();
   });
@@ -109,7 +113,7 @@ describe('ImportDictionarySection', () => {
     fireEvent.click(screen.getByText('start_importing'));
     await screen.findByText('100.00%');
     expect(EnApi.importDictionary).toHaveBeenCalledWith(
-      { source: { kind: 'huggingface', revision: 'v0.1.0' } },
+      { dataset: 'default', source: { kind: 'huggingface', revision: 'v0.1.0' } },
       expect.any(Function),
       expect.any(Function),
     );
@@ -217,7 +221,7 @@ describe('ImportDictionarySection', () => {
       const [files, manual] = uploadedCall();
       expect(Object.keys(files)).toEqual(['archive']);
       expect(files.archive?.name).toBe('export.zip');
-      expect(manual).toEqual({});
+      expect(manual).toEqual({ dataset: 'default' });
       expect(EnApi.importDictionary).not.toHaveBeenCalled();
     });
 
@@ -241,7 +245,7 @@ describe('ImportDictionarySection', () => {
       fireEvent.click(screen.getByText('start_importing'));
       await screen.findByText('100.00%');
       expect(EnApi.importDictionary).toHaveBeenCalledWith(
-        { source: { kind: 'file', path: 'dataset' } },
+        { dataset: 'default', source: { kind: 'file', path: 'dataset' } },
         expect.any(Function),
         expect.any(Function),
       );
@@ -276,7 +280,7 @@ describe('ImportDictionarySection', () => {
         ['words', 'my-words.txt'],
         ['phrases', 'phrases.jsonl'],
       ]);
-      expect(manual).toEqual({});
+      expect(manual).toEqual({ dataset: 'default' });
     });
 
     it('files tab: the manifest typed by hand replaces the manifest slot', async () => {
@@ -299,7 +303,12 @@ describe('ImportDictionarySection', () => {
       await screen.findByText('100.00%');
       const [files, manual] = uploadedCall();
       expect(Object.keys(files)).toEqual(['words']);
-      expect(manual).toEqual({ version: '3.1.0', synonym_links: 12, antonym_links: undefined });
+      expect(manual).toEqual({
+        dataset: 'default',
+        version: '3.1.0',
+        synonym_links: 12,
+        antonym_links: undefined,
+      });
     });
 
     it('never shows the up-to-date hint for a local source', async () => {
@@ -342,7 +351,7 @@ describe('ImportDictionarySection: the dataset of the card', () => {
     published('1.1.0');
   });
 
-  it('names no dataset for the active one, as before', async () => {
+  it('always names the project dictionary', async () => {
     mockImportStreaming(completedChunks);
     const finished = jest.fn();
     renderSection({ version: '1.0.0' }, finished);
@@ -350,14 +359,18 @@ describe('ImportDictionarySection: the dataset of the card', () => {
     expect(await screen.findByText('update_available')).toBeInTheDocument();
     fireEvent.click(screen.getByText('start_importing'));
     await screen.findByText('100.00%');
-    expect(EnApi.importDictionary).toHaveBeenCalledWith({}, expect.any(Function), expect.any(Function));
+    expect(EnApi.importDictionary).toHaveBeenCalledWith(
+      { dataset: 'default' },
+      expect.any(Function),
+      expect.any(Function),
+    );
     // the card behind the dialog reads its dataset again
     expect(finished).toHaveBeenCalled();
   });
 
   it('names the project dataset when another one is served, and offers it the published dataset', async () => {
     mockImportStreaming(completedChunks);
-    renderSection({ active: false, version: '1.0.0' });
+    renderSection({ version: '1.0.0' });
 
     expect(await screen.findByText('start_update')).toBeInTheDocument();
     fireEvent.click(screen.getByText('start_importing'));
@@ -372,7 +385,7 @@ describe('ImportDictionarySection: the dataset of the card', () => {
   // issue #530: the published dataset is the project's own; a dataset of the owner's takes its exports
   it('offers a dataset of the owner’s no published dataset, and names it in the upload', async () => {
     mockUploadStreaming();
-    renderSection({ name: 'my_words', title: 'My words', own: true, active: false, is_default: false });
+    renderSection({ name: 'my_words', title: 'My words', own: true, is_default: false });
 
     expect(screen.queryByRole('tab', { name: 'source_huggingface' })).not.toBeInTheDocument();
     expect(EnApi.getDatasetManifest).not.toHaveBeenCalled();
@@ -381,11 +394,11 @@ describe('ImportDictionarySection: the dataset of the card', () => {
     expect((EnApi.uploadDictionary as jest.Mock).mock.calls[0][1]).toEqual({ dataset: 'my_words' });
   });
 
-  it('names no dataset when the dataset of the owner’s is the active one', async () => {
+  it('names the target even when it is the only own dataset', async () => {
     mockUploadStreaming();
-    renderSection({ name: 'my_words', own: true, active: true, is_default: false });
+    renderSection({ name: 'my_words', own: true, is_default: false });
 
     await uploadArchive();
-    expect((EnApi.uploadDictionary as jest.Mock).mock.calls[0][1]).toEqual({ dataset: undefined });
+    expect((EnApi.uploadDictionary as jest.Mock).mock.calls[0][1]).toEqual({ dataset: 'my_words' });
   });
 });

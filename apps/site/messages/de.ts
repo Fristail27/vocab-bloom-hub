@@ -294,6 +294,8 @@ export default {
     semantic_dataset_hint: 'Die Bedeutungssuche verwendet jeweils ein Wörterbuch.',
     semantic_placeholder: 'Ein Wissenschaftler, der Vögel erforscht',
     semantic_label: 'Beschreibe eine Bedeutung',
+    semantic_missing_data:
+      'Für die Bedeutungssuche benötigt dieses Wörterbuch zugeordnete Bedeutungsfelder und aktuelle kompatible Vektoren.',
     semantic_unavailable: 'Die Bedeutungssuche ist nicht verfügbar. Du kannst nach Schreibweise suchen.',
     semantic_results: 'Ähnliche Bedeutungen',
     semantic_modified: 'Auf dieser Instanz bearbeitet',
@@ -303,10 +305,22 @@ export default {
       'Das Wörterbuch als Seiten: ein Stichwort mit jeder Wortart, seinen Formen, Bedeutungen, Beispielen und Übersetzungen — was die API antwortet, lesbar.',
     search_placeholder: 'Ein Wort oder eine Phrase…',
     search_label: 'Im Wörterbuch suchen',
+    search_filters: 'Filter',
+    search_filters_hint:
+      'Wähle bis zu {count} gemeinsame Felder der ausgewählten Wörterbücher und suche erneut.',
+    search_word_fields: 'Wort oder Wortgruppe',
+    search_form_fields: 'Wortform',
+    search_any: 'Beliebig',
+    search_remove_filter: 'Filter entfernen',
+    search_clear_filters: 'Filter zurücksetzen',
+    search_invalid_filters:
+      'Einige Filter sind für diese Auswahl ungültig. Entferne sie oder ändere die Wörterbuchauswahl.',
+    search_no_shared_fields:
+      'Diese Wörterbücher haben keine gemeinsamen Filter. Wähle weniger Wörterbücher aus, um die Ergebnisse zu filtern.',
+    search_matched_form: 'Gefundene Wortform',
     search_datasets: 'Wörterbücher',
-    search_dataset_hint:
-      'Wählen Sie bis zu {count} Wörterbücher. Ohne Auswahl wird das aktive Wörterbuch durchsucht.',
-    search_active_dataset: 'Aktives Wörterbuch (Standard)',
+    search_dataset_hint: 'Wählen Sie 1 bis {count} Wörterbücher.',
+    search_no_datasets: 'Keine öffentlichen Wörterbücher',
     search_partial: 'Einige Wörterbücher konnten nicht durchsucht werden.',
     search_group_unavailable: 'Dieses Wörterbuch konnte nicht durchsucht werden. Versuchen Sie es erneut.',
     search_retry: 'Erneut versuchen',

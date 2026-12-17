@@ -1,3 +1,5 @@
+import { useEditedDataset } from '@/components/EditedDataset';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import React from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
@@ -19,6 +21,7 @@ type WordLinksP = {
 // Every linked word (synonym or antonym) is a dictionary word: link it to the
 // search page so a reader can jump between senses
 export const WordLinks: React.FC<WordLinksP> = ({ kind, words, onRemove }) => {
+  const { edited } = useEditedDataset();
   const locale = useLocale();
 
   if (words.length === 0) {
@@ -41,7 +44,9 @@ export const WordLinks: React.FC<WordLinksP> = ({ kind, words, onRemove }) => {
             onRemove?.(word);
           }}
         >
-          <Link href={`/${locale}/managing?search=${encodeURIComponent(word)}`}>{word}</Link>
+          <Link href={datasetHref(`/${locale}/managing?search=${encodeURIComponent(word)}`, edited?.name)}>
+            {word}
+          </Link>
         </Tag>
       ))}
     </div>

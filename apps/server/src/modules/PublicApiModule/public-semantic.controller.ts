@@ -3,9 +3,8 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { PublicApiThrottlerGuard } from '../../core/guards/public-api-throttler.guard';
 import { PUBLIC_API_PREFIX, PUBLIC_API_THROTTLE } from '../../core/utils/public-api';
-import { semanticSearchEnabled } from '../../core/embeddings/config';
 import type { PublicSemanticSearchV1ResT, PublicSemanticStatusV1ResT } from '../../../types';
-import { SemanticSearchV1QueryDTO } from './dto/SemanticSearchV1Query.dto';
+import { SemanticSearchV1QueryDTO, SemanticStatusV1QueryDTO } from './dto/SemanticSearchV1Query.dto';
 import { PublicSemanticService } from './public-semantic.service';
 
 @ApiTags('Public API v1')
@@ -20,10 +19,10 @@ export class PublicSemanticController {
   @ApiOperation({
     summary: 'Whether the instance enables semantic search',
     description:
-      'Reflects only SEMANTIC_SEARCH_ENABLED. Performs no inference and does not promise model/vector availability. Never cached.',
+      'Omit dataset for the instance switch. Supply one public dataset to check its mapping, matching vectors and model digest without inference. Unavailable datasets report a reason. Closed or unknown names return 404. Never cached.',
   })
-  status(): PublicSemanticStatusV1ResT {
-    return { data: { enabled: semanticSearchEnabled() } };
+  status(@Query() query: SemanticStatusV1QueryDTO): Promise<PublicSemanticStatusV1ResT> {
+    return this.semantic.status(query.dataset);
   }
 
   @Get()

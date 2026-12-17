@@ -5,7 +5,7 @@ import '../../../__tests__/helpers/clearDatabaseUrl';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { type Response as ExpressResponse } from 'express';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -205,7 +205,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       return ds.getRepository(EnWord).findOneOrFail({ where: { id: row.id }, relations: FULL_WORD_RELATIONS });
     };
     mockDatasetFiles(files('First root'));
-    await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse);
     const original = await read();
     expect(original.meanings.map((m) => m.etymology?.number ?? null)).toEqual([7, 2, null]);
     expect(original.meanings[0].quotes).toEqual([
@@ -215,14 +215,20 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     expect(original.etymologies!.map((e) => e.id)).not.toContain(7);
     jest.restoreAllMocks();
     mockDatasetFiles(files('Updated root'));
-    await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary(
+      { dataset: 'default', update: true },
+      new FakeProgressRes() as unknown as ExpressResponse,
+    );
     const updated = await read();
     expect(updated.etymologies!.find((e) => e.number === 7)!.text).toBe('Updated root');
     expect(updated.meanings.map((m) => m.etymology?.number ?? null)).toEqual([7, 2, null]);
     await ds.getRepository(EnEntry).update('luma', { user_modified: true });
     jest.restoreAllMocks();
     mockDatasetFiles(files('Must not replace'));
-    await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary(
+      { dataset: 'default', update: true },
+      new FakeProgressRes() as unknown as ExpressResponse,
+    );
     expect((await read()).etymologies!.find((e) => e.number === 7)!.text).toBe('Updated root');
     expect((await read()).meanings.map((m) => m.etymology?.number ?? null)).toEqual([7, 2, null]);
     expect((await read()).meanings[0].quotes?.[0].text).toBe('Updated root');
@@ -289,7 +295,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       return ds.getRepository(EnWord).findOneOrFail({ where: { id: row.id }, relations: FULL_WORD_RELATIONS });
     };
     mockDatasetFiles(files('/first/'));
-    await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse);
     const first = await read();
     expect(first.transcription).toBe('/first/');
     expect(first.pronunciations?.[0].text).toBe('/first/');
@@ -297,7 +303,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     expect(first.forms.find((form) => form.word.word === 'lumad')?.pronunciations).toEqual([]);
     jest.restoreAllMocks();
     mockDatasetFiles(files('/second/'));
-    await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary(
+      { dataset: 'default', update: true },
+      new FakeProgressRes() as unknown as ExpressResponse,
+    );
     const second = await read();
     expect(second.pronunciations?.[0].text).toBe('/second/');
     expect(second.forms.find((form) => form.word.word === 'lumas')?.pronunciations?.[0].text).toBe(
@@ -309,7 +318,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     await ds.getRepository(EnEntry).update('luma', { user_modified: true });
     jest.restoreAllMocks();
     mockDatasetFiles(files('/ignored/'));
-    await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary(
+      { dataset: 'default', update: true },
+      new FakeProgressRes() as unknown as ExpressResponse,
+    );
     expect(prepareWordForDataSet(await read())).toEqual(exported);
     expect(await ds.getRepository(EnChange).count()).toBe(0);
   });
@@ -393,7 +405,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         }),
       ]),
     });
-    await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse);
     const meaning = await ds.getRepository(EnMeaning).findOneOrFail({
       where: { title: 'Case-sensitive links' },
       relations: { synonyms: true, antonyms: true },
@@ -411,7 +423,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         makeSetWord('lumma'),
       ]),
     });
-    await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse);
     const rows = await ds.getRepository(EnEntry).find({ relations: { alternatives: true } });
     const lists = Object.fromEntries(
       rows.map((row) => [row.word, row.alternatives!.map((item) => item.word).sort()]),
@@ -427,7 +439,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     const exported = words.map(prepareWordForDataSet);
     await ds.synchronize(true);
     mockDatasetFiles({ 'vocab-bloom-hub-en-words.jsonl': toNdjson(exported.reverse()) });
-    await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse);
     const restored = await ds.getRepository(EnEntry).find({ relations: { alternatives: true } });
     expect(
       Object.fromEntries(restored.map((row) => [row.word, row.alternatives!.map((item) => item.word).sort()])),
@@ -452,7 +464,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     mockDatasetFiles({
       'vocab-bloom-hub-en-words.jsonl': toNdjson([makeSetWord('luma', { alternatives: [] })]),
     });
-    await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+    await service.importDictionary(
+      { dataset: 'default', update: true },
+      new FakeProgressRes() as unknown as ExpressResponse,
+    );
     const entry = await ds
       .getRepository(EnEntry)
       .findOneOrFail({ where: { word: 'luma' }, relations: { alternatives: true } });
@@ -578,7 +593,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         ]),
       });
 
-      await importer.importDictionary({}, res as unknown as ExpressResponse);
+      await importer.importDictionary({ dataset: 'default' }, res as unknown as ExpressResponse);
       return res;
     };
 
@@ -592,13 +607,14 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
     const trackedImporter = (close: () => Promise<void>) => {
       const status = new ImportStatusService();
-      const dataset = Object.assign(new Dataset(), OWN_DATASET_PROVENANCE, { name: 'default' });
-      const recordImport = jest.fn<DatasetsService['recordImport']>().mockResolvedValue(undefined);
+      const dataset = Object.assign(new Dataset(), OWN_DATASET_PROVENANCE, { name: 'default', id: 1 });
+      const recordImport = jest.fn<DatasetsService['recordImport']>().mockResolvedValue(dataset);
       const datasets = {
         getActive: () => dataset,
         resolveTarget: async () => dataset,
         connect: async () => ({ dataset, manager: ds.manager, close }),
         recordImport,
+        reconciliationCommitted: jest.fn(),
       } as unknown as DatasetsService;
       const importer = new EnImportDictionaryService(
         ds.getRepository(EnWord),
@@ -610,6 +626,18 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       );
       return { importer, status, recordImport };
     };
+
+    it('rolls back all imported content when recording the version fails, then permits a retry', async () => {
+      const { importer, status, recordImport } = trackedImporter(async () => {});
+      recordImport.mockRejectedValueOnce(new Error('version write failed'));
+      await expect(runImport(true, importer)).rejects.toThrow('version write failed');
+      expect(status.snapshot()).toMatchObject({ running: false, error: 'version write failed' });
+      expect(await ds.getRepository(EnEntry).count()).toBe(0);
+      expect(await ds.getRepository(EnMeaning).count()).toBe(0);
+      await runImport(true, importer);
+      expect(await ds.getRepository(EnEntry).count()).toBeGreaterThan(0);
+      expect(status.snapshot()).toMatchObject({ running: false, dataset_version: '0.2.0' });
+    });
 
     it('reports completion only after the audit, target cleanup and import slot release', async () => {
       const auditing = deferred();
@@ -645,7 +673,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         expect(res.ended).toBe(false);
         expect(completionStates).toEqual([]);
         await expect(
-          importer.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse),
+          importer.importDictionary(
+            { dataset: 'default' },
+            new FakeProgressRes() as unknown as ExpressResponse,
+          ),
         ).rejects.toThrow(ErrorCodes.import_in_progress);
         audited.resolve();
         await closing.promise;
@@ -653,7 +684,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         expect(res.ended).toBe(false);
         expect(completionStates).toEqual([]);
         await expect(
-          importer.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse),
+          importer.importDictionary(
+            { dataset: 'default' },
+            new FakeProgressRes() as unknown as ExpressResponse,
+          ),
         ).rejects.toThrow(ErrorCodes.import_in_progress);
       } finally {
         audited.resolve();
@@ -667,7 +701,11 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       // After cleanup the next run can claim its target and record its version.
       await runImport(true, importer);
       expect(recordImport).toHaveBeenCalledTimes(2);
-      expect(recordImport).toHaveBeenLastCalledWith('default', expect.objectContaining({ version: '0.2.0' }));
+      expect(recordImport).toHaveBeenLastCalledWith(
+        'default',
+        expect.objectContaining({ version: '0.2.0' }),
+        expect.any(EntityManager),
+      );
     });
 
     it('holds the import slot during cleanup after a failure and then allows retrying', async () => {
@@ -686,13 +724,17 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
           'failed source',
           { start() {}, write() {}, end() {} },
           ImportTriggerE.manual,
+          { dataset: 'default' },
         )
         .catch((error: unknown) => error);
       try {
         await closing.promise;
         expect(status.running).toBe(true);
         await expect(
-          importer.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse),
+          importer.importDictionary(
+            { dataset: 'default' },
+            new FakeProgressRes() as unknown as ExpressResponse,
+          ),
         ).rejects.toThrow(ErrorCodes.import_in_progress);
       } finally {
         closed.resolve();
@@ -923,7 +965,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
       it('an update supersedes the edits of the entries it replaces and leaves the ones it keeps', async () => {
         mockWordsDataset('0.5.0', [makeSetWord('give', { description: 'v1' }), makeSetWord('take')]);
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         jest.restoreAllMocks();
 
         // "give" was edited and then returned to the official version; "take" is still the admin's
@@ -933,7 +978,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         await ds.getRepository(EnEntry).update({ word: 'take' }, { user_modified: true });
 
         mockWordsDataset('0.6.0', [makeSetWord('give', { description: 'v2' }), makeSetWord('take')]);
-        await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default', update: true },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
 
         expect(await active()).toEqual([['take', 'verb', 'update']]);
         // the rows stay: the history is never erased
@@ -950,7 +998,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         await change('run', { action: ChangeActionE.delete });
 
         mockWordsDataset('0.5.0', [makeSetWord('give'), makeSetWord('take')]);
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
 
         expect(await active()).toEqual([
           ['give', 'noun', 'update'],
@@ -993,7 +1044,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
         dataset();
         const res = new FakeProgressRes();
-        await service.importDictionary({}, res as unknown as ExpressResponse);
+        await service.importDictionary({ dataset: 'default' }, res as unknown as ExpressResponse);
         jest.restoreAllMocks();
 
         const rows = await ds.getRepository(EnChange).find({ order: { created_at: 'ASC' } });
@@ -1022,14 +1073,20 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
         // the same copy again: nothing is added twice
         dataset();
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         expect(await ds.getRepository(EnChange).count()).toBe(2);
       });
 
       it('keeps the history of a copy as past where the instance has the entry already', async () => {
         // "give" is here, from the source; the copy of another instance has it edited
         mockWordsDataset('0.5.0', [makeSetWord('give', { description: 'v1' })]);
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         jest.restoreAllMocks();
 
         const copy = () =>
@@ -1063,14 +1120,20 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
         // added to what is there: "give" stays as it was, "take" comes from the copy
         copy();
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         jest.restoreAllMocks();
         expect(await active()).toEqual([['take', 'verb', 'update']]);
         expect(await ds.getRepository(EnChange).count()).toBe(2);
 
         // taken over what is there: "give" is the edited text of the copy now, and says so
         copy();
-        await service.importDictionary({ update: true }, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default', update: true },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         expect((await wordRowsOf('give'))[0].description).toBe('edited elsewhere');
         expect(await active()).toEqual([
           ['give', 'verb', 'update'],
@@ -1081,12 +1144,18 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
       it('an import that adds nothing new touches no edit', async () => {
         mockWordsDataset('0.5.0', [makeSetWord('give')]);
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
         jest.restoreAllMocks();
         await change('give');
 
         mockWordsDataset('0.5.0', [makeSetWord('give')]);
-        await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+        await service.importDictionary(
+          { dataset: 'default' },
+          new FakeProgressRes() as unknown as ExpressResponse,
+        );
 
         expect(await active()).toEqual([['give', 'verb', 'update']]);
       });
@@ -1108,7 +1177,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         }),
         makeSetWord('take', { description: 'v1', meanings: [makeMeaning('to grab', { synonyms: ['give'] })] }),
       ]);
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       jest.restoreAllMocks();
 
       // the admin edits "take": the entry is flagged, its content is theirs now
@@ -1131,7 +1203,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         makeSetWord('run', { description: 'new in v2' }),
       ]);
       const res = new FakeProgressRes();
-      await service.importDictionary({ update: true }, res as unknown as ExpressResponse);
+      await service.importDictionary({ dataset: 'default', update: true }, res as unknown as ExpressResponse);
 
       // "give" is replaced with the new dataset content, forms included
       const give = await wordRowsOf('give');
@@ -1164,7 +1236,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
     it('replaces an entry at most once per run: a later chunk adds to it instead of wiping it', async () => {
       mockWordsDataset('0.5.0', [makeSetWord('lead', { description: 'old' })]);
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       jest.restoreAllMocks();
 
       // two chunks of one update run carry the same headword with different
@@ -1190,11 +1265,17 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
     it('keeps the historical add-only behavior without the update flag', async () => {
       mockWordsDataset('0.5.0', [makeSetWord('walk', { description: 'v1' })]);
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       jest.restoreAllMocks();
 
       mockWordsDataset('0.6.0', [makeSetWord('walk', { description: 'v2' })]);
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
 
       const rows = await wordRowsOf('walk');
       expect(rows.map((r) => r.description)).toEqual(['v1']);
@@ -1309,7 +1390,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
     it('imports the meanings, their translations and the short translations from their own files', async () => {
       mockSplitDataset(splitDataset());
       const res = new FakeProgressRes();
-      await service.importDictionary({}, res as unknown as ExpressResponse);
+      await service.importDictionary({ dataset: 'default' }, res as unknown as ExpressResponse);
 
       expect(await counts()).toEqual({ meanings: 3, translations: 3, shorts: 2 });
 
@@ -1349,11 +1430,17 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
     it('skips the rows the dictionary already has: a re-import adds nothing, a translations-only dataset adds its language', async () => {
       mockSplitDataset(splitDataset());
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       const before = await counts();
 
       mockSplitDataset(splitDataset());
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       expect(await counts()).toEqual(before);
 
       // a dataset of translations only, for entries and meanings that exist
@@ -1370,7 +1457,10 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
           shortLine('give', AvailableTranslationLanguagesE.es, 'dar'),
         ]),
       });
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       expect(await counts()).toEqual({
         ...before,
         translations: before.translations + 1,
@@ -1402,13 +1492,19 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
           shortLine('give', AvailableTranslationLanguagesE.fr, 'donner'),
         ]),
       });
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       expect(await counts()).toEqual({ meanings: 1, translations: 2, shorts: 3 });
     });
 
     it('keeps the collections of user-modified entries in update mode and counts them as kept', async () => {
       mockSplitDataset(splitDataset());
-      await service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse);
+      await service.importDictionary(
+        { dataset: 'default' },
+        new FakeProgressRes() as unknown as ExpressResponse,
+      );
       await ds.getRepository(EnEntry).update({ word: 'give up' }, { user_modified: true });
 
       mockSplitDataset({
@@ -1426,7 +1522,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
         ]),
       });
       const res = new FakeProgressRes();
-      await service.importDictionary({ update: true }, res as unknown as ExpressResponse);
+      await service.importDictionary({ dataset: 'default', update: true }, res as unknown as ExpressResponse);
 
       const titlesOf = async (headword: string) =>
         (
@@ -1493,7 +1589,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       mockDatasetFiles({}); // every file responds with 404
 
       await expect(
-        service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse),
+        service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse),
       ).rejects.toThrow(InternalServerErrorException);
 
       expect(await ds.getRepository(EnWord).count()).toBe(0);
@@ -1523,7 +1619,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       });
 
       await expect(
-        service.importDictionary({}, new FakeProgressRes() as unknown as ExpressResponse),
+        service.importDictionary({ dataset: 'default' }, new FakeProgressRes() as unknown as ExpressResponse),
       ).rejects.toThrow(InternalServerErrorException);
 
       // the failed word rolled back entirely
@@ -1631,7 +1727,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
       const res = new FakeProgressRes();
       await service.importDictionary(
-        { source: { kind: ImportSourceKindE.file, path: 'dataset' } },
+        { dataset: 'default', source: { kind: ImportSourceKindE.file, path: 'dataset' } },
         res as unknown as ExpressResponse,
       );
 
@@ -1646,7 +1742,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
 
       const res = new FakeProgressRes();
       await service.importDictionary(
-        { source: { kind: ImportSourceKindE.file, path: 'export.zip' } },
+        { dataset: 'default', source: { kind: ImportSourceKindE.file, path: 'export.zip' } },
         res as unknown as ExpressResponse,
       );
 
@@ -1660,7 +1756,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       const res = new FakeProgressRes();
       await expect(
         service.importDictionary(
-          { source: { kind: ImportSourceKindE.file, path: '../etc' } },
+          { dataset: 'default', source: { kind: ImportSourceKindE.file, path: '../etc' } },
           res as unknown as ExpressResponse,
         ),
       ).rejects.toThrow(new BadRequestException(ErrorCodes.dataset_file_not_found));
@@ -1670,7 +1766,7 @@ describe('EnImportDictionaryService NDJSON import (issue #87)', () => {
       delete process.env.DICTIONARY_IMPORT_DIR;
       await expect(
         service.importDictionary(
-          { source: { kind: ImportSourceKindE.file, path: 'dataset' } },
+          { dataset: 'default', source: { kind: ImportSourceKindE.file, path: 'dataset' } },
           res as unknown as ExpressResponse,
         ),
       ).rejects.toThrow(new BadRequestException(ErrorCodes.import_dir_not_configured));

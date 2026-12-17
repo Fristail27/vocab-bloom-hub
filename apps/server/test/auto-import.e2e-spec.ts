@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -11,8 +12,6 @@ import { AppModule } from '../src/modules/AppModule/app.module';
 import { AllExceptionsFilter } from '../src/core/filters/all-exceptions.filter';
 import { DictionaryBootstrapService } from '../src/modules/EnModule/modules/EnImportDictionary/dictionaryBootstrap.service';
 import { ImportStatusService } from '../src/modules/EnModule/modules/EnImportDictionary/importStatus.service';
-import { DATASET_VERSION_SETTINGS_FIELD } from '../src/modules/EnModule/modules/EnImportDictionary/constants';
-import { SettingsService } from '../src/modules/SettingsModule/settings.service';
 import { hashLoginString } from '../core/utils/crypto';
 import { createJwt } from '../core/utils/auth';
 import { EnPartOfSpeechE, ImportTriggerE } from '../types';
@@ -129,8 +128,8 @@ describe('Automatic dictionary import (e2e, issue #268)', () => {
     expect(status.error).toBeUndefined();
 
     // the dictionary is there, the version is recorded, the probe is green again
-    await request(server()).get('/api/v1/words/sprint').expect(200);
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    await request(server()).get('/api/v1/words/sprint?dataset=default').expect(200);
+    const meta = await request(server()).get('/api/v1/meta?dataset=default').expect(200);
     expect(meta.body.data.dataset_version).toBe('9.9.9');
     await request(server()).get('/api/ready').expect(200);
     const shown = await request(server()).get('/api/en/dictionary/import/status').set(auth).expect(200);
@@ -146,7 +145,8 @@ describe('Automatic dictionary import (e2e, issue #268)', () => {
     // scheduled import races the insert and keeps using the database after close.
     process.env.DICTIONARY_AUTO_IMPORT = 'false';
     await boot();
-    await app.get(SettingsService).upsert(DATASET_VERSION_SETTINGS_FIELD, '9.9.9');
+    await app.get(DatasetsService).install('default');
+    await app.get(DatasetsService).recordImport('default', { version: '9.9.9' });
     process.env.DICTIONARY_AUTO_IMPORT = 'true';
     await expect(app.get(DictionaryBootstrapService).run()).resolves.toBe('skipped');
     expect(app.get(ImportStatusService).running).toBe(false);
@@ -176,7 +176,11 @@ describe('Automatic dictionary import (e2e, issue #268)', () => {
     process.env.DICTIONARY_AUTO_IMPORT = 'false';
     await boot();
     app.get(ImportStatusService).begin(ImportTriggerE.manual, 'upload');
-    const res = await request(server()).post('/api/en/dictionary/import').set(auth).send({}).expect(409);
+    const res = await request(server())
+      .post('/api/en/dictionary/import')
+      .set(auth)
+      .send({ dataset: 'default' })
+      .expect(409);
     expect(res.body.message).toBe('import_in_progress');
     process.env.DICTIONARY_AUTO_IMPORT = 'true';
   });

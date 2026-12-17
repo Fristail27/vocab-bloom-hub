@@ -1,4 +1,7 @@
-jest.mock('@/core/dictionary', () => ({ fetchRandomWord: jest.fn() }));
+jest.mock('@/core/dictionary', () => ({
+  firstPublicDataset: async () => 'wordnet',
+  fetchRandomWord: jest.fn(),
+}));
 
 import { fetchRandomWord } from '@/core/dictionary';
 import { GET } from '../route';
@@ -13,7 +16,7 @@ describe('/[locale]/word/random', () => {
     const res = await GET(new Request('http://localhost:3020/en/word/random'), context('en'));
 
     expect(res.status).toBe(307);
-    expect(res.headers.get('location')).toBe('/en/word/give%20up');
+    expect(res.headers.get('location')).toBe('/en/word/give%20up?dataset=wordnet');
     expect(res.headers.get('location')).not.toContain('localhost');
     expect(res.headers.get('cache-control')).toBe('no-store');
   });

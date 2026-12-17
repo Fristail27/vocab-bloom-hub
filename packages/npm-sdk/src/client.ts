@@ -27,6 +27,7 @@ import type {
   WordFilters,
   WordResponse,
   WordDatasetsResponse,
+  WordFieldsResponse,
   WordsBatchResponse,
   WordsResponse,
 } from './types';
@@ -65,6 +66,8 @@ export const DEFAULT_RETRY: Required<RetryOptions> = { attempts: 3, backoffMs: 5
 export const DETAILED_SEARCH_MAX_PAGE = 20;
 
 export type ClientOptions = {
+  /** Dictionary for single-dataset operations. */
+  dataset?: string;
   /** Origin of the instance, e.g. `https://dict.example.com`; the client appends `/api/v1` */
   baseUrl: string;
   /** Custom fetch (polyfill, instrumentation, tests); defaults to the global one */
@@ -90,6 +93,8 @@ export type ClientOptions = {
 };
 
 export type RequestOptions = {
+  /** Dictionary for single-dataset operations. */
+  dataset?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
   /** Overrides the client's `timeoutMs` for this call; `null` disables it */
@@ -156,6 +161,7 @@ const withTimeout = (signal: AbortSignal | undefined, timeoutMs: number | null):
  */
 export class VocabBloomClient {
   private readonly baseUrl: string;
+  private readonly dataset?: string;
   private readonly fetchImpl: FetchLike;
   private readonly headers: Record<string, string>;
   private readonly cache: ResponseCache | null;
@@ -163,6 +169,7 @@ export class VocabBloomClient {
   private readonly retry: Required<RetryOptions> | null;
 
   constructor(options: ClientOptions) {
+    this.dataset = options.dataset;
     this.baseUrl = trimTrailingSlashes(options.baseUrl) + PUBLIC_API_PREFIX;
     const fetchImpl = options.fetch ?? (globalThis.fetch as FetchLike | undefined);
     if (!fetchImpl) {
@@ -196,9 +203,9 @@ export class VocabBloomClient {
     return this.get('/search/semantic', request, options);
   }
 
-  /** Whether semantic search is enabled; does not invoke or probe the model. */
+  /** Omit dataset for the instance switch. An explicit dataset checks readiness without inference. */
   semanticStatus(options?: RequestOptions): Promise<SemanticStatusResponse> {
-    return this.get('/search/semantic/status', undefined, options);
+    return this.get('/search/semantic/status', { dataset: options?.dataset }, options);
   }
 
   /** Public dataset selector inventory; closed datasets are omitted. */
@@ -296,6 +303,15 @@ export class VocabBloomClient {
     );
   }
 
+  /** Values and field labels from the selected public dictionary's schema. */
+  wordFields(headword: string, dataset: string, options?: RequestOptions): Promise<WordFieldsResponse> {
+    return this.get(
+      `/words/${encodeURIComponent(headword)}/datasets/${encodeURIComponent(dataset)}/fields`,
+      undefined,
+      options,
+    );
+  }
+
   /** Inflected forms of every entry of a headword */
   forms(headword: string, options?: RequestOptions): Promise<FormsResponse> {
     return this.get(`/words/${encodeURIComponent(headword)}/forms`, undefined, options);
@@ -355,10 +371,14 @@ export class VocabBloomClient {
    * a free-text report, or a structured edit (`kind: 'edit'`) the admin can
    * apply in one click. Strictly rate-limited per client; answers 404 for a
    * headword/dataset that is unavailable and 503 once the target queue is full.
-   * Pass `dataset` from the viewed word group; omission uses the active dataset.
+   * Pass `dataset` from the viewed word group; the client option can also supply it.
    */
   suggest(request: SuggestionRequest, options?: RequestOptions): Promise<SuggestionCreatedResponse> {
-    return this.post('/suggestions', request, options);
+    return this.post(
+      '/suggestions',
+      { ...request, dataset: request.dataset ?? options?.dataset ?? this.dataset },
+      options,
+    );
   }
 
   // ----------------------------------------------------------- plumbing
@@ -376,7 +396,14 @@ export class VocabBloomClient {
   }
 
   private async get<T>(path: string, query?: object, options?: RequestOptions): Promise<T> {
-    const url = this.url(path, query as QueryT | undefined);
+    const multiple =
+      ['/datasets', '/search/datasets', '/search/semantic/status', '/openapi.json'].includes(path) ||
+      /^\/words\/[^/]+\/datasets(?:\/|$)/.test(path);
+    const params = query as QueryT | undefined;
+    const url = this.url(
+      path,
+      multiple ? params : { ...params, dataset: params?.dataset ?? options?.dataset ?? this.dataset },
+    );
     const cached = this.cache?.get(url);
     const headers: Record<string, string> = { ...this.headers, ...options?.headers };
     if (cached) {
@@ -402,7 +429,7 @@ export class VocabBloomClient {
 
   private async post<T>(path: string, body: object, options?: RequestOptions): Promise<T> {
     const response = await this.send(
-      this.url(path),
+      this.url(path, path === '/words/batch' ? { dataset: options?.dataset ?? this.dataset } : undefined),
       {
         method: 'POST',
         headers: { ...this.headers, 'Content-Type': 'application/json', ...options?.headers },

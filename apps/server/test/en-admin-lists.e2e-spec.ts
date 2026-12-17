@@ -1,3 +1,5 @@
+import { datasetScopeMiddleware } from '../src/modules/DatasetsModule/dataset-scope.middleware';
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -86,10 +88,12 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.use(datasetScopeMiddleware(app.get(DatasetsService)));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send(
         makeWord(
@@ -101,12 +105,12 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
       )
       .expect(201);
     await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send(makeWord('run', EnPartOfSpeechE.noun))
       .expect(201);
     await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send(makeWord('abandon', EnPartOfSpeechE.verb))
       .expect(201);
@@ -117,12 +121,12 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
   });
 
   it('is admin-only', async () => {
-    await request(server()).get('/api/en/words').expect(401);
+    await request(server()).get('/api/en/words?dataset=default').expect(401);
   });
 
   // EnController serves GET /api/en/:id; the listing controller must win the route match
   it('is served by the listing controller, not by GET /api/en/:id', async () => {
-    const res = await request(server()).get('/api/en/words').set(auth).expect(200);
+    const res = await request(server()).get('/api/en/words?dataset=default').set(auth).expect(200);
     const body = res.body as EnWordsListT;
 
     expect(body.items.map((i) => `${i.word}:${i.part_of_speech}`)).toEqual([
@@ -135,7 +139,7 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
 
   it('parses repeated enum keys, boolean strings and pagination from the query string', async () => {
     const res = await request(server())
-      .get('/api/en/words')
+      .get('/api/en/words?dataset=default')
       .set(auth)
       .query('part_of_speech=verb&part_of_speech=noun&generated=true&search=ru&page=1&limit=1')
       .expect(200);
@@ -146,20 +150,25 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
   });
 
   it('walks the rows after an id in id order and answers next_after, with the page number ignored', async () => {
-    const all = (await request(server()).get('/api/en/words').set(auth).query({ limit: 200 }).expect(200))
-      .body as EnWordsListT;
+    const all = (
+      await request(server()).get('/api/en/words?dataset=default').set(auth).query({ limit: 200 }).expect(200)
+    ).body as EnWordsListT;
     const ids = all.items.map((i) => i.id).sort((a, b) => a - b);
     expect(ids.length).toBeGreaterThan(1);
 
     const first = (
-      await request(server()).get('/api/en/words').set(auth).query({ limit: 1, after: 0, page: 7 }).expect(200)
+      await request(server())
+        .get('/api/en/words?dataset=default')
+        .set(auth)
+        .query({ limit: 1, after: 0, page: 7 })
+        .expect(200)
     ).body as EnWordsListT;
     expect(first).toMatchObject({ page: 1, limit: 1, total: all.total, has_more: true, next_after: ids[0] });
     expect(first.items.map((i) => i.id)).toEqual([ids[0]]);
 
     const next = (
       await request(server())
-        .get('/api/en/words')
+        .get('/api/en/words?dataset=default')
         .set(auth)
         .query({ limit: 1, after: first.next_after })
         .expect(200)
@@ -167,23 +176,31 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
     expect(next.items.map((i) => i.id)).toEqual([ids[1]]);
 
     const past = (
-      await request(server()).get('/api/en/words').set(auth).query({ limit: 1, after: 999999 }).expect(200)
+      await request(server())
+        .get('/api/en/words?dataset=default')
+        .set(auth)
+        .query({ limit: 1, after: 999999 })
+        .expect(200)
     ).body as EnWordsListT;
     expect(past).toMatchObject({ items: [], has_more: false, next_after: null });
-    await request(server()).get('/api/en/words').set(auth).query({ after: -1 }).expect(400);
+    await request(server()).get('/api/en/words?dataset=default').set(auth).query({ after: -1 }).expect(400);
   });
 
   it('rejects unknown query keys and invalid values', async () => {
-    await request(server()).get('/api/en/words').set(auth).query({ sort: 'word' }).expect(400);
-    await request(server()).get('/api/en/words').set(auth).query({ generated: 'maybe' }).expect(400);
-    await request(server()).get('/api/en/words').set(auth).query({ limit: 500 }).expect(400);
+    await request(server()).get('/api/en/words?dataset=default').set(auth).query({ sort: 'word' }).expect(400);
+    await request(server())
+      .get('/api/en/words?dataset=default')
+      .set(auth)
+      .query({ generated: 'maybe' })
+      .expect(400);
+    await request(server()).get('/api/en/words?dataset=default').set(auth).query({ limit: 500 }).expect(400);
   });
 
   it('lists meanings with their word, admin-only and not swallowed by GET /api/en/:id', async () => {
-    await request(server()).get('/api/en/meanings').expect(401);
+    await request(server()).get('/api/en/meanings?dataset=default').expect(401);
 
     const res = await request(server())
-      .get('/api/en/meanings')
+      .get('/api/en/meanings?dataset=default')
       .set(auth)
       .query('part_of_speech=verb&has_translations=true')
       .expect(200);
@@ -193,14 +210,18 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
     expect(body.items[0]).toMatchObject({ definition: 'definition of move fast', translations_count: 1 });
     expect(body).toMatchObject({ page: 1, limit: 50, total: 1, has_more: false });
 
-    await request(server()).get('/api/en/meanings').set(auth).query({ generated: 'true' }).expect(400);
+    await request(server())
+      .get('/api/en/meanings?dataset=default')
+      .set(auth)
+      .query({ generated: 'true' })
+      .expect(400);
   });
 
   it('lists meaning translations with their meaning and word, admin-only and not swallowed by GET /api/en/:id', async () => {
-    await request(server()).get('/api/en/meaning-translations').expect(401);
+    await request(server()).get('/api/en/meaning-translations?dataset=default').expect(401);
 
     const res = await request(server())
-      .get('/api/en/meaning-translations')
+      .get('/api/en/meaning-translations?dataset=default')
       .set(auth)
       .query('language=ru&search=ru')
       .expect(200);
@@ -216,14 +237,18 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
     });
     expect(body).toMatchObject({ total: 1, has_more: false });
 
-    await request(server()).get('/api/en/meaning-translations').set(auth).query({ language: 'xx' }).expect(400);
+    await request(server())
+      .get('/api/en/meaning-translations?dataset=default')
+      .set(auth)
+      .query({ language: 'xx' })
+      .expect(400);
   });
 
   it('lists short translations with their word, admin-only and not swallowed by GET /api/en/:id', async () => {
-    await request(server()).get('/api/en/short-translations').expect(401);
+    await request(server()).get('/api/en/short-translations?dataset=default').expect(401);
 
     const res = await request(server())
-      .get('/api/en/short-translations')
+      .get('/api/en/short-translations?dataset=default')
       .set(auth)
       .query('language=ru&search=ru')
       .expect(200);
@@ -239,9 +264,13 @@ describe('admin listings GET /api/en/words, /meanings, /meaning-translations, /s
     });
     expect(body).toMatchObject({ total: 1, has_more: false });
 
-    await request(server()).get('/api/en/short-translations').set(auth).query({ language: 'xx' }).expect(400);
     await request(server())
-      .get('/api/en/short-translations')
+      .get('/api/en/short-translations?dataset=default')
+      .set(auth)
+      .query({ language: 'xx' })
+      .expect(400);
+    await request(server())
+      .get('/api/en/short-translations?dataset=default')
       .set(auth)
       .query({ has_meanings: 'true' })
       .expect(400);

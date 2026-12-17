@@ -44,6 +44,7 @@
     "openapi:generate": "ts-node -r tsconfig-paths/register src/openapi/generate.ts",
     "openapi:check": "ts-node -r tsconfig-paths/register src/openapi/generate.ts --check",
     "bench": "ts-node -r tsconfig-paths/register src/bench/run.ts",
+    "db:migrate-v1-to-v2": "ts-node -r tsconfig-paths/register src/db/legacy-conversion/cli.ts",
     "db:reset": "typeorm-ts-node-commonjs schema:drop -d src/db/data-source.ts && typeorm-ts-node-commonjs migration:run -d src/db/data-source.ts",
     "start": "nest start",
     "start:dev": "nest start --watch",

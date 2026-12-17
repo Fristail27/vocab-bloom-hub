@@ -134,6 +134,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterAll(async () => {
@@ -212,16 +213,16 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     expect(await datasetOf('wiktionary')).toEqual(
       expect.objectContaining({
         installed: true,
-        active: false,
+
         source: 'wiktionary',
         license: 'CC-BY-SA-4.0',
         version: '2026.09.25',
         imported_at: expect.any(String),
       }),
     );
-    expect((await list()).active).toBe('default');
-    await request(server()).get('/api/v1/words/lamp').expect(404);
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    expect(await list()).not.toHaveProperty('active');
+    await request(server()).get('/api/v1/words/lamp?dataset=default').expect(404);
+    const meta = await request(server()).get('/api/v1/meta?dataset=default').expect(200);
     expect(meta.body.data).toEqual(
       expect.objectContaining({ dataset: 'default', source: 'vocab-bloom-hub', license: 'CC-BY-4.0' }),
     );
@@ -233,10 +234,9 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       .set(auth)
       .send({ is_public: true })
       .expect(200);
-    await request(server()).post('/api/en/datasets/wiktionary/activate').set(auth).expect(200);
 
     // the version of the file is what the instance reports, here and in the read of every dataset
-    const served = await request(server()).get('/api/v1/meta').expect(200);
+    const served = await request(server()).get('/api/v1/meta?dataset=wiktionary').expect(200);
     expect(served.body.data).toEqual(
       expect.objectContaining({ dataset: 'wiktionary', dataset_version: '2026.09.25' }),
     );
@@ -248,7 +248,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       ]),
     ).toContainEqual(['wiktionary', '2026.09.25']);
 
-    const lamp = await request(server()).get('/api/v1/words/lamp').expect(200);
+    const lamp = await request(server()).get('/api/v1/words/lamp?dataset=wiktionary').expect(200);
     expect(lamp.body.meta).toEqual({ word: 'lamp', count: 3, variants: [] });
     const noun = lamp.body.data.find((entry: { part_of_speech: string }) => entry.part_of_speech === 'noun');
     expect(noun).toEqual(
@@ -315,16 +315,18 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     );
 
     // the inflected form finds its entry; the phrasal verb knows its base verb
-    const lamps = await request(server()).get('/api/v1/words/lamps').expect(200);
+    const lamps = await request(server()).get('/api/v1/words/lamps?dataset=wiktionary').expect(200);
     expect(lamps.body.data[0].word).toBe('lamp');
-    const takeOff = await request(server()).get('/api/v1/words/take%20off').expect(200);
+    const takeOff = await request(server()).get('/api/v1/words/take%20off?dataset=wiktionary').expect(200);
     expect(takeOff.body.data[0]).toEqual(
       expect.objectContaining({ verb___is_phrasal: true, base_phrasal: 'take' }),
     );
-    const phrase = await request(server()).get('/api/v1/words/better%20late%20than%20never').expect(200);
+    const phrase = await request(server())
+      .get('/api/v1/words/better%20late%20than%20never?dataset=wiktionary')
+      .expect(200);
     expect(phrase.body.data[0].part_of_speech).toBe('phrase');
 
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    const meta = await request(server()).get('/api/v1/meta?dataset=wiktionary').expect(200);
     expect(meta.body.data).toEqual(
       expect.objectContaining({
         dataset: 'wiktionary',
@@ -341,16 +343,17 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
   });
 
   it('updates an installed dataset from a newer file: the entries are replaced, not doubled', async () => {
-    const before = (await request(server()).get('/api/v1/meta').expect(200)).body.data.counts;
+    const before = (await request(server()).get('/api/v1/meta?dataset=wiktionary').expect(200)).body.data
+      .counts;
 
     const res = await install('wiktionary', sources.wiktionaryNewer).expect(201);
     expect((await datasetOf('wiktionary'))?.version).toBe('2026.09.25');
     const applied = await applyUpdate('wiktionary', res.text);
     expect(applied.proposed).toMatchObject({ added: 0, deleted: 0 });
     expect(await datasetOf('wiktionary')).toEqual(expect.objectContaining({ version: '2026.09.27' }));
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    const meta = await request(server()).get('/api/v1/meta?dataset=wiktionary').expect(200);
     expect(meta.body.data.dataset_version).toBe('2026.09.27');
-    const lamp = await request(server()).get('/api/v1/words/lamp').expect(200);
+    const lamp = await request(server()).get('/api/v1/words/lamp?dataset=wiktionary').expect(200);
     expect(lamp.body.meta).toEqual({ word: 'lamp', count: 3, variants: [] });
     // the counts of /meta are cached for a minute: the rows are what is compared
     expect(before.entries).toBeGreaterThan(0);
@@ -400,8 +403,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       .set(auth)
       .send({ is_public: true })
       .expect(200);
-    await request(server()).post('/api/en/datasets/wordnet/activate').set(auth).expect(200);
-    const run = await request(server()).get('/api/v1/words/run').expect(200);
+    const run = await request(server()).get('/api/v1/words/run?dataset=wordnet').expect(200);
     expect(run.body.data[0]).toEqual(
       expect.objectContaining({
         source: 'wordnet',
@@ -413,10 +415,10 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     expect(run.body.data[0].meanings[0]).toEqual(
       expect.objectContaining({ synonyms: ['sprint'], antonyms: ['walk'], language_register: 'slang' }),
     );
-    const good = await request(server()).get('/api/v1/words/good/forms').expect(200);
+    const good = await request(server()).get('/api/v1/words/good/forms?dataset=wordnet').expect(200);
     expect(good.body.data.map((form: { word: string }) => form.word).sort()).toEqual(['best', 'better']);
     // Wiktionary is not in here: the phrase is an entry of the other dataset
-    await request(server()).get('/api/v1/words/better%20late%20than%20never').expect(404);
+    await request(server()).get('/api/v1/words/better%20late%20than%20never?dataset=wordnet').expect(404);
 
     // the same release without the pronunciations: the entries, no transcription
     await request(server())
@@ -424,12 +426,11 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       .set(auth)
       .send({ is_public: true })
       .expect(200);
-    await request(server()).post('/api/en/datasets/wordnet_princeton/activate').set(auth).expect(200);
-    const plain = await request(server()).get('/api/v1/words/run').expect(200);
+    const plain = await request(server()).get('/api/v1/words/run?dataset=wordnet_princeton').expect(200);
     expect(plain.body.data[0]).toEqual(
       expect.objectContaining({ source: 'princeton-wordnet', transcription: '' }),
     );
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    const meta = await request(server()).get('/api/v1/meta?dataset=wordnet_princeton').expect(200);
     expect(meta.body.data).toEqual(
       expect.objectContaining({
         dataset: 'wordnet_princeton',
@@ -447,7 +448,6 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
 
   // issue #531: a dataset of a public source says nothing about generated text, so it holds none
   it('takes a word the owner wrote into a dataset of a source, and nothing a model generated', async () => {
-    await request(server()).post('/api/en/datasets/wiktionary/activate').set(auth).expect(200);
     const word = (generated: boolean) => ({
       word: 'lantern',
       part_of_speech: 'noun',
@@ -458,16 +458,24 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       short_translations: [],
     });
 
-    const refused = await request(server()).post('/api/en/add/word').set(auth).send(word(true)).expect(400);
+    const refused = await request(server())
+      .post('/api/en/add/word?dataset=wiktionary')
+      .set(auth)
+      .send(word(true))
+      .expect(400);
     expect(refused.body.message).toBe('generated_not_allowed');
-    await request(server()).get('/api/v1/words/lantern').expect(404);
+    await request(server()).get('/api/v1/words/lantern?dataset=wiktionary').expect(404);
 
-    const added = await request(server()).post('/api/en/add/word').set(auth).send(word(false)).expect(201);
-    const served = await request(server()).get('/api/v1/words/lantern').expect(200);
+    const added = await request(server())
+      .post('/api/en/add/word?dataset=wiktionary')
+      .set(auth)
+      .send(word(false))
+      .expect(201);
+    const served = await request(server()).get('/api/v1/words/lantern?dataset=wiktionary').expect(200);
     // the word is the owner's, in a dataset of Wiktionary: the reader is told
     expect(served.body.data[0]).toEqual(expect.objectContaining({ source: 'wiktionary', modified: true }));
     const marked = await request(server())
-      .patch(`/api/en/common-info/${added.body.id}`)
+      .patch(`/api/en/common-info/${added.body.id}?dataset=wiktionary`)
       .set(auth)
       .send({ generated: true })
       .expect(400);
@@ -477,22 +485,21 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     const line = JSON.stringify({ ...word(true), word: 'candle', description: 'generated', version: '1' });
     const imported = await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'wiktionary')
       .set(auth)
       .attach('words', Buffer.from(`${line}\n`), 'words.jsonl');
     expect(chunksOf(imported.text).some((chunk) => chunk.stage === COMPLETED)).toBe(false);
     await released();
-    await request(server()).get('/api/v1/words/candle').expect(404);
+    await request(server()).get('/api/v1/words/candle?dataset=wiktionary').expect(404);
 
     // the dataset of the project is what models generated, and says so
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-    await request(server()).post('/api/en/add/word').set(auth).send(word(true)).expect(201);
-    const own = await request(server()).get('/api/v1/words/lantern').expect(200);
+    await request(server()).post('/api/en/add/word?dataset=default').set(auth).send(word(true)).expect(201);
+    const own = await request(server()).get('/api/v1/words/lantern?dataset=default').expect(200);
     expect(own.body.data[0]).toEqual(expect.objectContaining({ source: 'vocab-bloom-hub', modified: true }));
   });
 
   it('keeps the datasets apart: the file of one source does not go into the dataset of another', async () => {
     // an export of the active dataset names its source; as an import into `default` it is refused
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
     const manifest = {
       version: '1',
       source: 'wiktionary',
@@ -500,6 +507,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     };
     const refused = await request(server())
       .post('/api/en/dictionary/import/upload')
+      .field('dataset', 'default')
       .set(auth)
       .attach('words', Buffer.from(''), 'words.jsonl')
       .attach('manifest', Buffer.from(JSON.stringify(manifest)), 'manifest.json')
@@ -510,6 +518,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
     const journal = await request(server()).get('/api/en/audit?entity_type=dataset').set(auth).expect(200);
     const created = journal.body.items.filter((row: { action: string }) => row.action === 'create');
     expect(created.map((row: { headword: string }) => row.headword).sort()).toEqual([
+      'default',
       'wiktionary',
       'wordnet',
       'wordnet_princeton',
@@ -717,7 +726,7 @@ describe('installing a dataset from its source (e2e, issue #527)', () => {
       .expect(200);
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await request(server())
-      .get(`/api/en/dictionary/export/download/${exportId}`)
+      .get(`/api/en/dictionary/export/download/${exportId}?dataset=open_fork`)
       .set(auth)
       .buffer(true)
       .parse((res, done) => {

@@ -13,6 +13,9 @@ from ._generated import models as _g
 # ------------------------------------------------------------- entities
 Word = _g.PublicWordV1T
 SearchWord = _g.PublicSearchWordV1T
+SearchField = _g.PublicSearchFieldV1T
+SearchSchema = _g.PublicSearchSchemaV1T
+SearchMatch = _g.PublicSearchMatchV1T
 Meaning = _g.PublicMeaningV1T
 WordForm = _g.PublicWordFormV1T
 ShortTranslation = _g.PublicShortTranslationV1T
@@ -48,6 +51,7 @@ TranslationsResponse = _g.PublicHeadwordTranslationsV1ResT
 FormsResponse = _g.PublicHeadwordFormsV1ResT
 LinksResponse = _g.PublicHeadwordLinksV1ResT
 HistoryResponse = _g.PublicHeadwordHistoryV1ResT
+WordFieldsResponse = _g.PublicWordFieldsV1ResT
 WordDatasetsResponse = _g.PublicWordDatasetsV1ResT
 WordsResponse = _g.PublicWordsV1ResT
 WordsBatchResponse = _g.PublicWordsBatchV1ResT
@@ -91,7 +95,10 @@ __all__ = [
     "SearchDatasetResult",
     "SearchDatasetUnavailable",
     "SearchDatasetsResponse",
+    "SearchField",
+    "SearchMatch",
     "SearchResponse",
+    "SearchSchema",
     "SearchWord",
     "SemanticSearchResponse",
     "SemanticStatusResponse",
@@ -103,6 +110,7 @@ __all__ = [
     "Word",
     "WordDataset",
     "WordDatasetsResponse",
+    "WordFieldsResponse",
     "WordForm",
     "WordFormKind",
     "WordLevel",

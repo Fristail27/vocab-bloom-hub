@@ -18,12 +18,12 @@ import { EnMeaningTranslation } from '../src/modules/EnModule/entities/en_meanin
 import { EnShortTranslation } from '../src/modules/EnModule/entities/en_short_translation.entity';
 import { EnChange } from '../src/modules/EnModule/entities/en_change.entity';
 import { Suggestion } from '../src/modules/SuggestionsModule/entities/suggestion.entity';
-import { SuggestionsService } from '../src/modules/SuggestionsModule/suggestions.service';
 import { MAX_OPEN_SUGGESTIONS } from '../src/modules/SuggestionsModule/constants';
 import { AvailableTranslationLanguagesE, EnPartOfSpeechE, EnWordFormsE, SuggestionStatusE } from '../types';
 
 const pg = checkIsPostgres();
 const report = (extra: Record<string, unknown> = {}) => ({
+  dataset: 'default',
   headword: 'run',
   message: 'Please check this definition.',
   ...extra,
@@ -76,8 +76,9 @@ describe('suggestions belong to the viewed dataset (#651)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     datasets = app.get(DatasetsService);
-    active = app.get(DataSource);
+    active = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     activeWord = await seed(active, 'run', 'The active definition');
     if (pg) {
       await request(server())
@@ -103,7 +104,8 @@ describe('suggestions belong to the viewed dataset (#651)', () => {
     await app?.close();
   });
 
-  it('accepts an explicit default target and preserves omitted targets, including on SQLite', async () => {
+  it('accepts an explicit default target and rejects omitted targets, including on SQLite', async () => {
+    await post(report({ dataset: undefined })).expect(400);
     for (const extra of [{}, { dataset: 'default', word_id: activeWord.id }]) {
       const response = await post(report(extra)).expect(201);
       expect(await active.getRepository(Suggestion).findOneBy({ id: response.body.data.id })).toMatchObject({
@@ -232,75 +234,19 @@ describe('suggestions belong to the viewed dataset (#651)', () => {
       ]);
     });
 
-    it.each([undefined, 'reader_words'])(
-      'pins target %s while activation waits for a submission',
-      async (target) => {
-        const beforeActive = await active.getRepository(Suggestion).count();
-        const beforeSelected = await selected.getRepository(Suggestion).count();
-        const message = `Submission before activation: ${target ?? 'omitted'}`;
-        let entered!: () => void;
-        let resume!: () => void;
-        const started = new Promise<void>((resolve) => {
-          entered = resolve;
-        });
-        const released = new Promise<void>((resolve) => {
-          resume = resolve;
-        });
-        const service = app.get(SuggestionsService);
-        const original = datasets.withPublicDataset.bind(datasets);
-        const scope = jest.spyOn(datasets, 'withPublicDataset').mockImplementation((name, work) =>
-          original(name, async (dataset) => {
-            entered();
-            await released;
-            return work(dataset);
-          }),
-        );
-        // HTTP intake participates in the switch gate; pause after it pins the connection.
-        const submission = post(report({ dataset: target, message }))
-          .expect(201)
-          .then((response) => response);
-        await started;
-        let held!: () => void;
-        const holding = new Promise<void>((resolve) => {
-          held = resolve;
-        });
-        const gate = datasets.gate;
-        const hold = gate.hold.bind(gate);
-        const spy = jest.spyOn(gate, 'hold').mockImplementation((work, timeout) => {
-          held();
-          return hold(work, timeout);
-        });
-        const activation = request(server())
-          .post('/api/en/datasets/reader_words/activate')
-          .set(auth)
-          .expect(200)
-          .then((response) => response);
-        try {
-          await holding;
-          resume();
-          const response = await submission;
-          await activation;
-          const originalDataset = await datasets.reader(await datasets.find('default'));
-          const nowActive = app.get(DataSource);
-          expect(await originalDataset.getRepository(Suggestion).count()).toBe(beforeActive + (target ? 0 : 1));
-          expect(await nowActive.getRepository(Suggestion).count()).toBe(beforeSelected + (target ? 1 : 0));
-          const targetRepo = (target ? nowActive : originalDataset).getRepository(Suggestion);
-          expect(await targetRepo.findOneBy({ id: response.body.data.id })).toMatchObject({ message });
-          // Once activation has finished, omitted targets follow the newly served dataset.
-          scope.mockRestore();
-          const latest = await service.create(report());
-          expect(
-            await app.get(DataSource).getRepository(Suggestion).findOneBy({ id: latest.id }),
-          ).not.toBeNull();
-        } finally {
-          resume();
-          scope.mockRestore();
-          spy.mockRestore();
-          await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-          selected = await datasets.reader(await datasets.find('reader_words'));
-        }
-      },
-    );
+    it('keeps concurrent requests isolated even with identical word IDs', async () => {
+      const [first, second] = await Promise.all(
+        ['default', 'reader_words'].map((dataset) =>
+          post(report({ dataset, message: 'Report for ' + dataset })).expect(201),
+        ),
+      );
+      expect((await active.getRepository(Suggestion).findOneByOrFail({ id: first.body.data.id })).message).toBe(
+        'Report for default',
+      );
+      expect(
+        (await selected.getRepository(Suggestion).findOneByOrFail({ id: second.body.data.id })).message,
+      ).toBe('Report for reader_words');
+    });
 
     it('shares one client rate budget across datasets and rejects a deleted target', async () => {
       process.env.SUGGESTIONS_RATE_LIMIT = '1/60';

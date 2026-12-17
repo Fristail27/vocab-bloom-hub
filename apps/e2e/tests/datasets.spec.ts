@@ -38,12 +38,12 @@ test.describe('datasets', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Datasets' })).toBeVisible();
   });
 
-  test('shows every dataset of the catalog with its license, the one of the project active', async ({
+  test('shows every dataset of the catalog with its license, the project dictionary installed', async ({
     page,
   }) => {
     await page.goto('/en/managing/datasets');
 
-    await expect(page.getByTestId('datasets-unsupported')).toContainText('needs a Postgres database');
+    await expect(page.getByTestId('datasets-unsupported')).toContainText('Use PostgreSQL to install');
     // an installed dataset is read by the public API before it is activated (issue #528)
     await expect(page.getByTestId('datasets-public-note')).toContainText(
       'Only open datasets are public: GET /api/v1/words/{word}/datasets',
@@ -52,9 +52,8 @@ test.describe('datasets', () => {
     const own = page.getByTestId('dataset-default');
     await expect(own).toContainText('Public');
     await expect(own.getByTestId('dataset-visibility-default')).toBeDisabled();
-    await expect(own).toContainText('The active dataset must stay public');
     await expect(own).toContainText('Vocab Bloom Hub English dataset');
-    await expect(own).toContainText('active');
+    await expect(own).toContainText('installed');
     await expect(own.getByRole('link', { name: /CC-BY-4\.0/ })).toHaveAttribute(
       'href',
       'https://creativecommons.org/licenses/by/4.0/',
@@ -132,7 +131,9 @@ test.describe('datasets', () => {
   });
 
   test('the API reports the terms of the project dataset', async ({ request }) => {
-    const meta = (await (await request.get(`${API_URL}/v1/meta`)).json()) as {
+    const response = await request.get(`${API_URL}/v1/meta?dataset=default`);
+    expect(response.ok()).toBe(true);
+    const meta = (await response.json()) as {
       data: { notice: string; dataset: string; source: string; license: string };
     };
     expect(meta.data).toEqual(
@@ -154,7 +155,7 @@ test.describe('datasets', () => {
   test('edits the words of a dataset from its card', async ({ page }) => {
     await page.goto('/en/managing/datasets');
     await page.getByTestId('dataset-default').getByRole('button', { name: 'Edit its words' }).click();
-    await expect(page).toHaveURL(/\/en\/managing$/);
+    await expect(page).toHaveURL(/\/en\/managing\?dataset=default$/);
     await expect(page.getByTestId('dataset-switch')).toContainText('Vocab Bloom Hub English dataset');
   });
 

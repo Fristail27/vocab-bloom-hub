@@ -15,7 +15,7 @@ export interface paths {
     put?: never;
     /**
      * Report a mistake in the dictionary data
-     * @description Files a report for the instance admin to review: what is wrong with a headword (optionally one specific entry of it) and, ideally, what would be right. The headword must exist in the selected publicly open dataset. Pass dataset to target a viewed dataset; omitted means the active dataset. All IDs must belong to that dataset and headword. Closed, unknown or removed targets answer 404 without fallback. Rate limits are shared across datasets; a full target queue answers 503.
+     * @description Files a report for the instance admin to review: what is wrong with a headword (optionally one specific entry of it) and, ideally, what would be right. The headword must exist in the selected publicly open dataset. The dataset field is required. All IDs must belong to that dataset and headword. Closed, unknown or removed targets answer 404 without fallback. Rate limits are shared across datasets; a full target queue answers 503.
      */
     post: operations['PublicSuggestionsController_create'];
     delete?: never;
@@ -33,7 +33,7 @@ export interface paths {
     };
     /**
      * Whether the instance enables semantic search
-     * @description Reflects only SEMANTIC_SEARCH_ENABLED. Performs no inference and does not promise model/vector availability. Never cached.
+     * @description Omit dataset for the instance switch. Supply one public dataset to check its mapping, matching vectors and model digest without inference. Unavailable datasets report a reason. Closed or unknown names return 404. Never cached.
      */
     get: operations['PublicSemanticController_status'];
     put?: never;
@@ -73,7 +73,7 @@ export interface paths {
     };
     /**
      * dictionaryapi.dev v2 responses from every open dataset
-     * @description One group per installed dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. Does not activate any dataset. One public rate-limit unit; cached across all datasets.
+     * @description One group per open dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. One public rate-limit unit; cached across all datasets.
      */
     get: operations['CompatibilityDatasetsController_dictionaryApiV2'];
     put?: never;
@@ -93,7 +93,7 @@ export interface paths {
     };
     /**
      * dictionaryapi.dev v1 responses from every open dataset
-     * @description One group per installed dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. Does not activate any dataset. One public rate-limit unit; cached across all datasets.
+     * @description One group per open dataset with its terms, status and response in the adapter format. Missing words have status 404 and the adapter error in response. The outer request returns 200 even when no dataset matches. English only; the usual headword and inflection rules apply in each dataset. No query parameters. One public rate-limit unit; cached across all datasets.
      */
     get: operations['CompatibilityDatasetsController_dictionaryApiV1'];
     put?: never;
@@ -113,7 +113,7 @@ export interface paths {
     };
     /**
      * freedictionaryapi.com responses from every open dataset
-     * @description One group per installed dataset with its terms, status 200 and the adapter object in response. Exact spelling; en and all read English. Missing words and other languages have empty response.entries. The outer request returns 200 even when no dataset matches. Does not activate any dataset. One public rate-limit unit; cached across all datasets. Empty source links point here rather than active-only /meta.
+     * @description One group per open dataset with its terms, status 200 and the adapter object in response. Exact spelling; en and all read English. Missing words and other languages have empty response.entries. The outer request returns 200 even when no dataset matches. One public rate-limit unit; cached across all datasets. Empty source links point to this route.
      */
     get: operations['CompatibilityDatasetsController_freeDictionaryApi'];
     put?: never;
@@ -132,8 +132,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * dictionaryapi.dev v2 lookup in the active dataset
-     * @description Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. No dataset query parameter.
+     * dictionaryapi.dev v2 lookup in the selected dataset
+     * @description Array response, with lossless provenance in vocabBloom. English only; native headword and inflection resolution. Specify dataset in the query.
      */
     get: operations['DictionaryApiController_v2'];
     put?: never;
@@ -152,7 +152,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * dictionaryapi.dev legacy v1 lookup in the active dataset
+     * dictionaryapi.dev legacy v1 lookup in the selected dataset
      * @description Same entries and terms as v2, with a meaning object keyed by part of speech instead of meanings. English only.
      */
     get: operations['DictionaryApiController_v1'];
@@ -172,7 +172,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * freedictionaryapi.com lookup in the active dataset
+     * freedictionaryapi.com lookup in the selected dataset
      * @description Exact spelling. en and all read the English database; other languages and missing spellings return empty entries. Full terms in vocabBloom.
      */
     get: operations['FreeDictionaryApiController_entries'];
@@ -193,7 +193,7 @@ export interface paths {
     };
     /**
      * Available headword languages and readable spelling counts
-     * @description English only. Counts include phrases, inflections and alternative-only entry rows in the active dataset, once per readable spelling; unlinked placeholders are excluded.
+     * @description English only. Counts include phrases, inflections and alternative-only entry rows in the selected dataset, once per readable spelling; unlinked placeholders are excluded.
      */
     get: operations['FreeDictionaryApiController_languages'];
     put?: never;
@@ -293,6 +293,26 @@ export interface paths {
      * @description One group per open dataset, never merged: the terms of the dataset (`license`, `attribution`, `license_text`, …) and the entries `GET /words/{word}` would answer if that dataset were the served one. The spelling is matched inside each dataset, so a group has its own `word` and `variants`; a dataset without the headword answers an empty `entries`, and the request fails with 404 when no dataset holds it. Entries taken from several groups are bound by the terms of each. One request against the rate limit.
      */
     get: operations['PublicWordDatasetsController_byHeadword'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/words/{word}/datasets/{dataset}/fields': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read schema-defined word and form fields from one public dataset
+     * @description Resolves a headword or an inflected spelling. Values are keyed by field ID and described by the pinned schema in meta. Closed or unknown datasets and missing words return 404.
+     */
+    get: operations['PublicWordDatasetsController_fields'];
     put?: never;
     post?: never;
     delete?: never;
@@ -570,8 +590,8 @@ export interface components {
       changes: Record<string, never>;
     };
     CreateSuggestionV1ReqDTO: {
-      /** @description Installed, publicly open dataset containing the headword and all supplied IDs. Omit to use the active dataset. */
-      dataset?: string;
+      /** @description Installed, publicly open dataset containing the headword and all supplied IDs. */
+      dataset: string;
       /** @description The headword the report is about; must exist in the dictionary */
       headword: string;
       /** @description Id of the entry (part of speech) the report points at, from the word answers */
@@ -601,7 +621,41 @@ export interface components {
        */
       words: string[];
     };
+    PublicSearchFieldV1T: {
+      entity: string;
+      /** @enum {string} */
+      scope: 'word' | 'form';
+      filterable: boolean;
+      id: string;
+      label: string;
+      /** @enum {string} */
+      type: 'text' | 'integer' | 'number' | 'boolean' | 'choice';
+      options?: {
+        id: string;
+        label: string;
+      }[];
+    };
+    PublicSearchSchemaV1T: {
+      id: number | null;
+      revision: number | null;
+      fields: components['schemas']['PublicSearchFieldV1T'][];
+    };
+    /** @description Values use stable field IDs and choice IDs from the search metadata. */
+    PublicSearchMatchV1T: {
+      entity: string;
+      fields: {
+        [key: string]: unknown;
+      };
+      form?: {
+        id: number;
+        word: string;
+        fields: {
+          [key: string]: unknown;
+        };
+      };
+    };
     PublicSearchV1MetaT: {
+      search_schema?: components['schemas']['PublicSearchSchemaV1T'];
       /** @description Present only for an explicitly selected dataset. */
       dataset?: string;
       count: number;
@@ -613,6 +667,7 @@ export interface components {
       meta: components['schemas']['PublicSearchV1MetaT'];
     };
     PublicSearchWordV1T: {
+      schema_match?: components['schemas']['PublicSearchMatchV1T'];
       /** @description Alternative spellings of this headword, shared by all its parts of speech. */
       alternatives?: string[];
       origins?: components['schemas']['OriginT'][];
@@ -708,6 +763,7 @@ export interface components {
     };
     /** @enum {string} */
     EnPartOfSpeechE:
+      | 'unclassified'
       | 'noun'
       | 'verb'
       | 'modal_verb'
@@ -726,6 +782,7 @@ export interface components {
       | 'grammar_pattern';
     /** @enum {string} */
     EnWordFormsE:
+      | 'inflected_form'
       | 'base_form'
       | 'plural_form'
       | 'possessive_singular_form'
@@ -793,6 +850,7 @@ export interface components {
       pronunciations?: components['schemas']['PronunciationT'][];
     };
     PublicSearchDetailedV1MetaT: {
+      search_schema?: components['schemas']['PublicSearchSchemaV1T'];
       /** @description Present only for an explicitly selected dataset. */
       dataset?: string;
       page: number;
@@ -813,6 +871,7 @@ export interface components {
       meanings: components['schemas']['PublicWordV1MeaningT'][];
       short_translations: components['schemas']['PublicWordV1ShortTranslationT'][];
       phrasal_variants?: string[];
+      schema_match?: components['schemas']['PublicSearchMatchV1T'];
       /** @description Alternative spellings of this headword, shared by all its parts of speech. */
       alternatives?: string[];
       origins?: components['schemas']['OriginT'][];
@@ -1065,7 +1124,6 @@ export interface components {
       description?: string | null;
       dataset: string;
       title?: string;
-      active: boolean;
       source: string;
       dataset_version: string | null;
       license: string;
@@ -1074,6 +1132,73 @@ export interface components {
       attribution_url: string | null;
       notice: string;
       license_text: string;
+    };
+    /** @description Public descriptors use stable IDs from the dataset's immutable revision. */
+    PublicSchemaFieldV1T: {
+      id: string;
+      label: string;
+      /** @enum {string} */
+      type: 'text' | 'integer' | 'number' | 'boolean' | 'choice' | 'object' | 'relation';
+      many: boolean;
+      options?: {
+        id: string;
+        label: string;
+      }[];
+      fields?: components['schemas']['PublicSchemaFieldV1T'][];
+      target?: string;
+    };
+    PublicWordSchemaEntityV1T: {
+      id: string;
+      label: string;
+      headword_field: string;
+      form_field?: string;
+      fields: components['schemas']['PublicSchemaFieldV1T'][];
+    };
+    PublicSchemaEntryV1T: {
+      word: string;
+      /** @description Null for a lexical entry without a corresponding schema record. */
+      entity: string | null;
+      /** @description Typed values keyed by field ID, recursively for objects and ordered lists. */
+      values: {
+        [key: string]: unknown;
+      };
+      origins?: components['schemas']['OriginT'][];
+      contributions?: components['schemas']['OriginT'][];
+      licenses?: components['schemas']['WordLicenseT'][];
+      word_id: number;
+      part_of_speech: components['schemas']['EnPartOfSpeechE'];
+      source?: string;
+      modified?: boolean;
+    };
+    PublicWordSchemaV1T: {
+      /** @description Catalog key when the dataset uses a built-in schema directly. */
+      template?: string;
+      /** @description SQLite's built-in development dictionary has no pinned revision. */
+      id: number | null;
+      revision: number | null;
+      name: string;
+      entities: components['schemas']['PublicWordSchemaEntityV1T'][];
+    };
+    PublicWordFieldsMetaV1T: {
+      variants: string[];
+      schema: components['schemas']['PublicWordSchemaV1T'];
+      origins?: components['schemas']['OriginT'][];
+      licenses?: components['schemas']['WordLicenseT'][];
+      description?: string | null;
+      dataset: string;
+      title?: string;
+      source: string;
+      dataset_version: string | null;
+      license: string;
+      license_url: string;
+      attribution: string;
+      attribution_url: string | null;
+      notice: string;
+      license_text: string;
+    };
+    PublicWordFieldsV1ResT: {
+      data: components['schemas']['PublicSchemaEntryV1T'][];
+      meta: components['schemas']['PublicWordFieldsMetaV1T'];
     };
     PublicWordDatasetV1T: {
       word: string;
@@ -1085,7 +1210,6 @@ export interface components {
       description?: string | null;
       dataset: string;
       title?: string;
-      active: boolean;
       source: string;
       dataset_version: string | null;
       license: string;
@@ -1194,7 +1318,6 @@ export interface components {
             description?: string | null;
             dataset: string;
             title?: string;
-            active: boolean;
             source: string;
             dataset_version: string | null;
             license: string;
@@ -1213,7 +1336,6 @@ export interface components {
             description?: string | null;
             dataset: string;
             title?: string;
-            active: boolean;
             source: string;
             dataset_version: string | null;
             license: string;
@@ -1289,7 +1411,6 @@ export interface components {
             description?: string | null;
             dataset: string;
             title?: string;
-            active: boolean;
             source: string;
             dataset_version: string | null;
             license: string;
@@ -1308,7 +1429,6 @@ export interface components {
             description?: string | null;
             dataset: string;
             title?: string;
-            active: boolean;
             source: string;
             dataset_version: string | null;
             license: string;
@@ -1361,7 +1481,6 @@ export interface components {
         description?: string | null;
         dataset: string;
         title?: string;
-        active: boolean;
         source: string;
         dataset_version: string | null;
         license: string;
@@ -1460,7 +1579,6 @@ export interface components {
       description?: string | null;
       dataset: string;
       title?: string;
-      active: boolean;
       source: string;
       dataset_version: string | null;
       license: string;
@@ -1481,7 +1599,6 @@ export interface components {
       description?: string | null;
       dataset: string;
       title?: string;
-      active: boolean;
       source: string;
       dataset_version: string | null;
       license: string;
@@ -1539,6 +1656,11 @@ export interface components {
     PublicSemanticStatusV1ResT: {
       data: {
         enabled: boolean;
+        /** @description Present when the caller supplied a dataset. */
+        dataset?: string;
+        available?: boolean;
+        reason?: string;
+        profile_id?: string;
       };
     };
   };
@@ -1612,7 +1734,10 @@ export interface operations {
   };
   PublicSemanticController_status: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Check readiness for one public dataset without embedding a query. */
+        dataset?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -1626,6 +1751,24 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublicSemanticStatusV1ResT'];
+        };
+      };
+      /** @description Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Nothing matches */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
         };
       };
       /** @description Rate limit of the public prefix exceeded (PUBLIC_API_RATE_LIMIT); retry after the window */
@@ -1644,8 +1787,8 @@ export interface operations {
       query: {
         /** @description A description of the intended meaning, in English or another language supported by the model. */
         query: string;
-        /** @description One public dataset; omitted = active dataset. Closed/unknown targets return 404. */
-        dataset?: string;
+        /** @description One public dataset. Closed/unknown targets return 404. */
+        dataset: string;
         limit?: number;
       };
       header?: never;
@@ -1853,7 +1996,10 @@ export interface operations {
   };
   DictionaryApiController_v2: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         language: 'en' | 'en_US' | 'en_GB';
@@ -1904,7 +2050,10 @@ export interface operations {
   };
   DictionaryApiController_v1: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         language: 'en' | 'en_US' | 'en_GB';
@@ -1955,11 +2104,13 @@ export interface operations {
   };
   FreeDictionaryApiController_entries: {
     parameters: {
-      query?: {
+      query: {
         /** @description Indent JSON with two spaces; default false. */
         pretty?: boolean;
         /** @description Include supported translations; default false. Only true/false, first occurrence wins. */
         translations?: boolean;
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
       };
       header?: never;
       path: {
@@ -2003,9 +2154,11 @@ export interface operations {
   };
   FreeDictionaryApiController_languages: {
     parameters: {
-      query?: {
+      query: {
         /** @description Indent JSON with two spaces; default false. */
         pretty?: boolean;
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
       };
       header?: never;
       path?: never;
@@ -2045,13 +2198,17 @@ export interface operations {
   PublicSearchController_searchGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */
         type?: 'word' | 'grammar_pattern' | 'phrase';
         limit?: number;
-        /** @description Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback. */
-        dataset?: string;
+        /** @description Public dataset name. Unknown or closed targets return 404, never a fallback. */
+        dataset: string;
       };
       header?: never;
       path?: never;
@@ -2109,6 +2266,10 @@ export interface operations {
   PublicSearchController_searchDetailedGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */
@@ -2121,8 +2282,8 @@ export interface operations {
         with_translations?: boolean;
         /** @description Keep only these translation languages (a repeated key); omit the key for all of them */
         translation_languages?: ('ru' | 'es' | 'fr' | 'de' | 'pt' | 'zh' | 'ar')[];
-        /** @description Public dataset name; omitted = the active dataset. Unknown or closed targets return 404, never a fallback. */
-        dataset?: string;
+        /** @description Public dataset name. Unknown or closed targets return 404, never a fallback. */
+        dataset: string;
       };
       header?: never;
       path?: never;
@@ -2180,6 +2341,10 @@ export interface operations {
   PublicSearchController_searchDatasetsGet: {
     parameters: {
       query: {
+        /** @description Repeat filter=FIELD_ID=VALUE for equality on word or matched form fields. Use option IDs for choices. All filters must apply to the same spelling. An invalid or unsupported filter in any selected schema returns 400. */
+        filter?: string[];
+        /** @description Include meta.search_schema and the matching spelling with its fields. Automatic for custom schemas and filtered searches. */
+        include_schema?: boolean;
         /** @description The term to search for */
         search: string;
         /** @description Restrict the answer to one entry type */
@@ -2318,6 +2483,58 @@ export interface operations {
       };
     };
   };
+  PublicWordDatasetsController_fields: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
+        word: string;
+        /** @description The name of a dataset of the instance, as `dataset` of a group of `GET /words/{word}/datasets` says it */
+        dataset: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicWordFieldsV1ResT'];
+        };
+      };
+      /** @description Invalid input: an unknown field, a value outside the allowed set, or a foreign cursor */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Nothing matches */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+      /** @description Rate limit of the public prefix exceeded (PUBLIC_API_RATE_LIMIT); retry after the window */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicApiErrorT'];
+        };
+      };
+    };
+  };
   PublicWordDatasetsController_history: {
     parameters: {
       query?: never;
@@ -2372,12 +2589,13 @@ export interface operations {
   };
   PublicWordsController_list: {
     parameters: {
-      query?: {
+      query: {
         /** @description Headword prefix, case-insensitive (`ru` lists run, rung, runner, …) */
         search?: string;
         /** @description true: obsolete entries only, false: current ones only */
         is_obsolete?: boolean;
         part_of_speech?: (
+          | 'unclassified'
           | 'noun'
           | 'verb'
           | 'modal_verb'
@@ -2413,6 +2631,7 @@ export interface operations {
         area_variant?: ('common' | 'british' | 'american' | 'australian')[];
         /** @description Defaults to base forms only */
         form_of_word?: (
+          | 'inflected_form'
           | 'base_form'
           | 'plural_form'
           | 'possessive_singular_form'
@@ -2437,6 +2656,8 @@ export interface operations {
         with_meanings?: boolean;
         /** @description Join the short translations of every word */
         with_translations?: boolean;
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
       };
       header?: never;
       path?: never;
@@ -2475,7 +2696,10 @@ export interface operations {
   };
   PublicWordsController_batch: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2517,7 +2741,10 @@ export interface operations {
   };
   PublicWordsController_byHeadword: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2567,7 +2794,10 @@ export interface operations {
   };
   PublicWordsController_meanings: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2617,7 +2847,10 @@ export interface operations {
   };
   PublicWordsController_synonyms: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2667,7 +2900,10 @@ export interface operations {
   };
   PublicWordsController_antonyms: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2717,9 +2953,11 @@ export interface operations {
   };
   PublicWordsController_translations: {
     parameters: {
-      query?: {
+      query: {
         /** @description Translation languages; no value means all of them */
         language?: ('ru' | 'es' | 'fr' | 'de' | 'pt' | 'zh' | 'ar')[];
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
       };
       header?: never;
       path: {
@@ -2770,7 +3008,10 @@ export interface operations {
   };
   PublicWordsController_history: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2820,7 +3061,10 @@ export interface operations {
   };
   PublicWordsController_forms: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         /** @description Headword spelling, case-insensitive (spaces URL-encoded for phrases). An inflected form resolves to its base entry */
@@ -2870,7 +3114,10 @@ export interface operations {
   };
   PublicWordsController_byId: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path: {
         id: number;
@@ -2919,12 +3166,13 @@ export interface operations {
   };
   PublicDictionaryController_random: {
     parameters: {
-      query?: {
+      query: {
         /** @description Headword prefix, case-insensitive (`ru` lists run, rung, runner, …) */
         search?: string;
         /** @description true: obsolete entries only, false: current ones only */
         is_obsolete?: boolean;
         part_of_speech?: (
+          | 'unclassified'
           | 'noun'
           | 'verb'
           | 'modal_verb'
@@ -2960,6 +3208,7 @@ export interface operations {
         area_variant?: ('common' | 'british' | 'american' | 'australian')[];
         /** @description Defaults to base forms only */
         form_of_word?: (
+          | 'inflected_form'
           | 'base_form'
           | 'plural_form'
           | 'possessive_singular_form'
@@ -2977,6 +3226,8 @@ export interface operations {
           | 'ordinal'
           | 'multiplicative'
         )[];
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
       };
       header?: never;
       path?: never;
@@ -3024,7 +3275,10 @@ export interface operations {
   };
   PublicDictionaryController_meta: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The dataset the request works on: an installed dataset of the instance. */
+        dataset: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;

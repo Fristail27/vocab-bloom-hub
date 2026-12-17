@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -39,9 +40,10 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     for (const word of ['glimmer', 'take flight', 'percent%20literal', 'Polish', 'polish']) {
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({
           word,
@@ -79,7 +81,10 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
   });
 
   it('returns v2 arrays and v1 maps from real stored entries, with provenance and no native envelope', async () => {
-    const v2 = await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(200);
+    const v2 = await request(server())
+      .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(v2.headers['content-type']).toMatch(/application\/json/);
     expect(v2.body).toHaveLength(1);
     expect(v2.body[0]).toMatchObject({
@@ -104,21 +109,31 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
       vocabBloom: { source: 'vocab-bloom-hub', modified: true },
     });
     expect(v2.body[0].vocabBloom.origins.length).toBeGreaterThan(0);
-    const v1 = await request(server()).get(`${base}/v1/entries/en/glimmer`).expect(200);
+    const v1 = await request(server())
+      .get(`${base}/v1/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     const { meanings, ...rest } = v2.body[0];
     expect(v1.body).toEqual([{ ...rest, meaning: { verb: meanings[0].definitions } }]);
     expect(v2.headers['x-api-version']).toBeUndefined();
   });
 
   it('matches case-insensitively, supports English aliases, and decodes encoded words exactly once', async () => {
-    const normal = await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(200);
+    const normal = await request(server())
+      .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     for (const language of ['en', 'EN', 'en_US', 'en_GB']) {
-      const upper = await request(server()).get(`${base}/v2/entries/${language}/GLIMMER`).expect(200);
+      const upper = await request(server())
+        .get(`${base}/v2/entries/${language}/GLIMMER`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(upper.body).toEqual(normal.body);
     }
     for (const word of ['take flight', 'percent%20literal']) {
       const result = await request(server())
         .get(`${base}/v2/entries/en/${encodeURIComponent(word)}`)
+        .query({ dataset: 'default' })
         .expect(200);
       expect(result.body[0].word).toBe(word);
     }
@@ -126,18 +141,30 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
 
   it('preserves distinct capitalized headwords and uses native base-form resolution', async () => {
     for (const word of ['Polish', 'polish']) {
-      const res = await request(server()).get(`${base}/v2/entries/en/${word}`).expect(200);
+      const res = await request(server())
+        .get(`${base}/v2/entries/en/${word}`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(res.body.map((entry: { word: string }) => entry.word)).toEqual([word]);
     }
-    const all = await request(server()).get(`${base}/v2/entries/en/POLISH`).expect(200);
+    const all = await request(server())
+      .get(`${base}/v2/entries/en/POLISH`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(all.body.map((entry: { word: string }) => entry.word).sort()).toEqual(['Polish', 'polish']);
-    const form = await request(server()).get(`${base}/v2/entries/en/glimmered`).expect(200);
+    const form = await request(server())
+      .get(`${base}/v2/entries/en/glimmered`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(form.body[0].word).toBe('glimmer');
     expect(form.body[0].phonetic).toBe('/fixture/');
   });
 
   it('refuses dataset/query selectors rather than silently reading a different dataset', async () => {
-    const bad = await request(server()).get(`${base}/v2/entries/en/glimmer?dataset=other`).expect(400);
+    const bad = await request(server())
+      .get(`${base}/v2/entries/en/glimmer?dataset=other`)
+      .query({ dataset: 'default' })
+      .expect(400);
     expect(bad.body.title).toBe('Invalid Request');
   });
 
@@ -150,6 +177,7 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
     ]) {
       const result = await request(server())
         .get(base + path)
+        .query({ dataset: 'default' })
         .expect(404);
       expect(result.body).toEqual(missing);
       expect(result.headers['cache-control']).toBe('no-store');
@@ -157,6 +185,7 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
     }
     const invalid = await request(server())
       .get(`${base}/v2/entries/en/${'a'.repeat(129)}`)
+      .query({ dataset: 'default' })
       .expect(400);
     expect(Object.keys(invalid.body).sort()).toEqual(['message', 'resolution', 'title']);
   });
@@ -175,23 +204,35 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
       .set('Access-Control-Request-Method', 'GET')
       .expect(204);
     expect(preflight.headers['access-control-allow-origin']).toBe('*');
-    const admin = await request(server()).get('/api/en/search').set('Origin', 'https://reader.example');
+    const admin = await request(server())
+      .get('/api/en/search?dataset=default')
+      .set('Origin', 'https://reader.example');
     expect(admin.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('revalidates GET and HEAD, includes Last-Modified and respects the public surface switch', async () => {
-    const first = await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(200);
+    const first = await request(server())
+      .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(first.headers.etag).toMatch(/^W\//);
     expect(first.headers['cache-control']).toContain('public, max-age=');
     expect(Number.isFinite(Date.parse(first.headers['last-modified']))).toBe(true);
     await request(server())
       .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
       .set('If-None-Match', first.headers.etag)
       .expect(304);
-    const head = await request(server()).head(`${base}/v2/entries/en/glimmer`).expect(200);
+    const head = await request(server())
+      .head(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(head.headers.etag).toBe(first.headers.etag);
     process.env.PUBLIC_API_ENABLED = 'false';
-    const hidden = await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(404);
+    const hidden = await request(server())
+      .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(404);
     expect(hidden.body).toEqual(missing);
   });
 
@@ -208,45 +249,52 @@ describe('dictionaryapi compatibility HTTP contract (#580)', () => {
           attribution: 'Original test data',
         })
         .expect(201);
-      const before = await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(200);
+      const before = await request(server())
+        .get(`${base}/v2/entries/en/glimmer`)
+        .query({ dataset: 'default' })
+        .expect(200);
       await request(server())
         .patch('/api/en/datasets/compat_fixture/visibility')
         .set(auth)
         .send({ is_public: true })
         .expect(200);
-      await request(server()).post('/api/en/datasets/compat_fixture/activate').set(auth).expect(200);
-      try {
-        await request(server()).get(`${base}/v2/entries/en/glimmer`).expect(404);
-        await request(server())
-          .post('/api/en/add/word')
-          .set(auth)
-          .send({ word: 'glimmer', part_of_speech: 'noun', form_of_word: 'base_form' })
-          .expect(201);
-        const after = await request(server())
-          .get(`${base}/v2/entries/en/glimmer`)
-          .set('If-None-Match', before.headers.etag)
-          .expect(200);
-        expect(after.body).toHaveLength(1);
-        expect(after.body[0].vocabBloom).toMatchObject({ dataset: 'compat_fixture', source: 'compat_fixture' });
-        expect(after.body[0].meanings[0].partOfSpeech).toBe('noun');
-        expect(after.body[0].vocabBloom.licenses[0].spdx).toBe('CC0-1.0');
-        expect(after.headers.etag).not.toBe(before.headers.etag);
-      } finally {
-        await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-      }
+
+      await request(server())
+        .get(`${base}/v2/entries/en/glimmer`)
+        .query({ dataset: 'compat_fixture' })
+        .expect(404);
+      await request(server())
+        .post('/api/en/add/word?dataset=compat_fixture')
+        .set(auth)
+        .send({ word: 'glimmer', part_of_speech: 'noun', form_of_word: 'base_form' })
+        .expect(201);
+      const after = await request(server())
+        .get(`${base}/v2/entries/en/glimmer`)
+        .query({ dataset: 'compat_fixture' })
+        .set('If-None-Match', before.headers.etag)
+        .expect(200);
+      expect(after.body).toHaveLength(1);
+      expect(after.body[0].vocabBloom).toMatchObject({ dataset: 'compat_fixture', source: 'compat_fixture' });
+      expect(after.body[0].meanings[0].partOfSpeech).toBe('noun');
+      expect(after.body[0].vocabBloom.licenses[0].spdx).toBe('CC0-1.0');
+      expect(after.headers.etag).not.toBe(before.headers.etag);
     },
   );
 
   it('shares the native public rate budget across compatibility versions, with internal-token exemption', async () => {
     process.env.PUBLIC_API_RATE_LIMIT = '1/60';
-    const limited = await request(server()).get(`${base}/v1/entries/en/glimmer`).expect(429);
+    const limited = await request(server())
+      .get(`${base}/v1/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(429);
     expect(limited.body.title).toBe('API Rate Limit Exceeded');
     expect(limited.headers['retry-after']).toBeDefined();
     expect(limited.headers['cache-control']).toBe('no-store');
-    await request(server()).get('/api/v1/words/glimmer').expect(429);
+    await request(server()).get('/api/v1/words/glimmer?dataset=default').expect(429);
     process.env.INTERNAL_API_TOKEN = 'fixture-internal-token';
     await request(server())
       .get(`${base}/v2/entries/en/glimmer`)
+      .query({ dataset: 'default' })
       .set('X-Internal-Token', 'fixture-internal-token')
       .expect(200);
   });

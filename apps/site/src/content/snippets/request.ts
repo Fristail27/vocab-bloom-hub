@@ -19,18 +19,25 @@ export const buildSnippetRequest = (
   }
   const origin = baseUrl.replace(/\/api\/?$/, '');
 
+  const query = new URLSearchParams();
+  for (const param of operation.parameters ?? []) {
+    if (param.in === 'query' && param.required) {
+      const sample = param.name === 'datasets' ? 'default' : sampleValue(param.schema, param.name, spec);
+      query.set(param.name, String(sample));
+    }
+  }
   const bodySchema = jsonSchemaOf(operation.requestBody?.content);
   const resolved = bodySchema?.$ref ? spec.components.schemas[refName(bodySchema.$ref)] : bodySchema;
 
   return {
     method: endpoint.method,
-    url: `${origin}${path}${endpoint.slug === 'get-search-datasets' ? '?search=run&datasets=default' : ''}`,
+    url: `${origin}${path}${query.size ? '?' + query.toString() : ''}`,
     path,
     origin,
     // A report requires a message although edit proposals can omit it in the shared DTO.
     body:
       endpoint.slug === 'post-suggestions'
-        ? { headword: 'run', message: 'Please check the definition of this word.' }
+        ? { dataset: 'default', headword: 'run', message: 'Please check the definition of this word.' }
         : resolved
           ? sampleBody(resolved, spec)
           : null,

@@ -1,6 +1,10 @@
 'use client';
 
 import React from 'react';
+import type { DatasetSchemaSelectionT } from 'server/types/dictionary-schema';
+import { spellingFields } from 'server/core/utils/schema-spellings';
+import { schemaProblem } from 'server/core/utils/dictionary-schema';
+import { DatasetSchemaPicker } from './DatasetSchemaPicker';
 import { OriginsEditor } from '@/components/Origins/Editor';
 import { Origins } from '@/components/Origins';
 import type { OriginT, ForkProgressT } from 'server/types';
@@ -25,6 +29,8 @@ const { Paragraph } = Typography;
 export const OWN_LICENSE = 'own';
 
 type FormValuesT = {
+  schema?: DatasetSchemaSelectionT;
+  language?: string;
   version?: string;
   description?: string;
   notice?: string;
@@ -57,7 +63,7 @@ const licenseOf = (values: FormValuesT): DatasetLicenseReqT =>
     : { spdx: values.license };
 
 const initialOf = (dataset: DatasetT | undefined): Partial<FormValuesT> => {
-  if (!dataset) return { license: STANDARD_DATA_LICENSES[1]?.spdx };
+  if (!dataset) return { license: STANDARD_DATA_LICENSES[1]?.spdx, language: 'en' };
   const standard = findStandardLicense(dataset.license);
   return {
     name: dataset.name,
@@ -101,12 +107,14 @@ export const OwnDatasetForm: React.FC<OwnDatasetFormP> = ({
 }) => {
   const t = useTranslations('datasets');
   const p = useTranslations('provenance');
+  const schemaText = useTranslations('schema_editor');
   const tErr = useTranslations('errors');
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValuesT>();
   const [saving, setSaving] = React.useState(false);
   const [confirmed, setConfirmed] = React.useState(false);
 
+  const selection = Form.useWatch('schema', form);
   const license = Form.useWatch('license', form);
   const licenseName = Form.useWatch('license_name', form);
   const licenseUrl = Form.useWatch('license_url', form);
@@ -167,7 +175,13 @@ export const OwnDatasetForm: React.FC<OwnDatasetFormP> = ({
           ...terms,
           ...(licenseChanged && { license: licenseOf(values) }),
         } satisfies UpdateDatasetReqT)
-      : await EnApi.createDataset({ ...terms, name: values.name, license: licenseOf(values) });
+      : await EnApi.createDataset({
+          ...terms,
+          name: values.name,
+          license: licenseOf(values),
+          ...(values.schema && { schema: values.schema }),
+          ...(values.schema && values.language && values.language !== 'en' && { language: values.language }),
+        });
     setSaving(false);
     if ('error' in res) {
       message.error(tErr(res.message));
@@ -195,7 +209,7 @@ export const OwnDatasetForm: React.FC<OwnDatasetFormP> = ({
       okButtonProps={{ disabled: licenseChanged && !confirmed }}
       mask={{ closable: true }}
       destroyOnHidden
-      width={640}
+      width={selection && 'definition' in selection ? 1050 : 640}
     >
       <Form<FormValuesT>
         form={form}
@@ -236,6 +250,40 @@ export const OwnDatasetForm: React.FC<OwnDatasetFormP> = ({
         >
           <Input maxLength={DATASET_TITLE_MAX_LENGTH} data-testid="own-dataset-title" />
         </Form.Item>
+        {!editing && !parent && (
+          <>
+            <Form.Item
+              name="schema"
+              label={t('schema_label')}
+              rules={[
+                {
+                  validator: async (_, value?: DatasetSchemaSelectionT) => {
+                    if (value && 'definition' in value) {
+                      const problem = schemaProblem(value.definition);
+                      if (problem) throw new Error(schemaText('invalid', { path: problem }));
+                      if (!spellingFields(value.definition).headword)
+                        throw new Error(schemaText('invalid', { path: t('schema_headword') }));
+                    }
+                  },
+                },
+              ]}
+            >
+              <DatasetSchemaPicker />
+            </Form.Item>
+            {selection && (
+              <Form.Item
+                name="language"
+                label={t('schema_language')}
+                rules={[
+                  { required: true, message: t('own_required') },
+                  { pattern: /^[a-z]{1,8}(?:-[a-z0-9]+)*$/i, message: t('schema_language_invalid') },
+                ]}
+              >
+                <Input maxLength={8} autoComplete="off" dir="ltr" />
+              </Form.Item>
+            )}
+          </>
+        )}
         <Form.Item name="version" label={t('own_field_version')} extra={t('own_field_version_hint')}>
           <Input maxLength={DATASET_VERSION_MAX_LENGTH} placeholder="1.0.0" data-testid="own-dataset-version" />
         </Form.Item>

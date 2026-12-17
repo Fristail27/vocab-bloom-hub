@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { EnMeaningTranslation } from '../src/modules/EnModule/entities/en_meaning_translation.entity';
 import { EnShortTranslation } from '../src/modules/EnModule/entities/en_short_translation.entity';
 import { reviewContent } from '../core/utils/content_review';
@@ -29,13 +30,13 @@ describe('admin content review (#647)', () => {
     (
       await api()
         .get(`/api/en/reviews/word/${word.id}`)
-        .query(dataset ? { dataset } : {})
+        .query({ dataset: dataset ?? 'default' })
         .set(auth)
         .expect(200)
     ).body as ContentReviewT[];
   const mark = async () =>
     api()
-      .post(`/api/en/reviews/definition/${meaning.id}`)
+      .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
       .set(auth)
       .send({ checked: true, expected: (await state())[0].expected })
       .expect(200);
@@ -49,7 +50,8 @@ describe('admin content review (#647)', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
-    db = app.get(DataSource);
+    await app.get(DatasetsService).install('default');
+    db = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     word = await db.manager.save(EnWord, {
       word: await db.manager.save(EnEntry, { word: 'reviewbird' }),
       part_of_speech: EnPartOfSpeechE.noun,
@@ -69,25 +71,29 @@ describe('admin content review (#647)', () => {
   });
 
   it('requires authentication and validates scope, status, body and paging', async () => {
-    await api().get(`/api/en/reviews/word/${word.id}`).expect(401);
+    await api().get(`/api/en/reviews/word/${word.id}?dataset=default`).expect(401);
     await api()
-      .post(`/api/en/reviews/definition/${meaning.id}`)
+      .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
       .send({ checked: true, expected: '' })
       .expect(401);
-    await api().get('/api/en/reviews/words').set(auth).query({ scope: 'unknown' }).expect(400);
+    await api().get('/api/en/reviews/words?dataset=default').set(auth).query({ scope: 'unknown' }).expect(400);
     await api()
-      .get('/api/en/reviews/words')
+      .get('/api/en/reviews/words?dataset=default')
       .set(auth)
       .query({ scope: 'definition', status: 'unknown' })
       .expect(400);
-    await api().get('/api/en/reviews/words').set(auth).query({ scope: 'definition', limit: 101 }).expect(400);
     await api()
-      .post(`/api/en/reviews/unknown/${meaning.id}`)
+      .get('/api/en/reviews/words?dataset=default')
+      .set(auth)
+      .query({ scope: 'definition', limit: 101 })
+      .expect(400);
+    await api()
+      .post(`/api/en/reviews/unknown/${meaning.id}?dataset=default`)
       .set(auth)
       .send({ checked: true, expected: '' })
       .expect(400);
     await api()
-      .post(`/api/en/reviews/definition/${meaning.id}`)
+      .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
       .set(auth)
       .send({ checked: true, expected: '', reviewer: 'someone' })
       .expect(400);
@@ -107,7 +113,7 @@ describe('admin content review (#647)', () => {
       description: 'птица',
       variants_of_words: ['bird:1', 'bird:2'],
     });
-    const shown = (await api().get(`/api/en/${word.id}`).set(auth).expect(200)).body as EnWordT;
+    const shown = (await api().get(`/api/en/${word.id}?dataset=default`).set(auth).expect(200)).body as EnWordT;
     for (const [scope, id, expected] of [
       [
         ReviewScopeE.meaning_translation,
@@ -126,13 +132,13 @@ describe('admin content review (#647)', () => {
       ],
     ] as const) {
       await api()
-        .post(`/api/en/reviews/${scope}/${id}`)
+        .post(`/api/en/reviews/${scope}/${id}?dataset=default`)
         .set(auth)
         .send({ checked: true, expected })
         .expect(200);
       expect((await state()).find((r) => r.scope === scope)?.status).toBe(ReviewStatusE.checked);
       await api()
-        .post(`/api/en/reviews/${scope}/${id}`)
+        .post(`/api/en/reviews/${scope}/${id}?dataset=default`)
         .set(auth)
         .send({ checked: false, expected })
         .expect(200);
@@ -141,26 +147,26 @@ describe('admin content review (#647)', () => {
   });
 
   it('marks without public content changes, handles no-op saves, edits and real reverts', async () => {
-    const before = await api().get('/api/v1/words/reviewbird').expect(200);
+    const before = await api().get('/api/v1/words/reviewbird?dataset=default').expect(200);
     await mark();
     expect((await state())[0].status).toBe(ReviewStatusE.checked);
-    const after = await api().get('/api/v1/words/reviewbird').expect(200);
+    const after = await api().get('/api/v1/words/reviewbird?dataset=default').expect(200);
     expect(after.body).toEqual(before.body);
     expect(await db.manager.count(EnChange)).toBe(0);
     await api()
-      .patch('/api/en/word/meaning')
+      .patch('/api/en/word/meaning?dataset=default')
       .set(auth)
       .send({ id: meaning.id, definition: meaning.definition })
       .expect(200);
     expect((await state())[0].status).toBe(ReviewStatusE.checked);
     await api()
-      .patch('/api/en/word/meaning')
+      .patch('/api/en/word/meaning?dataset=default')
       .set(auth)
       .send({ id: meaning.id, definition: 'an edited definition' })
       .expect(200);
     expect((await state())[0].status).toBe(ReviewStatusE.changed);
     const change = (await db.manager.find(EnChange))[0];
-    await api().post(`/api/en/changes/${change.id}/revert`).set(auth).expect(200);
+    await api().post(`/api/en/changes/${change.id}/revert?dataset=default`).set(auth).expect(200);
     expect((await state())[0].status).toBe(ReviewStatusE.checked);
   });
 
@@ -169,6 +175,7 @@ describe('admin content review (#647)', () => {
     const suggestion = await api()
       .post('/api/v1/suggestions')
       .send({
+        dataset: 'default',
         headword: 'reviewbird',
         kind: SuggestionKindE.edit,
         edits: [
@@ -180,15 +187,18 @@ describe('admin content review (#647)', () => {
         ],
       })
       .expect(201);
-    await api().post(`/api/en/suggestions/${suggestion.body.data.id}/apply`).set(auth).expect(201);
+    await api()
+      .post(`/api/en/suggestions/${suggestion.body.data.id}/apply?dataset=default`)
+      .set(auth)
+      .expect(201);
     expect((await state())[0].status).toBe(ReviewStatusE.changed);
     await api()
-      .post(`/api/en/reviews/definition/${meaning.id}`)
+      .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
       .set(auth)
       .send({ checked: true, expected })
       .expect(409);
     const list = await api()
-      .get('/api/en/reviews/words')
+      .get('/api/en/reviews/words?dataset=default')
       .set(auth)
       .query({ scope: 'definition', status: 'changed' })
       .expect(200);
@@ -230,7 +240,7 @@ describe('admin content review (#647)', () => {
         .send({ checked: true, expected: fork.expected })
         .expect(200);
       await api()
-        .post(`/api/en/reviews/definition/${meaning.id}`)
+        .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
         .set(auth)
         .send({ checked: false, expected: '' })
         .expect(200);
@@ -244,7 +254,7 @@ describe('admin content review (#647)', () => {
     const changes = await db.manager.count(EnChange);
     for (let i = 0; i < 2; i++)
       await api()
-        .post(`/api/en/reviews/definition/${meaning.id}`)
+        .post(`/api/en/reviews/definition/${meaning.id}?dataset=default`)
         .set(auth)
         .send({ checked: false, expected: '' })
         .expect(200);

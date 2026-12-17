@@ -2,7 +2,7 @@ import type { PublicWordDatasetsV1ResT, PublicWordV1T } from 'server/types';
 
 import { browserApiBase } from './apiBase';
 
-/** Never substitute the active dataset when the requested dataset has no entry. */
+/** Never substitute a different dataset when the requested dataset has no entry. */
 export const loadGraphNeighbor = async (
   word: string,
   dataset: string,

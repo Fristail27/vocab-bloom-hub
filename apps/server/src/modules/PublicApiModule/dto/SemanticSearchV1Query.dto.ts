@@ -3,6 +3,17 @@ import { Transform, Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { DATASET_TARGET_PATTERN } from '../../../../core/constants/datasets';
 
+export class SemanticStatusV1QueryDTO {
+  @ApiPropertyOptional({
+    description: 'Check readiness for one public dataset without embedding a query.',
+    pattern: DATASET_TARGET_PATTERN.source,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(DATASET_TARGET_PATTERN)
+  dataset?: string;
+}
+
 export class SemanticSearchV1QueryDTO {
   @ApiProperty({
     description:
@@ -16,14 +27,13 @@ export class SemanticSearchV1QueryDTO {
   @MaxLength(1000)
   query!: string;
 
-  @ApiPropertyOptional({
-    description: 'One public dataset; omitted = active dataset. Closed/unknown targets return 404.',
+  @ApiProperty({
+    description: 'One public dataset. Closed/unknown targets return 404.',
     pattern: DATASET_TARGET_PATTERN.source,
   })
-  @IsOptional()
   @IsString()
   @Matches(DATASET_TARGET_PATTERN)
-  dataset?: string;
+  dataset!: string;
 
   @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 20, default: 10 })
   @IsOptional()

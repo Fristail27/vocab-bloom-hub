@@ -12,7 +12,7 @@ import type { SnippetLanguageT, SnippetRequestT } from '../types';
 const client = (origin: string): string[] => [
   'from vocab_bloom_hub import VocabBloomClient',
   '',
-  `client = VocabBloomClient("${origin}")`,
+  `client = VocabBloomClient("${origin}", dataset="default")`,
 ];
 
 const BY_SLUG: Record<string, (request: SnippetRequestT) => string> = {
@@ -159,6 +159,15 @@ const BY_SLUG: Record<string, (request: SnippetRequestT) => string> = {
       'for group in answer.data:',
       '    # the entries of a group are used under the terms of that group',
       '    print(group.dataset, group.license, group.attribution, len(group.entries))',
+    ].join('\n');
+  },
+  'get-words-word-datasets-dataset-fields': (request) => {
+    const [word, dataset] = pathArguments(request, '/api/v1/words/{word}/datasets/{dataset}/fields');
+    return [
+      ...client(request.origin),
+      `answer = client.word_fields(${pythonLiteral(word)}, ${pythonLiteral(dataset)})`,
+      'for entry in answer.data:',
+      '    print(entry.word, entry.values)',
     ].join('\n');
   },
   'get-words-word-datasets-dataset-history': (request) => {

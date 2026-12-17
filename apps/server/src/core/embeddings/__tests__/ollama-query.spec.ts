@@ -101,3 +101,41 @@ describe('query-only Ollama inference', () => {
     expect(() => semanticSearchConfig({ ...env, ...bad })).toThrow('semantic_search_unconfigured');
   });
 });
+
+describe('dataset model settings (#713)', () => {
+  const override = { model: 'different:latest', revision: 'b'.repeat(64), dimensions: 4 };
+  const config = (value: unknown) =>
+    semanticSearchConfig({ ...env, SEMANTIC_DATASET_PROFILES: JSON.stringify({ es: value }) }, 'es');
+  it('selects only a complete named profile and keeps the configured origin', () => {
+    const result = config(override);
+    expect(result.profile).toMatchObject({
+      ...override,
+      normalization: 'l2',
+      document_format: 'meaning-v1',
+      query_format: 'search-query-v1',
+    });
+    expect(result.url).toBe(env.EMBEDDINGS_URL);
+    expect(result.profileId).not.toBe(semanticSearchConfig(env).profileId);
+    expect(
+      semanticSearchConfig({ ...env, SEMANTIC_DATASET_PROFILES: JSON.stringify({ es: override }) }, 'en'),
+    ).toEqual(semanticSearchConfig(env));
+  });
+  it.each([
+    null,
+    {},
+    { ...override, dimensions: 0 },
+    { ...override, model: ' ' },
+    { ...override, revision: 'latest' },
+    { ...override, url: 'http://other' },
+    { ...override, query_format: 'other' },
+    { ...override, document_format: 'other' },
+  ])('never falls back from an invalid override %j', (value) => {
+    expect(() => config(value)).toThrow('semantic_search_unconfigured');
+  });
+  it('rejects invalid JSON and arrays', () => {
+    for (const raw of ['{', '[]', 'null'])
+      expect(() => semanticSearchConfig({ ...env, SEMANTIC_DATASET_PROFILES: raw }, 'es')).toThrow(
+        'semantic_search_unconfigured',
+      );
+  });
+});

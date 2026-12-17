@@ -242,8 +242,13 @@ export default {
       'Les conditions d’un jeu de données du catalogue sont celles de sa source',
     [ErrorCodes.dataset_license_invalid]:
       'Choisissez une licence de la liste, ou indiquez le nom, le lien et le texte de la vôtre',
-    [ErrorCodes.datasets_not_supported]:
-      'Cette base de données n’a pas de schémas : plusieurs jeux de données nécessitent Postgres',
+    [ErrorCodes.datasets_not_supported]: 'La gestion de plusieurs jeux de données nécessite PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Ouvrez la fiche du jeu de données pour modifier les entrées de ce dictionnaire.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'La définition du schéma et les champs de graphie doivent correspondre à ceux du jeu de données cible.',
+    [ErrorCodes.dataset_schema_invalid]: 'Sélectionnez une révision valide ou vérifiez le schéma.',
+    [ErrorCodes.dataset_record_invalid]: 'Cette entrée ne correspond pas au schéma du jeu de données.',
     [ErrorCodes.dataset_not_found]: 'Jeu de données introuvable',
     [ErrorCodes.dataset_name_invalid]: 'Cette instance ne connaît aucun jeu de données de ce nom',
     [ErrorCodes.dataset_source_invalid]:
@@ -257,12 +262,6 @@ export default {
       'Cette modification ne peut pas être annulée : elle n’est plus visible dans ce qui est servi, ou ses valeurs n’ont jamais été enregistrées',
     [ErrorCodes.change_outdated]:
       'L’enregistrement a été modifié de nouveau après cette modification, ou n’existe plus : annulez d’abord les modifications ultérieures',
-    [ErrorCodes.dataset_is_closed]: 'Ouvrez le dataset avant de l’activer',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'Le dataset actif doit rester public : activez d’abord un autre dataset ouvert',
-    [ErrorCodes.dataset_is_active]:
-      'Le jeu de données actif ne peut pas être supprimé : activez-en un autre d’abord',
-    [ErrorCodes.dataset_is_default]: 'Le jeu de données par défaut ne peut pas être supprimé',
     [ErrorCodes.datasets_busy]:
       'Une autre opération sur les jeux de données est en cours : réessayez dans un instant',
     [ErrorCodes.dataset_source_mismatch]:
@@ -275,19 +274,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Sélectionnez, créez ou importez un dictionnaire',
     switch: 'Le jeu de données modifié',
     switch_prefix: 'Modification :',
     block: 'Le jeu de données modifié',
     editing: 'Vous modifiez',
-    active: 'actif',
-    not_served: 'non servi',
     own: 'le vôtre',
     catalog: 'du catalogue',
     source: 'Source',
     license: 'Licence',
     entries: 'Entrées',
-    not_served_note:
-      'L’API et le site servent « {active} ». Ce que vous changez ici est public dans l’onglet de ce jeu de données de la page d’un mot, et sera servi en entier une fois que vous l’aurez activé.',
     public_source_note:
       'Une modification de « {title} » marque l’entrée comme modifiée : ses lecteurs sont informés des entrées qui diffèrent de ce que la source a publié.',
   },
@@ -321,7 +317,92 @@ export default {
     sign_in: 'Se connecter',
     admin_panel_sign_in: "Connexion au panneau d'administration",
   },
+  schema_editor: {
+    find_record: 'Chercher une fiche',
+    earlier: 'Monter',
+    coverage: 'Remplissage · {count} fiches',
+    missing: 'Vides {count}',
+    bulk_edit: 'Modifier plusieurs fiches',
+    apply_count: 'Appliquer à {count} fiches',
+    reviewed: 'Vérifié',
+    record_history: 'Historique de la fiche',
+    moderation_hint:
+      'Seuls les champs associés aux mots et aux sens peuvent être appliqués. Vérifiez les autres propositions manuellement.',
+    invalid_mapping: 'Choisissez les champs de cette révision et vérifiez les variables.',
+    mapping: 'Recherche par sens',
+    mapping_hint:
+      'Sélectionnez une entité de sens, la graphie exacte du mot ou de l’expression et au moins un titre ou une définition. Les autres champs sont facultatifs.',
+    mapping_entity: 'Entité de sens',
+    mapping_auto: 'Détection automatique',
+    mapping_word: 'Mot ou expression',
+    mapping_title: 'Titre du sens',
+    mapping_definition: 'Définition',
+    mapping_sort_order: 'Ordre du sens',
+    mapping_part_of_speech: 'Catégorie grammaticale',
+    new_record: 'Nouvelle fiche',
+    save_record: 'Enregistrer la fiche',
+    choose_record: 'Choisir une fiche',
+    load_more: 'Charger la suite',
+    delete_record: 'Supprimer cette fiche ?',
+
+    templates: 'Schémas intégrés pour l’anglais',
+    custom: 'Schémas personnalisés',
+    use_template: 'Utiliser comme modèle',
+    template: 'Schéma de départ',
+    blank: 'Schéma vide',
+    copy_name: 'Copie de {name}',
+    structure: 'Structure du schéma',
+    properties: 'Propriétés',
+    preview: 'Aperçu de la fiche',
+    choices: 'Valeurs autorisées',
+    select_target: 'Choisir une entité',
+    unnamed_entity: 'Entité sans nom',
+    unnamed_field: 'Champ sans nom',
+    add_child: 'Ajouter un sous-champ',
+    add_sibling: 'Ajouter un champ à ce niveau',
+    entity_example: 'Par ex. Mot',
+    field_example: 'Par ex. Classe grammaticale',
+    add_value: 'Ajouter une valeur',
+    preview_hint: 'Essayez de remplir une fiche. Les valeurs sont effacées lorsque vous quittez l’aperçu.',
+    title: 'Schémas',
+    create: 'Créer un schéma',
+    name: 'Nom du schéma',
+    entity: 'Nom de l’entité',
+    field: 'Nom du champ',
+    type: 'Type de champ',
+    text: 'Texte',
+    integer: 'Entier',
+    number: 'Nombre',
+    boolean: 'Booléen',
+    choice: 'Choix',
+    object: 'Objet',
+    relation: 'Relation',
+    required: 'Obligatoire',
+    many: 'Liste de valeurs',
+    searchable: 'Utilisable pour la recherche',
+    target: 'Entité cible',
+    option: 'Libellé de l’option',
+    add_option: 'Ajouter une option',
+    add_field: 'Ajouter un champ',
+    add_entity: 'Ajouter une entité',
+    remove: 'Retirer',
+    datasets: 'Jeux de données',
+    open: 'Ouvrir le schéma',
+    delete: 'Supprimer',
+    cancel: 'Annuler',
+    save: 'Enregistrer la version',
+    revision: 'Version {revision}',
+    versions: 'Versions du schéma',
+    empty: 'Aucun schéma enregistré.',
+    failed: 'La requête a échoué.',
+    stale: 'Le schéma a changé. Ouvrez la dernière version.',
+    in_use: 'Un jeu de données utilise ce schéma.',
+    invalid: 'Vérifiez la définition à l’emplacement {path}.',
+    confirm: 'Supprimer « {name} » et ses versions ?',
+    reload: 'Recharger',
+  },
   menu: {
+    schemas: 'Schémas',
     menu_title: 'Menu',
     main: 'Accueil',
     managing: 'Gestion',
@@ -391,7 +472,7 @@ export default {
     tab_edits: 'Modifications du dictionnaire',
     tab_events: 'Événements de l’instance',
     intro_edits:
-      'Tout ce qui a été modifié dans les mots du jeu de données actif, du plus récent au plus ancien, avec les valeurs avant et après. Cet historique fait partie des données : il est conservé sans limite et voyage avec l’export.',
+      'Modifications du dictionnaire choisi, les plus récentes en premier. Les exports incluent cet historique.',
     col_time: 'Quand',
     col_action: 'Action',
     col_entity: 'Quoi',
@@ -474,6 +555,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schéma',
+    schema_legacy: 'Dictionnaire anglais standard',
+    schema_language: 'Langue des entrées',
+    schema_language_invalid: 'Saisissez un code de langue de 8 caractères maximum.',
+    schema_headword: 'Champ du mot vedette',
+    schema_form: 'Champ de la forme fléchie (facultatif)',
+
     status_public: 'Public',
     status_closed: 'Fermé',
     visibility_open: 'Ouvrir le dataset',
@@ -484,17 +572,13 @@ export default {
     closed: '« {name} » est maintenant fermé',
     visibility_hint:
       'La fermeture masque le dataset au public. Ses données restent accessibles à l’administrateur.',
-    visibility_active_hint:
-      'Le dataset actif doit rester public. Activez un autre dataset ouvert avant de le fermer.',
-    visibility_closed_hint: 'Ce dataset est fermé. Ouvrez-le avant de l’activer.',
+    visibility_closed_hint: 'Seul un administrateur peut consulter ce dictionnaire.',
 
     intro:
-      'Les jeux de données de dictionnaire que cette instance peut contenir. Chacun a ses propres entrées et la licence de sa source ; un seul est actif — celui que servent l’API et le site. Les jeux de données ne sont jamais mélangés.',
+      'Installez ou créez un dictionnaire. Chaque requête indique son dictionnaire. Chaque dictionnaire public a sa propre licence.',
     public_note:
       'Seuls les datasets ouverts sont publics : {method} lit chacun sous sa propre licence. Les nouveaux datasets et forks sont fermés par défaut.',
-    not_supported:
-      'Cette instance fonctionne avec SQLite, qui n’a pas de schémas : elle ne contient que le jeu de données par défaut. Installer, activer et supprimer des jeux de données nécessite une base Postgres.',
-    status_active: 'actif',
+    not_supported: 'SQLite accepte uniquement le dictionnaire du projet. Utilisez PostgreSQL pour les autres.',
     status_installed: 'installé',
     status_not_installed: 'non installé',
     label_source: 'Source',
@@ -516,14 +600,10 @@ export default {
     share_alike: 'partage à l’identique',
     size: '{entries} entrées · {senses} sens · environ {size} dans la base',
     never: 'jamais',
-    activate: 'Activer',
-    activate_confirm:
-      'Servir « {name} » à la place du jeu de données actuel ? L’API et le site basculent aussitôt.',
     delete: 'Supprimer',
     delete_confirm:
       'Supprimer « {name} » avec toutes ses entrées et vos modifications ? Cette action est irréversible.',
     cancel: 'Annuler',
-    activated: '« {name} » est maintenant le jeu de données actif',
     deleted: 'Le jeu de données a été supprimé',
     how_to_install: 'Comment l’installer',
     update: 'Mettre à jour avec un fichier plus récent',
@@ -536,7 +616,7 @@ export default {
     import_title: 'Importer dans « {name} »',
     export_title: 'Exporter « {name} »',
     about_default:
-      'Le jeu de données du projet : des entrées générées par des modèles de langage, avec les niveaux CECRL et des traductions en sept langues. Toute instance commence avec lui ; il se charge et se met à jour sur la page d’import.',
+      'Le dictionnaire du projet contient des entrées générées, les niveaux CECR et des traductions en sept langues.',
     about_wiktionary:
       'Le Wiktionnaire anglais, écrit par sa communauté : le plus grand des jeux de données, avec la prononciation, les formes fléchies, les synonymes et des traductions en mots isolés.',
     about_opengloss:
@@ -576,16 +656,11 @@ export default {
       'Joignez ci-dessous ce que vous avez téléchargé, tel quel : ne le décompressez pas, ne le renommez pas. Cliquez sur « Démarrer ».',
     step_version:
       'La version du jeu de données est lue dans le fichier : le jour où l’extrait a été produit, l’édition de la publication.',
-    step_wait:
-      'Le serveur convertit le fichier et l’importe dans un jeu de données à part — environ {minutes} min. Le jeu actif continue d’être servi pendant ce temps ; gardez cette page ouverte.',
-    step_wait_update:
-      'Le serveur convertit le fichier et met à jour le jeu de données — environ {minutes} min. Le jeu actif continue d’être servi pendant ce temps ; gardez cette page ouverte.',
-    step_activate:
-      'Quand c’est terminé, cliquez sur « Activer » sur la carte du jeu de données. Jusque-là, rien ne change pour les lecteurs.',
+    step_wait: 'Gardez cette page ouverte pendant l’importation (environ {minutes} min).',
+    step_wait_update: 'Gardez cette page ouverte pendant l’importation (environ {minutes} min).',
     terms_title: 'Licence et attribution',
     terms_license: 'Les données sont distribuées sous',
-    terms_served:
-      'Tant que le jeu de données est actif, l’API, les pages de mots et les exports de cette instance portent ces conditions.',
+    terms_served: 'Ces conditions s’appliquent à l’API, aux pages des mots et aux exports.',
     terms_attribution: 'Quiconque affiche les données doit afficher cette ligne :',
     terms_share_alike:
       'Une licence de partage à l’identique : tout ce qui est fait à partir des données — un produit, un export, une entrée corrigée — doit rester sous la même licence.',
@@ -612,14 +687,14 @@ export default {
     close: 'Fermer',
     uploading: 'Envoi du fichier…',
     converting: 'Conversion de la source…',
-    done: 'Le jeu de données est installé. Activez-le pour le servir.',
+    done: 'Dictionnaire installé. Vérifiez sa visibilité.',
     done_update: 'Le jeu de données est à jour.',
     done_summary: 'Remplacées : {updated} · ajoutées : {added} · conservées avec vos modifications : {kept}',
     too_large: 'Le fichier dépasse ce que le serveur accepte',
     // the datasets of the instance's own (issue #540)
     own_title: 'Jeux de données de cette instance',
     own_intro:
-      'Un dictionnaire à vous, à côté de ceux du catalogue : créé vide sous la licence que vous choisissez, rempli en le choisissant comme jeu de données modifié ou par un import, servi dès que vous l’activez. Sa source dans l’API est son nom.',
+      'Choisissez une licence et créez un dictionnaire vide. Ajoutez ou importez les mots, puis ouvrez-le aux lecteurs.',
     own_empty: 'Aucun jeu de données à vous pour l’instant',
     own_create_button: 'Créer un jeu de données',
     own_create_title: 'Un nouveau jeu de données de cette instance',
@@ -1141,6 +1216,9 @@ export default {
     endpoint_word_datasets: 'Entrée dans tous les jeux de données',
     desc_word_datasets:
       'L’entrée telle que chaque jeu de données de l’instance la contient, un groupe par jeu et jamais fusionnés : les conditions du jeu (license, attribution, license_text) et ses mots. La graphie est résolue à l’intérieur de chaque jeu, chaque groupe a donc ses propres word et variants ; un jeu sans cette entrée répond par un entries vide, et la réponse est 404 lorsqu’aucun jeu ne la contient. Les mots pris dans plusieurs groupes sont soumis aux conditions de chacun.',
+    endpoint_word_fields: 'Champs d’un mot et de ses formes',
+    desc_word_fields:
+      'Recherchez un mot ou une forme fléchie dans un jeu de données public. La réponse contient les valeurs et les libellés des champs de la version du schéma associée.',
     endpoint_word_dataset_history: 'Historique d’une entrée dans un jeu de données',
     desc_word_dataset_history:
       'Ce qui a été modifié ou ajouté sur l’instance dans les mots de l’entrée au sein du jeu de données nommé : la réponse de l’historique d’une entrée, lue dans ce jeu. 404 pour un jeu que l’instance ne contient pas.',
@@ -1179,8 +1257,7 @@ export default {
       "Id d'une entrée du mot-vedette, quand le signalement concerne une catégorie grammaticale précise",
     param_desc_word:
       'Graphie ; les expressions peuvent contenir des espaces. freedictionaryapi.com distingue la casse.',
-    param_desc_dataset:
-      'Nom d’un jeu public. Sans sélection, la recherche utilise le jeu actif ; une cible inconnue ou fermée renvoie 404 sans substitution.',
+    param_desc_dataset: 'Nom du dictionnaire public. Un dictionnaire inconnu ou fermé renvoie 404.',
     param_desc_words:
       "Graphies de mots-vedettes, de 1 à 50, séparées par des virgules ; chacune comparée comme dans la consultation d'entrée",
     param_desc_id: "Id numérique de l'entrée",

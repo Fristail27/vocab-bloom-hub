@@ -148,7 +148,9 @@ describe('meaning quotations (#577)', () => {
     });
     expect(raw.meanings[0].quotes).toEqual(entity.meanings[0].quotes);
     expect(prepareWordFromDB(raw).meanings[0].quotes).toEqual(quotes);
-    expect(toPublicWord(raw, { with_meanings: true }).meanings[0].quotes).toEqual(quotes);
+    expect(toPublicWord(raw, { source: 'vocab-bloom-hub', with_meanings: true }).meanings[0].quotes).toEqual(
+      quotes,
+    );
     expect(raw.meanings[0].examples).toEqual(['Turn on the lamp.']);
   });
 

@@ -1,6 +1,9 @@
 'use client';
 
 import React from 'react';
+import { SchemaDiff } from '@/components/SchemaDiff';
+import { SchemasApi } from '@/core/api/SchemasApi';
+import type { SchemaFieldT } from 'server/types/dictionary-schema';
 import { useEditedDataset } from '@/components/EditedDataset';
 import { Reconciliation } from '@/components/Reconciliation';
 import { App, Button, Checkbox, Input, Popconfirm, Table, Tag } from 'antd';
@@ -68,6 +71,20 @@ export const ChangesHistory: React.FC<ChangesHistoryP> = ({
   // dates in the interface language, not the browser's (issue #479)
   const locale = useLocale();
   const { edited } = useEditedDataset();
+  const [schemaFields, setSchemaFields] = React.useState<SchemaFieldT[]>([]);
+  const schema = edited?.schema;
+  React.useEffect(() => {
+    let current = true;
+    setSchemaFields([]);
+    if (schema && !schema.template)
+      void SchemasApi.read(schema.id, schema.revision).then((result) => {
+        if (current && !('error' in result))
+          setSchemaFields(result.definition.entities.flatMap((e) => e.fields));
+      });
+    return () => {
+      current = false;
+    };
+  }, [schema]);
   const t = useTranslations('changes');
   const p = useTranslations('provenance');
   const tErr = useTranslations('errors');
@@ -175,6 +192,8 @@ export const ChangesHistory: React.FC<ChangesHistoryP> = ({
       title: t('col_changes'),
       dataIndex: 'diff',
       render: (diff: ChangeT['diff']) => {
+        if (diff.schema_record && schemaFields.length)
+          return <SchemaDiff fields={schemaFields} {...diff.schema_record} />;
         const fields = shownFields(diff);
         return (
           <ul className={styles.diff}>
@@ -311,25 +330,28 @@ export const ChangesHistory: React.FC<ChangesHistoryP> = ({
         scroll={{ x: TABLE_MIN_WIDTH }}
         expandable={{
           columnWidth: WIDTHS.expand,
-          expandedRowRender: (row) => (
-            <dl className={styles.values} data-testid={`values-${row.id}`}>
-              {shownFields(row.diff).map(([field, change]) => (
-                <React.Fragment key={field}>
-                  <dt>
-                    <code>{field}</code>
-                  </dt>
-                  <dd>
-                    <span className={styles.side}>{t('before')}</span>
-                    <pre>{saysNothing(change.before) ? '—' : fullValue(change.before)}</pre>
-                  </dd>
-                  <dd>
-                    <span className={styles.side}>{t('after')}</span>
-                    <pre>{saysNothing(change.after) ? '—' : fullValue(change.after)}</pre>
-                  </dd>
-                </React.Fragment>
-              ))}
-            </dl>
-          ),
+          expandedRowRender: (row) =>
+            row.diff.schema_record && schemaFields.length ? (
+              <SchemaDiff fields={schemaFields} {...row.diff.schema_record} />
+            ) : (
+              <dl className={styles.values} data-testid={`values-${row.id}`}>
+                {shownFields(row.diff).map(([field, change]) => (
+                  <React.Fragment key={field}>
+                    <dt>
+                      <code>{field}</code>
+                    </dt>
+                    <dd>
+                      <span className={styles.side}>{t('before')}</span>
+                      <pre>{saysNothing(change.before) ? '—' : fullValue(change.before)}</pre>
+                    </dd>
+                    <dd>
+                      <span className={styles.side}>{t('after')}</span>
+                      <pre>{saysNothing(change.after) ? '—' : fullValue(change.after)}</pre>
+                    </dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            ),
           expandIcon: ({ expanded, expandable, onExpand, record }) =>
             expandable ? (
               <Button

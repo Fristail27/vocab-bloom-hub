@@ -13,13 +13,7 @@ type RequestStateT = () => {
   writableFinished: boolean;
 };
 
-/**
- * Keeps requests and a switch of the active dataset apart (issue #527).
- * A switch closes the database connection and opens it on another schema: a
- * request in between would find no connection. So a switch waits for the
- * requests under way to finish, and the requests that arrive meanwhile wait
- * for the switch — a few tens of milliseconds.
- */
+/** Drain readers before publishing a reconciliation plan. */
 export class SwitchGate {
   private inFlight = 0;
   private held: Promise<void> | null = null;
@@ -90,8 +84,6 @@ export class SwitchGate {
   }
 }
 
-// the request that asks for the switch cannot wait for it, nor be waited for
-const ACTIVATE_ROUTE = /^\/api\/en\/datasets\/[^/]+\/activate\/?$/;
 const RECONCILIATION_APPLY_ROUTE = /^\/api\/en\/datasets\/[^/]+\/reconciliation\/[^/]+\/apply(?:\/start)?\/?$/;
 // This read only inspects in-memory progress, so publication must not block it.
 const RECONCILIATION_PROGRESS_ROUTE = /^\/api\/en\/datasets\/[^/]+\/reconciliation\/application\/?$/;
@@ -104,7 +96,6 @@ export const switchGateMiddleware =
     // Its finish/close event will not fire again for listeners registered here.
     if (res.destroyed || res.writableFinished) return;
     if (
-      ACTIVATE_ROUTE.test(requestPath(req)) ||
       (req.method === 'GET' && RECONCILIATION_PROGRESS_ROUTE.test(requestPath(req))) ||
       (req.method === 'POST' && RECONCILIATION_APPLY_ROUTE.test(requestPath(req)))
     )

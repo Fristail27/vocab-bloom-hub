@@ -291,6 +291,8 @@ export default {
     semantic_dataset_hint: 'La búsqueda por significado usa un diccionario a la vez.',
     semantic_placeholder: 'Un científico que estudia las aves',
     semantic_label: 'Describe un significado',
+    semantic_missing_data:
+      'Este diccionario requiere campos de significado asignados y vectores compatibles actualizados.',
     semantic_unavailable:
       'La búsqueda por significado no está disponible. Puedes elegir la búsqueda por escritura.',
     semantic_results: 'Significados cercanos',
@@ -301,10 +303,22 @@ export default {
       'El diccionario en páginas: un lema con cada categoría gramatical, sus formas, significados, ejemplos y traducciones — lo que responde la API, en formato legible.',
     search_placeholder: 'Una palabra o una frase…',
     search_label: 'Buscar en el diccionario',
+    search_filters: 'Filtros',
+    search_filters_hint:
+      'Elige hasta {count} campos comunes a los diccionarios seleccionados y repite la búsqueda.',
+    search_word_fields: 'Palabra o frase',
+    search_form_fields: 'Forma de la palabra',
+    search_any: 'Cualquiera',
+    search_remove_filter: 'Quitar filtro',
+    search_clear_filters: 'Borrar filtros',
+    search_invalid_filters:
+      'Algunos filtros no son válidos para esta selección. Quítalos o cambia los diccionarios.',
+    search_no_shared_fields:
+      'Estos diccionarios no tienen filtros en común. Selecciona menos diccionarios para filtrar los resultados.',
+    search_matched_form: 'Forma encontrada',
     search_datasets: 'Diccionarios',
-    search_dataset_hint:
-      'Selecciona hasta {count} diccionarios. Sin selección, se busca en el diccionario activo.',
-    search_active_dataset: 'Diccionario activo (predeterminado)',
+    search_dataset_hint: 'Elige de 1 a {count} diccionarios.',
+    search_no_datasets: 'No hay diccionarios públicos',
     search_partial: 'No se pudo buscar en algunos diccionarios.',
     search_group_unavailable: 'No se pudo buscar en este diccionario. Inténtalo de nuevo.',
     search_retry: 'Reintentar',

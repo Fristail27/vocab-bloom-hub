@@ -136,7 +136,9 @@ export const useBulkRun = () => {
           signal,
         });
         const mapped = responseMappers[config.mapper](response, responsePath);
-        resultsRef.current.push(toResultLine(identity, mapped));
+        resultsRef.current.push(
+          'schemaValues' in item ? { ...identity, result: mapped } : toResultLine(identity, mapped),
+        );
         progressRef.current.succeeded++;
       } catch (err) {
         // a cancelled request is not a failure of the row

@@ -85,11 +85,6 @@ export function createDatasetScenario(options: DatasetScenario = {}) {
       dataset.is_public = body.is_public;
       return HttpResponse.json(dataset);
     }),
-    http.post(`${API}/:name/activate`, ({ params }) => {
-      list.active = String(params.name);
-      for (const dataset of list.datasets) dataset.active = dataset.name === params.name;
-      return HttpResponse.json(list.datasets.find((row) => row.active));
-    }),
     http.patch(`${API}/:name`, async ({ params, request }) => {
       const dataset = list.datasets.find((row) => row.name === params.name)!;
       Object.assign(dataset, terms((await request.json()) as UpdateDatasetReqT));

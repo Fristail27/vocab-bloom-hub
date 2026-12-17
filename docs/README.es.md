@@ -148,12 +148,12 @@ responde `503` mientras se procesa y `200` una vez finalizado; luego inicia sesi
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # el diccionario responde
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # el diccionario responde
 
 # búsqueda: entradas que coinciden con un término, la mejor coincidencia primero
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # lo mismo, incluyendo significados, ejemplos y traducciones
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

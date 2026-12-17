@@ -25,6 +25,7 @@ import { DictionaryLastModifiedService } from './dictionary-last-modified.servic
 import { PublicCacheInterceptor, PublicDatasetsCacheInterceptor } from './public-cache.interceptor';
 import { DatasetsLastModifiedService } from './datasets-last-modified.service';
 import { PublicWordDatasetsController } from './public-word-datasets.controller';
+import { PublicSchemaFieldsService } from './public-schema-fields.service';
 import { PublicWordDatasetsService } from './public-word-datasets.service';
 import { PublicOpenApiController } from './public-openapi.controller';
 import { PublicOpenApiService } from './public-openapi.service';
@@ -73,6 +74,7 @@ import { CompatibilityDatasetsService } from './compatibility-datasets.service';
     DictionaryLastModifiedService,
     PublicCacheInterceptor,
     PublicWordDatasetsService,
+    PublicSchemaFieldsService,
     DatasetsLastModifiedService,
     PublicDatasetsCacheInterceptor,
     PublicOpenApiService,

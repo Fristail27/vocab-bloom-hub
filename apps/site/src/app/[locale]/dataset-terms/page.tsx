@@ -3,7 +3,8 @@ import { Origins } from '@/components/Origins';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
-import { fetchDatasetTerms } from '@/core/dictionary';
+import { notFound } from 'next/navigation';
+import { fetchPublicDatasets, fetchDatasetTerms } from '@/core/dictionary';
 import { findStandardLicense } from 'server/core/constants/data_licenses';
 import { licenseLabel, OWN_DATASET_SOURCE } from '@/core/datasetTerms';
 import { pageMeta } from '@/core/site';
@@ -12,10 +13,7 @@ import { LocaleParamsP } from '@/types/common';
 
 import styles from './terms.module.scss';
 
-// The terms follow the dataset the instance serves, so the page is rendered on
-// a request: a build has no instance to ask — or asks another one — and would
-// bake the terms of the wrong dataset into the page. The read of the terms
-// itself rechecks the active dataset (fetchDatasetTerms).
+// Read the current public inventory on each request.
 export const dynamic = 'force-dynamic';
 
 // the read of the public API that says what was changed in the entries of a headword
@@ -37,11 +35,38 @@ export const generateMetadata = async ({ params }: LocaleParamsP): Promise<Metad
  * in full. The WordNet license wants its text on every copy of the data; a
  * page of a word is one. The note under every word page leads here.
  */
-export default async function DatasetTermsPage({ params }: LocaleParamsP) {
+export default async function DatasetTermsPage({
+  params,
+  searchParams,
+}: LocaleParamsP & { searchParams: Promise<{ dataset?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('terms');
-  const terms = await fetchDatasetTerms();
+  const requested = (await searchParams).dataset;
+  const datasets = requested === undefined ? await fetchPublicDatasets() : undefined;
+  if (datasets === null || (datasets && datasets.length !== 1)) {
+    const word = await getTranslations('word');
+    return (
+      <div className={`container ${styles.page}`}>
+        <h1>{t('title')}</h1>
+        {datasets?.length ? (
+          <ul>
+            {datasets.map(({ dataset, title }) => (
+              <li key={dataset}>
+                <Link href={`/dataset-terms?dataset=${encodeURIComponent(dataset)}`}>{title || dataset}</Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>{word(datasets === null ? 'search_error' : 'search_no_datasets')}</p>
+        )}
+      </div>
+    );
+  }
+  const name = requested ?? datasets?.[0]?.dataset;
+  if (!name || typeof name !== 'string') notFound();
+  const terms = await fetchDatasetTerms(name);
+  if (!terms) notFound();
   const isOwnData = terms.source === OWN_DATASET_SOURCE;
   // CC BY-SA and the like: what is built on the data stays under the same license. A
   // license of the list says whether it is (ODbL is, issue #540), another one its identifier

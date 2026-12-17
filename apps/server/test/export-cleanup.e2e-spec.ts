@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -40,6 +41,7 @@ describe('Export archives on shutdown (e2e, issue #315)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterAll(async () => {
@@ -47,7 +49,7 @@ describe('Export archives on shutdown (e2e, issue #315)', () => {
   });
 
   it('unrefs the cleanup timer and removes the pending archive when the application closes', async () => {
-    await request(app.getHttpServer()).get('/api/en/dictionary/export').set(auth).expect(200);
+    await request(app.getHttpServer()).get('/api/en/dictionary/export?dataset=default').set(auth).expect(200);
 
     const pending = (app.get(EnImportDictionaryService) as unknown as { pendingExports: PendingExportsT })
       .pendingExports;

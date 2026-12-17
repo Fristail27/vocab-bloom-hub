@@ -1,7 +1,5 @@
 import { pronunciationsOf } from '../../EnModule/utils/pronunciations';
 import { etymologiesOf } from '../../EnModule/utils/etymologies';
-// the dataset a request works on (issue #540): the active one for the public
-// API, the one an admin request names for the search of the admin UI
 import { alternativeSpellings } from '../../EnModule/utils/entryAlternatives';
 import { licensesOf } from '../../../../core/utils/provenance';
 import { currentDatasetSource } from '../../../core/utils/dataset-scope';
@@ -95,7 +93,7 @@ export const toPublicForm = (row: EnWord, base?: EnWord): PublicWordV1FormT => (
 
 export type PublicSearchWordOptionsT = {
   similarity?: number | undefined;
-  // the source of the dataset the row was read from; the active one's when absent
+  // the source of the dataset the row was read from; the request scope supplies it when omitted
   source?: string | undefined;
   // the entry has edits that still show in what is served (WordRowsService.modifiedWords)
   modified?: boolean | undefined;
@@ -169,7 +167,13 @@ export const toPublicWord = (row: EnWord, options: PublicWordOptionsT = {}): Pub
 });
 
 // the editorial state of the instance stays on the admin API, in the history too
-const EDITORIAL_FIELDS = new Set(['generated', 'generated_by_model', 'version']);
+const EDITORIAL_FIELDS = new Set([
+  'generated',
+  'generated_by_model',
+  'version',
+  'schema_record',
+  'schema_record_id',
+]);
 
 /**
  * One edit as a reader is shown it (issue #531): no ids — they differ
@@ -188,6 +192,6 @@ export const toPublicChange = (row: EnChange, source?: string): PublicChangeV1T 
   diff: Object.fromEntries(Object.entries(row.diff).filter(([field]) => !EDITORIAL_FIELDS.has(field))),
   origin: row.origin,
   author: row.author,
-  // the dataset the edit was read from; the active one when none is named
+  // the dataset the edit was read from; the current request supplies it when omitted
   source: source ?? currentDatasetSource(),
 });

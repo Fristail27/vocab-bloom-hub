@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { contentHash } from './compare';
 import { assertCompatibleOrigins, assertOrigins } from '../../../../core/utils/provenance';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { ChangeActionE, ChangeEntityE, ChangeOriginE, OriginT, ChangeOperationT } from '../../../../../types';
 import type { DataSetChangeT } from '../../../../../types/dictionaries/en/EnDataSetTypes';
 import { EnChange } from '../../entities/en_change.entity';
@@ -83,6 +84,25 @@ const applies = (change: DataSetChangeT, word: EnWord | null): boolean => {
   );
 };
 
+/** A contribution remains applicable while a value it introduced survives the merge. */
+export function schemaContributionApplies(before: unknown, after: unknown, current: unknown): boolean {
+  if (after == null || current == null || isDeepStrictEqual(before, after)) return false;
+  if (isDeepStrictEqual(after, current)) return true;
+  if (
+    typeof after !== 'object' ||
+    Array.isArray(after) ||
+    typeof current !== 'object' ||
+    Array.isArray(current)
+  )
+    return false;
+  const previous = before && typeof before === 'object' ? (before as Record<string, unknown>) : {};
+  return Object.entries(after).some(
+    ([key, value]) =>
+      Object.hasOwn(current, key) &&
+      schemaContributionApplies(previous[key], value, (current as Record<string, unknown>)[key]),
+  );
+}
+
 /** Retain the source's full history, including edits whose content was not accepted. */
 export async function inheritHistory(
   em: EntityManager,
@@ -90,16 +110,32 @@ export async function inheritHistory(
   origin: OriginT,
   operation: ChangeOperationT,
   license: string,
+  schemaValues?: Record<string, unknown> | null,
 ): Promise<void> {
   if (!record.history.length) return;
   const existing = new Map(
-    (await em.find(EnChange, { where: { headword: record.headword } })).map((row) => [identity(row), row]),
+    (
+      await em.find(EnChange, {
+        where: { headword: In([...new Set(record.history.map((line) => line.headword))]) },
+      })
+    ).map((row) => [identity(row), row]),
   );
   for (const line of record.history) {
     const key = identity(line);
     const previous = existing.get(key);
-    const word = line.part_of_speech ? await findWord(em, line.headword, line.part_of_speech) : null;
-    const applicable = applies(line, word);
+    const word =
+      schemaValues === undefined && line.part_of_speech
+        ? await findWord(em, line.headword, line.part_of_speech)
+        : null;
+    const applicable =
+      schemaValues === undefined
+        ? applies(line, word)
+        : !line.superseded_at &&
+          schemaContributionApplies(
+            line.diff.schema_record?.before,
+            line.diff.schema_record?.after,
+            schemaValues,
+          );
     if (line.contribution) {
       assertOrigins([line.contribution]);
       if (applicable) assertCompatibleOrigins([line.contribution], license);
@@ -135,11 +171,7 @@ export async function inheritHistory(
         }),
       },
       reason: line.reason ?? null,
-      superseded_at: line.superseded_at
-        ? new Date(line.superseded_at)
-        : applies(line, word)
-          ? null
-          : new Date(),
+      superseded_at: line.superseded_at ? new Date(line.superseded_at) : applicable ? null : new Date(),
     });
     existing.set(key, saved);
   }

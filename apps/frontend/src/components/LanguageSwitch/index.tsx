@@ -22,7 +22,7 @@ export const LanguageSwitch: React.FC<LanguageSwitchP> = ({ label }) => {
 
   const onChange = (v: InterfaceLanguageEnum) => {
     const next = pathname.replace(`/${locale}`, `/${v}`);
-    router.push(next);
+    router.push(next + window.location.search + window.location.hash);
   };
 
   const renderLabel = (o: LabelInValueType) =>

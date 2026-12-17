@@ -1,9 +1,7 @@
-import { Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { SettingsService } from '../../../SettingsModule/settings.service';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ImportTriggerE } from '../../../../../types';
 import { DEFAULT_DATASET_NAME } from '../../../../../core/constants/datasets';
-import { getActiveDatasetName } from '../../../../core/utils/active-dataset';
-import { DATASET_VERSION_SETTINGS_FIELD } from './constants';
+import { DatasetsService } from '../../../DatasetsModule/datasets.service';
 import { EnImportDictionaryService } from './enImportDictionary.service';
 import { ImportStatusService } from './importStatus.service';
 import { LogImportProgressSink } from './progress';
@@ -20,15 +18,8 @@ export const isAutoImportEnabled = (env: NodeJS.ProcessEnv = process.env): boole
  * HTTP listener opens meanwhile and the readiness probe reports
  * `importing` until the import is done.
  *
- * "First start" means no dataset version is recorded in the settings —
- * the version is written only by a completed import, so an interrupted one
- * is resumed on the next start (records already in place are skipped by
- * the import) and a completed one is never repeated. A database filled
- * before the version was tracked is imported once more, which merges.
- *
- * Only the dataset the instance was born with is filled this way (issue
- * #527): when another dataset is active, the project's own data has no
- * business in it, whatever its version says.
+ * Only the project dictionary is bootstrapped. An interrupted import is retried
+ * until its registry row records a completed import or a version.
  *
  * The source is a dataset in DICTIONARY_IMPORT_DIR when there is one (the
  * newest, for installations without internet access), otherwise the
@@ -42,7 +33,7 @@ export class DictionaryBootstrapService implements OnApplicationBootstrap, OnMod
   constructor(
     private readonly importService: EnImportDictionaryService,
     private readonly importStatus: ImportStatusService,
-    private readonly settingsService: SettingsService,
+    private readonly datasets: DatasetsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -63,16 +54,8 @@ export class DictionaryBootstrapService implements OnApplicationBootstrap, OnMod
 
   /** Decides whether an import is due and runs it; exposed for the tests */
   async run(): Promise<'skipped' | 'completed' | 'failed'> {
-    const active = getActiveDatasetName();
-    if (active !== DEFAULT_DATASET_NAME) {
-      this.logger.log(`Automatic dictionary import: the active dataset is "${active}", nothing to do`);
-      return 'skipped';
-    }
-    const installed = await this.installedDatasetVersion();
-    if (installed) {
-      this.logger.log(`Automatic dictionary import: dataset ${installed} is already installed, nothing to do`);
-      return 'skipped';
-    }
+    const installed = (await this.datasets.installed()).find((d) => d.name === DEFAULT_DATASET_NAME);
+    if (installed?.imported_at || installed?.version) return 'skipped';
     if (this.importStatus.running) {
       this.logger.log('Automatic dictionary import: an import is already running, nothing to do');
       return 'skipped';
@@ -86,7 +69,9 @@ export class DictionaryBootstrapService implements OnApplicationBootstrap, OnMod
       (chunk) => this.importStatus.progress(chunk),
     );
     try {
-      await this.importService.importFrom(source, label, progress, ImportTriggerE.auto);
+      await this.importService.importFrom(source, label, progress, ImportTriggerE.auto, {
+        dataset: DEFAULT_DATASET_NAME,
+      });
       return 'completed';
     } catch (error) {
       this.logger.error(
@@ -94,16 +79,6 @@ export class DictionaryBootstrapService implements OnApplicationBootstrap, OnMod
           'It runs again on the next start; the admin UI can import from a file meanwhile.',
       );
       return 'failed';
-    }
-  }
-
-  private async installedDatasetVersion(): Promise<string | null> {
-    try {
-      const version = await this.settingsService.findOne(DATASET_VERSION_SETTINGS_FIELD);
-      return version || null;
-    } catch (error) {
-      if (error instanceof NotFoundException) return null;
-      throw error;
     }
   }
 

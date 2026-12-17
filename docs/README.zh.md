@@ -138,12 +138,12 @@ docker compose up -d
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # 词典给出响应
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # 词典给出响应
 
 # 搜索：匹配的词条，最佳匹配在前
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # 同上，并带释义、例句和翻译
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

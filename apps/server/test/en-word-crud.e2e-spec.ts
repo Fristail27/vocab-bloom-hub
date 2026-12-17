@@ -1,3 +1,6 @@
+import { withDatasetScope } from '../src/core/utils/dataset-scope';
+import { datasetScopeMiddleware } from '../src/modules/DatasetsModule/dataset-scope.middleware';
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -89,7 +92,9 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
     app = moduleFixture.createNestApplication();
     // Same options as the global pipe in main.ts
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.use(datasetScopeMiddleware(app.get(DatasetsService)));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
   });
 
   afterAll(async () => {
@@ -98,16 +103,19 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
   describe('auth', () => {
     it('rejects add/edit requests without a token', async () => {
-      await request(server()).post('/api/en/add/word').send(makeAddWordBody()).expect(401);
-      await request(server()).patch('/api/en/common-info/1').send({ description: 'x' }).expect(401);
-      await request(server()).post('/api/en/word/meaning').send({}).expect(401);
+      await request(server()).post('/api/en/add/word?dataset=default').send(makeAddWordBody()).expect(401);
+      await request(server())
+        .patch('/api/en/common-info/1?dataset=default')
+        .send({ description: 'x' })
+        .expect(401);
+      await request(server()).post('/api/en/word/meaning?dataset=default').send({}).expect(401);
     });
 
     it('rejects a token signed with a wrong secret', async () => {
       const forged = createJwt({ role: 'admin' }, 'not-the-real-secret');
 
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set('Authorization', `Bearer ${forged}`)
         .send(makeAddWordBody())
         .expect(401);
@@ -116,17 +124,21 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
   describe('adding a word', () => {
     it('creates the word with forms, meanings and translations through the HTTP layer', async () => {
-      await request(server()).post('/api/en/add/word').set(auth).send(makeAddWordBody()).expect(201);
+      await request(server())
+        .post('/api/en/add/word?dataset=default')
+        .set(auth)
+        .send(makeAddWordBody())
+        .expect(201);
 
       const checkRes = await request(server())
-        .get('/api/en/check-word/run')
+        .get('/api/en/check-word/run?dataset=default')
         .set(auth)
         .query({ partOfSpeech: EnPartOfSpeechE.verb })
         .expect(200);
       expect(checkRes.body.hasWord).toBe(true);
       wordId = checkRes.body.id;
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       expect(wordRes.body.word).toBe('run');
       expect(wordRes.body.forms).toEqual([expect.objectContaining({ word: 'ran' })]);
       expect(wordRes.body.meanings).toEqual([
@@ -141,7 +153,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
     it('rejects a body with an unknown field via the global pipe (forbidNonWhitelisted)', async () => {
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({ ...makeAddWordBody(), word: 'walk', hacker_field: 'oops' })
         .expect(400);
@@ -152,54 +164,62 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       body.word = 'walk';
       (body.meanings[0] as Record<string, unknown>).sort_order = 'first';
 
-      await request(server()).post('/api/en/add/word').set(auth).send(body).expect(400);
+      await request(server()).post('/api/en/add/word?dataset=default').set(auth).send(body).expect(400);
     });
 
     it('responds with 409 for a duplicate word', async () => {
-      await request(server()).post('/api/en/add/word').set(auth).send(makeAddWordBody()).expect(409);
+      await request(server())
+        .post('/api/en/add/word?dataset=default')
+        .set(auth)
+        .send(makeAddWordBody())
+        .expect(409);
     });
   });
 
   describe('editing a word', () => {
     it('updates the common info through PATCH /api/en/common-info/:id', async () => {
       await request(server())
-        .patch(`/api/en/common-info/${wordId}`)
+        .patch(`/api/en/common-info/${wordId}?dataset=default`)
         .set(auth)
         .send({ description: 'updated description', verb___is_irregular: true })
         .expect(200)
         .expect({ success: true });
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       expect(wordRes.body.description).toBe('updated description');
       expect(wordRes.body.verb___is_irregular).toBe(true);
     });
 
     it('rejects unknown fields on the edit endpoint', async () => {
       await request(server())
-        .patch(`/api/en/common-info/${wordId}`)
+        .patch(`/api/en/common-info/${wordId}?dataset=default`)
         .set(auth)
         .send({ hacker_field: 'oops' })
         .expect(400);
     });
 
     it('rejects a non-numeric id as 400 instead of a driver error (issue #345)', async () => {
-      await request(server()).get('/api/en/abc').set(auth).expect(400);
-      await request(server()).patch('/api/en/common-info/abc').set(auth).send({ description: 'x' }).expect(400);
-      await request(server()).delete('/api/en/abc').set(auth).expect(400);
+      await request(server()).get('/api/en/abc?dataset=default').set(auth).expect(400);
+      await request(server())
+        .patch('/api/en/common-info/abc?dataset=default')
+        .set(auth)
+        .send({ description: 'x' })
+        .expect(400);
+      await request(server()).delete('/api/en/abc?dataset=default').set(auth).expect(400);
     });
 
     it('edits a word form through PATCH /api/en/word-form', async () => {
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const formId = wordRes.body.forms[0].id;
 
       await request(server())
-        .patch('/api/en/word-form')
+        .patch('/api/en/word-form?dataset=default')
         .set(auth)
         .send({ id: formId, transcription: 'ræn (updated)' })
         .expect(200)
         .expect({ success: true });
 
-      const updated = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const updated = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       expect(updated.body.forms[0].transcription).toBe('ræn (updated)');
     });
   });
@@ -207,7 +227,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
   describe('meaning sub-resource', () => {
     it('adds a meaning through POST /api/en/word/meaning', async () => {
       const res = await request(server())
-        .post('/api/en/word/meaning')
+        .post('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({
           word_id: wordId,
@@ -229,13 +249,13 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
     it('edits a meaning through PATCH /api/en/word/meaning', async () => {
       await request(server())
-        .patch('/api/en/word/meaning')
+        .patch('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({ id: meaningId, title: 'to sprint' })
         .expect(200)
         .expect({ success: true });
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const titles = (wordRes.body.meanings as Array<{ title: string }>).map((m) => m.title);
       expect(titles).toContain('to sprint');
     });
@@ -244,7 +264,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       // "teleport" is not in the dictionary; "ran" exists only as a form of "run"
       for (const synonym of ['teleport', 'ran']) {
         await request(server())
-          .patch('/api/en/word/meaning')
+          .patch('/api/en/word/meaning?dataset=default')
           .set(auth)
           .send({ id: meaningId, synonyms: [synonym] })
           .expect(400)
@@ -252,19 +272,19 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       }
 
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({ word: 'sprint', part_of_speech: EnPartOfSpeechE.verb, form_of_word: EnWordFormsE.base_form })
         .expect(201);
 
       await request(server())
-        .patch('/api/en/word/meaning')
+        .patch('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({ id: meaningId, synonyms: [' Sprint ', 'run'] })
         .expect(200)
         .expect({ success: true });
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const meaning = (wordRes.body.meanings as Array<{ id: number; synonyms: string[] }>).find(
         (m) => m.id === meaningId,
       );
@@ -273,41 +293,45 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
       // the detailed search (served publicly by /api/v1/search/detailed, outside
       // this EnModule-only fixture) joins the normalized synonyms too
-      const searchRes = await app.get(EnSearchService).searchDetailed({ search: 'run', with_meanings: true });
+      const registry = app.get(DatasetsService);
+      const dataset = await registry.find('default');
+      const searchRes = await withDatasetScope({ dataset, dataSource: await registry.reader(dataset) }, () =>
+        app.get(EnSearchService).searchDetailed({ search: 'run', with_meanings: true }),
+      );
       const found = searchRes.items.find((w) => w.id === wordId);
       expect(found?.meanings.map((m) => m.synonyms)).toContainEqual(['sprint']);
     });
 
     it('links antonyms like synonyms and rejects a word listed as both (issue #266)', async () => {
       await request(server())
-        .patch('/api/en/word/meaning')
+        .patch('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({ id: meaningId, antonyms: ['teleport'] })
         .expect(400)
         .expect((res) => expect(res.body.message).toBe('antonym_doesnt_exist'));
 
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({ word: 'walk', part_of_speech: EnPartOfSpeechE.verb, form_of_word: EnWordFormsE.base_form })
         .expect(201);
 
       // "sprint" is already a synonym of this meaning (previous test)
       await request(server())
-        .patch('/api/en/word/meaning')
+        .patch('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({ id: meaningId, antonyms: ['sprint'] })
         .expect(400)
         .expect((res) => expect(res.body.message).toBe('synonym_antonym_conflict'));
 
       await request(server())
-        .patch('/api/en/word/meaning')
+        .patch('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({ id: meaningId, antonyms: [' Walk ', 'run'] })
         .expect(200)
         .expect({ success: true });
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const meaning = (
         wordRes.body.meanings as Array<{ id: number; synonyms: string[]; antonyms: string[] }>
       ).find((m) => m.id === meaningId);
@@ -315,7 +339,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       expect(meaning?.antonyms).toEqual(['walk']);
 
       const listRes = await request(server())
-        .get('/api/en/meanings')
+        .get('/api/en/meanings?dataset=default')
         .set(auth)
         .query({ search: 'run' })
         .expect(200);
@@ -326,9 +350,9 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
     });
 
     it('deletes a meaning through DELETE /api/en/word/meaning/:id', async () => {
-      await request(server()).delete(`/api/en/word/meaning/${meaningId}`).set(auth).expect(200);
+      await request(server()).delete(`/api/en/word/meaning/${meaningId}?dataset=default`).set(auth).expect(200);
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const ids = (wordRes.body.meanings as Array<{ id: number }>).map((m) => m.id);
       expect(ids).not.toContain(meaningId);
     });
@@ -337,7 +361,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
   describe('short translation sub-resource', () => {
     it('adds and edits a short translation through the HTTP layer', async () => {
       const addRes = await request(server())
-        .post('/api/en/word/short-translation')
+        .post('/api/en/word/short-translation?dataset=default')
         .set(auth)
         .send({
           word_id: wordId,
@@ -349,13 +373,13 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       const shortTranslationId = addRes.body.id as number;
 
       await request(server())
-        .patch('/api/en/word/short-translation')
+        .patch('/api/en/word/short-translation?dataset=default')
         .set(auth)
         .send({ id: shortTranslationId, description: 'руководить' })
         .expect(200)
         .expect({ success: true });
 
-      const wordRes = await request(server()).get(`/api/en/${wordId}`).set(auth).expect(200);
+      const wordRes = await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(200);
       const descriptions = (wordRes.body.short_translations as Array<{ description: string }>).map(
         (s) => s.description,
       );
@@ -365,9 +389,13 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
   describe('deleting a word', () => {
     it('removes the word through DELETE /api/en/:id', async () => {
-      await request(server()).delete(`/api/en/${wordId}`).set(auth).expect(200).expect({ success: true });
+      await request(server())
+        .delete(`/api/en/${wordId}?dataset=default`)
+        .set(auth)
+        .expect(200)
+        .expect({ success: true });
 
-      await request(server()).get(`/api/en/${wordId}`).set(auth).expect(404);
+      await request(server()).get(`/api/en/${wordId}?dataset=default`).set(auth).expect(404);
     });
   });
 
@@ -376,17 +404,17 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
     let flagFormId: number;
 
     const getWord = async () => {
-      const res = await request(server()).get(`/api/en/${flagWordId}`).set(auth).expect(200);
+      const res = await request(server()).get(`/api/en/${flagWordId}?dataset=default`).set(auth).expect(200);
       return res.body as { user_modified: boolean; forms: Array<{ id: number }>; meanings: Array<unknown> };
     };
     const resetFlag = (word: string) =>
       request(server())
-        .patch(`/api/en/reset-user-modified/${encodeURIComponent(word)}`)
+        .patch(`/api/en/reset-user-modified/${encodeURIComponent(word)}?dataset=default`)
         .set(auth);
 
     it('marks an admin-created word from the start', async () => {
       const addRes = await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({ ...makeAddWordBody(), word: 'swim', forms: [] })
         .expect(201);
@@ -406,7 +434,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
     it('flags the entry again on a common-info edit', async () => {
       await request(server())
-        .patch(`/api/en/common-info/${flagWordId}`)
+        .patch(`/api/en/common-info/${flagWordId}?dataset=default`)
         .set(auth)
         .send({ description: 'to move through water' })
         .expect(200);
@@ -416,7 +444,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
     it('flags the entry on a meaning mutation', async () => {
       await resetFlag('swim').expect(200);
       await request(server())
-        .post('/api/en/word/meaning')
+        .post('/api/en/word/meaning?dataset=default')
         .set(auth)
         .send({
           word_id: flagWordId,
@@ -435,7 +463,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
     it('flags the base entry when a form is added or edited', async () => {
       await resetFlag('swim').expect(200);
       const addFormRes = await request(server())
-        .post('/api/en/word-form')
+        .post('/api/en/word-form?dataset=default')
         .set(auth)
         .send({
           word: 'swam',
@@ -452,14 +480,14 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
       await resetFlag('swim').expect(200);
       // a form saved as it was changes nothing: the entry still follows its dataset (issue #531)
       await request(server())
-        .patch('/api/en/word-form')
+        .patch('/api/en/word-form?dataset=default')
         .set(auth)
         .send({ id: flagFormId, transcription: 'swæm' })
         .expect(200);
       expect((await getWord()).user_modified).toBe(false);
 
       await request(server())
-        .patch('/api/en/word-form')
+        .patch('/api/en/word-form?dataset=default')
         .set(auth)
         .send({ id: flagFormId, transcription: 'swam' })
         .expect(200);
@@ -468,7 +496,7 @@ describe('En word add/edit routes (e2e, issue #87)', () => {
 
     it('flags the base entry when a form row is deleted', async () => {
       await resetFlag('swim').expect(200);
-      await request(server()).delete(`/api/en/${flagFormId}`).set(auth).expect(200);
+      await request(server()).delete(`/api/en/${flagFormId}?dataset=default`).set(auth).expect(200);
       expect((await getWord()).user_modified).toBe(true);
     });
   });

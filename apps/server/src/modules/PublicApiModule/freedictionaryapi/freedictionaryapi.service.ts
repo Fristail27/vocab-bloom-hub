@@ -41,7 +41,7 @@ export class FreeDictionaryApiService {
     translations: boolean,
     baseUrl: string,
   ): Promise<FreeDictionaryEntriesResT> {
-    return this.entriesIn(this.datasets.getActive(), language, word, translations, baseUrl);
+    return this.entriesIn(this.datasets.selected(), language, word, translations, baseUrl);
   }
 
   /** The same spelling rules and projection on the connection of a given installed dataset. */
@@ -51,7 +51,7 @@ export class FreeDictionaryApiService {
     word: string,
     translations: boolean,
     baseUrl: string,
-    emptySourceUrl = `${baseUrl}/api/v1/meta`,
+    emptySourceUrl = `${baseUrl}/api/v1/meta?dataset=${encodeURIComponent(dataset.name)}`,
   ): Promise<FreeDictionaryEntriesResT> {
     const dataSource = await this.datasets.reader(dataset);
     const terms = await this.meta.termsOf(dataset);

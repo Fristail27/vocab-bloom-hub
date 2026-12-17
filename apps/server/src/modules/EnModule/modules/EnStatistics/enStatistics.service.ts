@@ -21,7 +21,13 @@ import {
   EnWordFormsE,
   WordLevelE,
 } from '../../../../../types';
-import { currentDataset, scoped, withDatasetScope } from '../../../../core/utils/dataset-scope';
+import { pinnedRecordSchema } from '../../../SchemasModule/dataset-storage';
+import {
+  currentDataset,
+  currentDatasetScope,
+  scoped,
+  withDatasetScope,
+} from '../../../../core/utils/dataset-scope';
 
 import { issueQuery } from './issue-query';
 import { issueInterpretation } from '../../../../../core/constants/statistics';
@@ -137,10 +143,10 @@ export class EnStatisticsService {
     const rows: EnDatasetsStatisticsT['datasets'] = [];
     // One dataset at a time: a fixed number of count queries, no dictionary rows loaded.
     for (const dataset of await this.datasets.installed()) {
-      const { name, title, version, active, is_public } = this.datasets.toT(dataset);
-      const row = { dataset: { name, title, version, active, is_public }, updating: false };
+      const { name, title, version, is_public } = this.datasets.toT(dataset);
+      const row = { dataset: { name, title, version, is_public }, updating: false };
       const before = this.imports.snapshot();
-      const targets = (status: typeof before) => (status.dataset ?? this.datasets.getActive().name) === name;
+      const targets = (status: typeof before) => status.dataset === name;
       try {
         const dataSource = await this.datasets.reader(dataset);
         const totals = await withDatasetScope({ dataset, dataSource }, () => this.getTotals());
@@ -159,6 +165,13 @@ export class EnStatisticsService {
   }
 
   async getStatistics(): Promise<EnStatisticsT> {
+    const scope = currentDatasetScope();
+    // Common totals feed the dictionary header. Field coverage for a typed
+    // dictionary comes from the record stats of its selected entity.
+    const custom =
+      scope?.dataset.own &&
+      scope.dataSource.options.type === 'postgres' &&
+      (await pinnedRecordSchema(scope.dataSource.manager, scope.dataset.id, true));
     const [
       totals,
       generatedWords,
@@ -183,11 +196,13 @@ export class EnStatisticsService {
         .groupBy('w.part_of_speech')
         .orderBy('count', 'DESC')
         .getRawMany<{ part_of_speech: EnPartOfSpeechE; count: string }>(),
-      this.baseWordsQb()
-        .select('w.word_level', 'word_level')
-        .addSelect('COUNT(*)', 'count')
-        .groupBy('w.word_level')
-        .getRawMany<{ word_level: WordLevelE | null; count: string }>(),
+      custom
+        ? []
+        : this.baseWordsQb()
+            .select('w.word_level', 'word_level')
+            .addSelect('COUNT(*)', 'count')
+            .groupBy('w.word_level')
+            .getRawMany<{ word_level: WordLevelE | null; count: string }>(),
     ]);
 
     return {

@@ -1,3 +1,5 @@
+import { SchemaRecords } from '../../../SchemasModule/record-transfer';
+import { Dataset } from '../../../DatasetsModule/entities/dataset.entity';
 import { exportMeaningEmbeddings, importMeaningEmbeddings } from '../../../../core/embeddings/transfer';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ReconciliationStore } from '../EnReconciliation/store';
@@ -259,9 +261,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     return scoped(this.activeEnWordsRep);
   }
 
-  // The dataset the running import writes into (issue #527): the active one
-  // through the application's connection, another one through a connection
-  // on its schema. One import runs at a time, so one field is enough.
+  // ImportStatusService admits one import at a time and its registry owner stays pinned.
   private target: DatasetConnectionT | null = null;
   private readonly importing = new AsyncLocalStorage<EntityManager>();
   private readonly exporting = new AsyncLocalStorage<EntityManager>();
@@ -272,7 +272,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
   private incomingAdapter: { adapter: string; revision: number } | null = null;
   private incomingFiles: DatasetManifestT['files'] = {};
 
-  /** Where the import and the export read and write: the import's target, else the active dataset */
+  /** Where the import and the export read and write: the import target or the explicitly selected dictionary */
   private get db(): EntityManager {
     return (
       this.importing.getStore() ?? this.exporting.getStore() ?? this.target?.manager ?? this.enWordsRep.manager
@@ -298,8 +298,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    * of the dataset, and data given under another license is not relicensed
    * by an import.
    */
-  private assertSameSource(manifest: DatasetManifestT | null, source: DatasetSource): void {
-    const filled = this.target?.dataset;
+  private assertSameSource(manifest: DatasetManifestT | null, source: DatasetSource, filled?: Dataset): void {
     const named = this.sourceOf(manifest, source);
     if (!filled || !named) return;
     if (named !== filled.source) {
@@ -496,7 +495,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         if (!this.provenanceFormat || line.origins.length === 0)
           throw new BadRequestException(ErrorCodes.dataset_invalid);
         assertOrigins(line.origins);
-        const dataset = this.target?.dataset ?? this.datasets?.getActive();
+        const dataset = this.target?.dataset;
         if (dataset) assertCompatibleOrigins(line.origins, dataset.license);
       }
     }
@@ -741,7 +740,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    * the datasets of the instance's own take it (issue #540).
    */
   private assertNothingGenerated(lines: EnWordT[]): void {
-    const dataset = this.target?.dataset ?? this.datasets?.getActive();
+    const dataset = this.target?.dataset;
     if (!dataset || !isHumanAuthoredDataset(dataset)) return;
     const source = dataset.source;
     const generated = lines.find((line) => line.generated);
@@ -1272,7 +1271,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       line.part_of_speech
         ? written.has(wordKeyOf(line.headword, line.part_of_speech))
         : writtenHeadwords.has(line.headword);
-    const dataset = this.target?.dataset ?? this.datasets?.getActive();
+    const dataset = this.target?.dataset;
     for (const line of valid) {
       // History that stays superseded contributes no terms to current words.
       if (dataset && line.contribution && !line.superseded_at && taken(line)) {
@@ -1662,12 +1661,8 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     trigger: ImportTriggerE,
     options?: { update?: boolean; dataset?: string | undefined },
   ): Promise<void> {
-    // a dataset that is not the active one needs a driver with schemas: refused
-    // before the slot is taken, like a bad source
-    if (options?.dataset && this.datasets && options.dataset !== this.datasets.getActive().name) {
-      if (!this.datasets.supported) throw new ConflictException(ErrorCodes.datasets_not_supported);
-    }
-    this.importStatus?.begin(trigger, label, options?.dataset ?? this.datasets?.getActive().name);
+    if (this.datasets && !options?.dataset) throw new BadRequestException(ErrorCodes.dataset_name_invalid);
+    this.importStatus?.begin(trigger, label, options?.dataset);
     const tracked: ImportProgressSink = {
       start: () => progress.start(),
       write: (chunk) => {
@@ -1681,13 +1676,13 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       : undefined;
     let outcome: Parameters<ImportStatusService['end']>[0] = {};
     let preparedPlan: string | undefined;
+    let stage: Awaited<ReturnType<typeof stageDictionary>> | undefined;
     let opened: DatasetSource | undefined;
     let sourceStarted = false;
     try {
-      // the dataset the import names is created on first use — a schema of
-      // its own — and filled through a connection of its own (issue #527)
       const dataset = await this.datasets?.resolveTarget(options?.dataset);
-      this.target = dataset && this.datasets ? await this.datasets.connect(dataset) : null;
+      const draft = dataset && dataset.id == null ? dataset : undefined;
+      this.target = dataset && !draft && this.datasets ? await this.datasets.connect(dataset) : null;
       if (typeof source === 'function') {
         tracked.start();
         sourceStarted = true;
@@ -1698,20 +1693,24 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         incomingManifest?.embeddings &&
         Object.keys(incomingManifest.files).every((name) => name === DATASET_FILE_NAMES.meaningEmbeddings),
       );
+      const schema =
+        dataset && !draft && this.datasets?.supported ? await SchemaRecords.on(this.db, dataset.id) : null;
       const empty =
-        (await this.db.count(EnEntry)) === 0 &&
-        (!this.reconciliation ||
-          ((await this.db.count(EnChange)) === 0 && (await this.db.count(ReconciliationBaseline)) === 0));
+        Boolean(draft) ||
+        (!(schema && (await schema.hasRecords())) &&
+          (await this.db.count(EnEntry)) === 0 &&
+          (!this.reconciliation ||
+            ((await this.db.count(EnChange)) === 0 && (await this.db.count(ReconciliationBaseline)) === 0)));
       this.preparingReconciliation = Boolean(this.reconciliation && dataset && !empty && !vectorsOnly);
       if (this.preparingReconciliation && this.target) {
         const original = this.target;
-        const stage = await stageDictionary(original.manager.connection);
+        stage = await stageDictionary(original.manager.connection, original.dataset.id);
         this.target = {
           ...stage,
           dataset: original.dataset,
           close: async () => {
             try {
-              await stage.close();
+              await stage!.close();
             } finally {
               await original.close();
             }
@@ -1726,6 +1725,8 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         tracked,
         this.preparingReconciliation ? undefined : updateCtx,
         sourceStarted,
+        empty,
+        draft,
       );
       if (this.preparingReconciliation && dataset && this.reconciliation) {
         tracked.write({ stage: EnDictionaryImportPhasesE.preparing_update, percent: 0 });
@@ -1736,15 +1737,16 @@ export class EnImportDictionaryService implements OnModuleDestroy {
             datasetVersion,
             this.incomingComplete,
             this.incomingAdapter,
+            stage?.destination ? { manager: stage.destination, dataset } : undefined,
           )
         ).id;
+        await stage?.publish?.();
       } else {
         outcome = { dataset_version: datasetVersion };
-        if (empty && dataset && this.reconciliation && !vectorsOnly)
-          await this.reconciliation.rememberSource(dataset.name, this.incomingAdapter);
       }
       if (!preparedPlan)
         await this.auditService?.record({
+          dataset: dataset?.name,
           trigger: AuditTriggerE.import,
           action: AuditActionE.import,
           entityType: AuditEntityTypeE.dictionary,
@@ -1808,6 +1810,8 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     progress: ImportProgressSink,
     updateCtx?: UpdateModeContextT,
     sourceStarted = false,
+    empty = false,
+    draft?: Dataset,
   ): Promise<string | undefined> {
     this.incomingComplete =
       manifest?.snapshot?.complete === true &&
@@ -1817,9 +1821,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     this.incomingAdapter = manifest?.snapshot
       ? { adapter: manifest.snapshot.adapter, revision: manifest.snapshot.revision }
       : null;
-    this.assertSameSource(manifest, source);
+    const target = draft ?? this.target?.dataset;
+    this.assertSameSource(manifest, source, target);
     this.provenanceFormat = manifest?.provenance_format === 1;
-    const target = this.target?.dataset ?? this.datasets?.getActive();
     if (manifest?.provenance && target) {
       assertOrigins(manifest.provenance.origins);
       assertCompatibleOrigins(manifest.provenance.origins, target.license);
@@ -1890,35 +1894,61 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         }
       };
       if (vectorsOnly) {
+        if (draft) throw new BadRequestException('embeddings_invalid');
         await saveEmbeddings();
         return undefined;
       }
+      if (draft && source instanceof HuggingFaceDatasetSource) await source.prefetch(progress);
       const saveContent = async () => {
+        const target = this.target?.dataset;
         // meaning → synonym / antonym links are collected across every file and
         // written last, once all the entries they can point at exist
         const pendingLinks: PendingWordLinksT = { synonyms: [], antonyms: [] };
-        await this.saveWords(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.savePhrasalVerbs(source, progress, allLength, plusCount);
-        await this.saveGrammarPatterns(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.savePhrases(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        // the collection files (issue #442) come after every entry file: a
-        // meaning may belong to a phrase, a translation to a meaning of any file
-        await this.saveMeanings(source, progress, allLength, plusCount, pendingLinks, updateCtx);
-        await this.saveMeaningTranslations(source, progress, allLength, plusCount, updateCtx);
-        await this.saveShortTranslations(source, progress, allLength, plusCount, updateCtx);
-        await this.db.transaction((em) => replaceAlternatives(em, this.pendingAlternatives, true));
-        // after every entry is in: what the import just brought in has taken
-        // the place of the edits it superseded, the history of the copy is added
+        const schema = target && this.datasets?.supported ? await SchemaRecords.on(this.db, target.id) : null;
+        const hasRecords = Boolean(manifest?.files[DATASET_FILE_NAMES.schemaRecords]);
+        if (Boolean(schema) !== hasRecords) throw new BadRequestException('dataset_schema_incompatible');
+        if (schema) {
+          const schemaFiles: readonly string[] = [
+            DATASET_FILE_NAMES.schemaRecords,
+            DATASET_FILE_NAMES.changes,
+            DATASET_FILE_NAMES.synchronization,
+            DATASET_FILE_NAMES.meaningEmbeddings,
+          ];
+          if (Object.keys(manifest!.files).some((name) => !schemaFiles.includes(name)))
+            throw new BadRequestException('dataset_schema_incompatible');
+          const file = await source.acquireFile(DATASET_FILE_NAMES.schemaRecords, progress);
+          if (!file.path) throw new BadRequestException('dataset_schema_invalid');
+          try {
+            await schema.importFile(file.path, target!.license, (word, part) =>
+              this.written?.add(wordKeyOf(word, part ?? '')),
+            );
+          } finally {
+            if (file.temporary) await unlink(file.path).catch(() => undefined);
+          }
+        } else {
+          await this.saveWords(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.savePhrasalVerbs(source, progress, allLength, plusCount);
+          await this.saveGrammarPatterns(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.savePhrases(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          // the collection files (issue #442) come after every entry file: a
+          // meaning may belong to a phrase, a translation to a meaning of any file
+          await this.saveMeanings(source, progress, allLength, plusCount, pendingLinks, updateCtx);
+          await this.saveMeaningTranslations(source, progress, allLength, plusCount, updateCtx);
+          await this.saveShortTranslations(source, progress, allLength, plusCount, updateCtx);
+          await this.db.transaction((em) => replaceAlternatives(em, this.pendingAlternatives, true));
+          // after every entry is in: what the import just brought in has taken
+          // the place of the edits it superseded, the history of the copy is added
+          await this.linkPendingWords(
+            progress,
+            pendingLinks,
+            allLength,
+            () => count,
+            (n) => {
+              count += n;
+            },
+          );
+        }
         await this.saveChanges(source, progress, allLength, plusCount);
-        await this.linkPendingWords(
-          progress,
-          pendingLinks,
-          allLength,
-          () => count,
-          (n) => {
-            count += n;
-          },
-        );
         if (manifest?.files[DATASET_FILE_NAMES.synchronization]) {
           const archive = await source.acquireFile(DATASET_FILE_NAMES.synchronization, progress);
           if (!archive.path) throw new BadRequestException('reconciliation_archive_missing');
@@ -1930,9 +1960,54 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         }
         await saveEmbeddings();
       };
-      // With derived data attached, content and vectors become visible together.
-      if (manifest?.embeddings) await this.db.transaction((em) => this.importing.run(em, saveContent));
-      else await saveContent();
+      const datasets = this.datasets;
+      if (target && datasets && !this.preparingReconciliation) {
+        const write = (filled: Dataset, em: EntityManager) =>
+          this.importing.run(em, async () => {
+            if (em.connection.options.type === 'postgres')
+              await em.findOneOrFail(Dataset, {
+                where: { id: filled.id },
+                lock: { mode: 'pessimistic_write' },
+              });
+            if (empty && this.reconciliation && em.connection.options.type === 'postgres') {
+              await em.query('SELECT pg_advisory_xact_lock(691, $1)', [filled.id]);
+              // An editor could have written the first word after importFrom inspected the target.
+              if (
+                (await (await SchemaRecords.on(em, filled.id))?.hasRecords()) ||
+                (await em.exists(EnEntry)) ||
+                (await em.exists(EnChange)) ||
+                (await em.exists(ReconciliationBaseline))
+              )
+                throw new ConflictException(ErrorCodes.datasets_busy);
+            }
+            await saveContent();
+            const updated = await datasets.recordImport(
+              filled.name,
+              {
+                version: this.provenanceFormat ? (datasetVersion ?? null) : datasetVersion,
+                provenance: manifest?.provenance,
+              },
+              em,
+            );
+            if (empty)
+              await this.reconciliation?.rememberSource(updated.name, this.incomingAdapter, {
+                dataset: updated,
+                manager: em,
+              });
+            return updated;
+          });
+        if (draft) {
+          await datasets.install(draft.name, (installed, manager) => {
+            this.target = { dataset: installed, manager, close: async () => undefined };
+            return write(installed, manager);
+          });
+        } else {
+          const saved = await this.db.transaction((em) => write(target, em));
+          datasets.reconciliationCommitted(saved);
+        }
+      } else if (manifest?.embeddings) {
+        await this.db.transaction((em) => this.importing.run(em, saveContent));
+      } else await saveContent();
     } catch (error) {
       this.metrics?.transferFinished('import', 'failure');
       throw error;
@@ -1940,22 +2015,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       this.pendingAlternatives.clear();
     }
 
-    // What the import left on the dataset it filled (issue #527): the
-    // version — before the last chunk, so a client that reads the registry
-    // on it finds it
-    const filled = this.target?.dataset;
-    if (filled && this.datasets && !this.preparingReconciliation) {
-      await this.datasets.recordImport(filled.name, {
-        version: this.provenanceFormat ? (datasetVersion ?? null) : datasetVersion,
-        provenance: manifest?.provenance,
-      });
-    }
-
-    const intoActive = !filled || !this.datasets || filled.name === this.datasets.getActive().name;
-    if (datasetVersion && intoActive && !this.preparingReconciliation) {
-      // Remember which dataset version the served dictionary now holds (the
-      // registry keeps it for every dataset); a failure here must not fail
-      // an already completed import
+    if (datasetVersion && !this.datasets && !this.preparingReconciliation) {
       await this.settingsService.upsert(DATASET_VERSION_SETTINGS_FIELD, datasetVersion).catch((error) => {
         this.logger.warn(
           `Failed to store the imported dataset version: ${error instanceof Error ? error.message : String(error)}`,
@@ -2179,7 +2239,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     if (!this.datasets || !manager.connection.hasMetadata(ReconciliationRevision))
       return this.writeExport(res, options);
     const scope = currentDatasetScope();
-    const dataset = scope ? await this.datasets.find(scope.dataset.name) : this.datasets.getActive();
+    const dataset = scope ? await this.datasets.find(scope.dataset.name) : this.datasets.selected();
     await manager.transaction(
       manager.connection.options.type === 'postgres' ? 'REPEATABLE READ' : 'SERIALIZABLE',
       async (em) => {
@@ -2212,8 +2272,9 @@ export class EnImportDictionaryService implements OnModuleDestroy {
     const zipPath = path.join(tmpDir, `${exportId}.zip`);
 
     const startedAt = Date.now();
-    const keys = options.embeddingsOnly ? [] : await this.loadExportKeys();
-    const stages = options.embeddingsOnly ? [] : this.exportStages(runDir, keys, options);
+    const schema = this.exporting.getStore() ? await SchemaRecords.on(this.db) : null;
+    const keys = options.embeddingsOnly || schema ? [] : await this.loadExportKeys();
+    const stages = options.embeddingsOnly || schema ? [] : this.exportStages(runDir, keys, options);
     // every stage walks its entries once; the total is what the progress counts
     const total = stages.reduce((sum, stage) => sum + stage.keys.length, 0);
     this.logger.log(`Dictionary export ${exportId} started: ${keys.length} base records to export`);
@@ -2229,6 +2290,10 @@ export class EnImportDictionaryService implements OnModuleDestroy {
 
     try {
       const files: DatasetManifestT['files'] = {};
+      if (schema && !options.embeddingsOnly)
+        files[DATASET_FILE_NAMES.schemaRecords] = {
+          lines: await schema.exportFile(path.join(runDir, DATASET_FILE_NAMES.schemaRecords)),
+        };
       for (const stage of stages) {
         const stageStartedAt = Date.now();
         const written = await this.exportEntities(stage, total, () => processed, addProcessed, emit);
@@ -2249,7 +2314,11 @@ export class EnImportDictionaryService implements OnModuleDestroy {
       // build that exports it; a dataset of another source keeps its own
       // the dataset the request works on (issue #540): the active one, or the one the admin UI names
       const scope = currentDatasetScope();
-      const exported = scope ? await this.datasets?.find(scope.dataset.name) : this.datasets?.getActive();
+      const exporting = this.exporting.getStore();
+      const exported =
+        exporting && this.datasets
+          ? await exporting.findOneByOrFail(Dataset, { id: scope?.dataset.id ?? this.datasets.selected().id })
+          : this.datasets?.selected();
       const isProjects = !exported || exported.source === OWN_DATASET_SOURCE;
       // what was changed or added on this instance (issue #531): the copy
       // differs from its source by these entries, and says so — in the
@@ -2331,7 +2400,12 @@ export class EnImportDictionaryService implements OnModuleDestroy {
 
       const timeout = setTimeout(() => this.cleanupExport(exportId), EXPORT_TTL_MS);
       timeout.unref();
-      this.pendingExports.set(exportId, { filePath: zipPath, createdAt: Date.now(), timeout });
+      this.pendingExports.set(exportId, {
+        datasetId: currentDatasetScope()?.dataset.id,
+        filePath: zipPath,
+        createdAt: Date.now(),
+        timeout,
+      });
 
       this.logger.log(
         `Dictionary export ${exportId} completed: ${processed} records in ${Date.now() - startedAt}ms, archive registered for ${EXPORT_TTL_MS / 1000}s`,
@@ -2354,6 +2428,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
         unlink(path.join(runDir, DATASET_FORMAT_FILE_NAME)),
         unlink(licensePath),
         unlink(path.join(runDir, DATASET_FILE_NAMES.changes)),
+        unlink(path.join(runDir, DATASET_FILE_NAMES.schemaRecords)),
         unlink(path.join(runDir, DATASET_FILE_NAMES.synchronization)),
         unlink(path.join(runDir, DATASET_FILE_NAMES.meaningEmbeddings)),
       ]);
@@ -2444,7 +2519,7 @@ export class EnImportDictionaryService implements OnModuleDestroy {
    */
   async streamExportFile(exportId: string, res: Response): Promise<void> {
     const entry = this.pendingExports.get(exportId);
-    if (!entry || !existsSync(entry.filePath)) {
+    if (!entry || entry.datasetId !== currentDatasetScope()?.dataset.id || !existsSync(entry.filePath)) {
       this.logger.warn(`Download requested for missing or expired export ${exportId}`);
       throw new NotFoundException(ErrorCodes.internal_server_error);
     }

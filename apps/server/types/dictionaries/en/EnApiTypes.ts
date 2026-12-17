@@ -1,7 +1,7 @@
 import type { DatasetT } from '../../datasets';
 import { ErrorResT } from '../../errors';
 import { EnAreaVariantsE, EnPartOfSpeechE, EnWordT } from '.';
-import type { PublicSearchWordV1T, PublicWordV1T } from '../../public/v1';
+import type { PublicSearchSchemaV1T, PublicSearchWordV1T, PublicWordV1T } from '../../public/v1';
 import type { AvailableTranslationLanguagesE, CategoryE, LanguageRegisterE, WordLevelE } from '../index';
 import { AddWordReqDTO } from '../../../src/modules/EnModule/dto/AddWordReq.dto';
 import { CheckWordQueryDTO } from '../../../src/modules/EnModule/dto/CheckWordQuery.dto';
@@ -37,9 +37,15 @@ export type SearchResT = PublicSearchWordV1T[] | ErrorResT;
 // similarity tier (Postgres only, issue #278); each item then carries `similarity`.
 // `short_term`: the term is shorter than 3 characters and only the exact and
 // prefix tiers ran (issue #292)
-export type SearchItemsT = { items: PublicSearchWordV1T[]; fuzzy: boolean; short_term: boolean };
+export type SearchItemsT = {
+  search_schema?: PublicSearchSchemaV1T;
+  items: PublicSearchWordV1T[];
+  fuzzy: boolean;
+  short_term: boolean;
+};
 export type SearchDetailedReqT = SearchDetailedReqDTO;
 export type SearchDetailedItemsT = {
+  search_schema?: PublicSearchSchemaV1T;
   items: PublicWordV1T[];
   page: number;
   limit: number;
@@ -328,7 +334,7 @@ export type GetEnStatisticsResT = EnStatisticsT | ErrorResT;
 
 /** Per-dataset counts, never a count of unique words across dictionaries. */
 export type EnDatasetStatisticsT = {
-  dataset: Pick<DatasetT, 'name' | 'title' | 'version' | 'active' | 'is_public'>;
+  dataset: Pick<DatasetT, 'name' | 'title' | 'version' | 'is_public'>;
   /** An import overlapped this read; figures may be intermediate. */
   updating: boolean;
 } & ({ totals: EnStatisticsT['totals']; error: null } | { totals: null; error: 'statistics_unavailable' });

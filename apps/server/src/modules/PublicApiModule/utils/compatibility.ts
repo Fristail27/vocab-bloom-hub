@@ -3,6 +3,7 @@ import { EnPartOfSpeechE } from '../../../../types';
 import type { DictionaryApiLicenseT } from '../../../../types/public/dictionaryapi';
 
 export const COMPATIBILITY_POS: Record<EnPartOfSpeechE, string> = {
+  unclassified: 'unclassified',
   noun: 'noun',
   verb: 'verb',
   modal_verb: 'verb',

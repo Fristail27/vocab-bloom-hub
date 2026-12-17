@@ -31,9 +31,9 @@ class Kind(Enum):
 
 
 class CreateSuggestionV1ReqDTO(BaseModel):
-    dataset: str | None = Field(
-        None,
-        description="Installed, publicly open dataset containing the headword and all supplied IDs. Omit to use the active dataset.",
+    dataset: str = Field(
+        ...,
+        description="Installed, publicly open dataset containing the headword and all supplied IDs.",
         max_length=40,
         pattern="^(default|[a-z][a-z0-9_]{1,39})$",
     )
@@ -69,7 +69,58 @@ class WordsBatchV1ReqDTO(BaseModel):
     )
 
 
+class Scope(Enum):
+    word = "word"
+    form = "form"
+
+
+class Type(Enum):
+    text = "text"
+    integer = "integer"
+    number = "number"
+    boolean = "boolean"
+    choice = "choice"
+
+
+class Option(BaseModel):
+    id: str
+    label: str
+
+
+class PublicSearchFieldV1T(BaseModel):
+    entity: str
+    scope: Scope
+    filterable: bool
+    id: str
+    label: str
+    type: Type
+    options: list[Option] | None = None
+
+
+class PublicSearchSchemaV1T(BaseModel):
+    id: int | None = Field(...)
+    revision: int | None = Field(...)
+    fields: list[PublicSearchFieldV1T]
+
+
+class Form(BaseModel):
+    id: int
+    word: str
+    fields: dict[str, Any]
+
+
+class PublicSearchMatchV1T(BaseModel):
+    """
+    Values use stable field IDs and choice IDs from the search metadata.
+    """
+
+    entity: str
+    fields: dict[str, Any]
+    form: Form | None = None
+
+
 class PublicSearchV1MetaT(BaseModel):
+    search_schema: PublicSearchSchemaV1T | None = None
     dataset: str | None = Field(None, description="Present only for an explicitly selected dataset.")
     count: int
     fuzzy: bool
@@ -85,7 +136,7 @@ class LicenseRelation(Enum):
     any = "any"
 
 
-class Scope(Enum):
+class Scope1(Enum):
     """
     Dataset means that distribution between individual words is unknown.
     """
@@ -157,6 +208,7 @@ class WordLicenseT(BaseModel):
 
 
 class EnPartOfSpeechE(Enum):
+    unclassified = "unclassified"
     noun = "noun"
     verb = "verb"
     modal_verb = "modal_verb"
@@ -176,6 +228,7 @@ class EnPartOfSpeechE(Enum):
 
 
 class EnWordFormsE(Enum):
+    inflected_form = "inflected_form"
     base_form = "base_form"
     plural_form = "plural_form"
     possessive_singular_form = "possessive_singular_form"
@@ -229,7 +282,7 @@ class LanguageRegisterE(Enum):
     slang = "slang"
 
 
-class Type(Enum):
+class Type1(Enum):
     ipa = "ipa"
     enpr = "enpr"
 
@@ -260,6 +313,7 @@ class EnPhrasalObjectPatternE(Enum):
 
 
 class PublicSearchDetailedV1MetaT(BaseModel):
+    search_schema: PublicSearchSchemaV1T | None = None
     dataset: str | None = Field(None, description="Present only for an explicitly selected dataset.")
     page: int
     limit: int
@@ -364,6 +418,50 @@ class PublicHeadwordHistoryV1MetaT(BaseModel):
     word: str
     count: int
     variants: list[str] | None = None
+
+
+class Type2(Enum):
+    text = "text"
+    integer = "integer"
+    number = "number"
+    boolean = "boolean"
+    choice = "choice"
+    object = "object"
+    relation = "relation"
+
+
+class PublicSchemaFieldV1T(BaseModel):
+    """
+    Public descriptors use stable IDs from the dataset's immutable revision.
+    """
+
+    id: str
+    label: str
+    type: Type2
+    many: bool
+    options: list[Option] | None = None
+    fields: list[PublicSchemaFieldV1T] | None = None
+    target: str | None = None
+
+
+class PublicWordSchemaEntityV1T(BaseModel):
+    id: str
+    label: str
+    headword_field: str
+    form_field: str | None = None
+    fields: list[PublicSchemaFieldV1T]
+
+
+class PublicWordSchemaV1T(BaseModel):
+    template: str | None = Field(
+        None, description="Catalog key when the dataset uses a built-in schema directly."
+    )
+    id: int | None = Field(
+        ..., description="SQLite's built-in development dictionary has no pinned revision."
+    )
+    revision: int | None = Field(...)
+    name: str
+    entities: list[PublicWordSchemaEntityV1T]
 
 
 class PublicWordDatasetsV1MetaT(BaseModel):
@@ -484,13 +582,18 @@ class Source(BaseModel):
     license: DictionaryApiLicenseT
 
 
+class Type3(Enum):
+    ipa = "ipa"
+    enpr = "enpr"
+
+
 class Pronunciation(BaseModel):
-    type: Type
+    type: Type3
     text: str
     tags: list[str]
 
 
-class Form(BaseModel):
+class Form1(BaseModel):
     word: str
     tags: list[str]
 
@@ -560,6 +663,10 @@ class Meta4(BaseModel):
 
 class Data4(BaseModel):
     enabled: bool
+    dataset: str | None = Field(None, description="Present when the caller supplied a dataset.")
+    available: bool | None = None
+    reason: str | None = None
+    profile_id: str | None = None
 
 
 class PublicSemanticStatusV1ResT(BaseModel):
@@ -578,7 +685,7 @@ class OriginT(BaseModel):
     )
     attribution: str
     notices: list[str]
-    scope: Scope = Field(
+    scope: Scope1 = Field(
         ..., description="Dataset means that distribution between individual words is unknown."
     )
     method: Method
@@ -599,7 +706,7 @@ class PronunciationT(BaseModel):
     audio: list[PronunciationAudioT] | None = Field(
         None, description="Recordings carry their own terms, independent of the word's text."
     )
-    type: Type
+    type: Type1
     text: str | None = Field(...)
     area_variant: EnAreaVariantsE
     sort_order: int
@@ -734,7 +841,6 @@ class PublicDatasetTermsV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -743,6 +849,46 @@ class PublicDatasetTermsV1T(BaseModel):
     attribution_url: str | None = Field(...)
     notice: str
     license_text: str
+
+
+class PublicSchemaEntryV1T(BaseModel):
+    word: str
+    entity: str | None = Field(
+        ..., description="Null for a lexical entry without a corresponding schema record."
+    )
+    values: dict[str, Any] = Field(
+        ..., description="Typed values keyed by field ID, recursively for objects and ordered lists."
+    )
+    origins: list[OriginT] | None = None
+    contributions: list[OriginT] | None = None
+    licenses: list[WordLicenseT] | None = None
+    word_id: int
+    part_of_speech: EnPartOfSpeechE
+    source: str | None = None
+    modified: bool | None = None
+
+
+class PublicWordFieldsMetaV1T(BaseModel):
+    variants: list[str]
+    schema_: PublicWordSchemaV1T = Field(..., alias="schema")
+    origins: list[OriginT] | None = None
+    licenses: list[WordLicenseT] | None = None
+    description: str | None = None
+    dataset: str
+    title: str | None = None
+    source: str
+    dataset_version: str | None = Field(...)
+    license: str
+    license_url: str
+    attribution: str
+    attribution_url: str | None = Field(...)
+    notice: str
+    license_text: str
+
+
+class PublicWordFieldsV1ResT(BaseModel):
+    data: list[PublicSchemaEntryV1T]
+    meta: PublicWordFieldsMetaV1T
 
 
 class PublicHeadwordTranslationsV1T(BaseModel):
@@ -792,7 +938,6 @@ class Data1(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -839,7 +984,6 @@ class Data3(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -881,7 +1025,7 @@ class FreeDictionaryEntryT(BaseModel):
     language: FreeDictionaryLanguageT
     partOfSpeech: str
     pronunciations: list[Pronunciation]
-    forms: list[Form]
+    forms: list[Form1]
     senses: list[FreeDictionarySenseT]
     synonyms: list[str]
     antonyms: list[str]
@@ -911,7 +1055,6 @@ class PublicSearchDatasetUnavailableV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -952,6 +1095,7 @@ class Meta5(BaseModel):
 
 
 class PublicSearchWordV1T(BaseModel):
+    schema_match: PublicSearchMatchV1T | None = None
     alternatives: list[str] | None = Field(
         None, description="Alternative spellings of this headword, shared by all its parts of speech."
     )
@@ -1068,7 +1212,6 @@ class Data2(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1123,6 +1266,7 @@ class PublicWordV1T(BaseModel):
     meanings: list[PublicWordV1MeaningT]
     short_translations: list[PublicWordV1ShortTranslationT]
     phrasal_variants: list[str] | None = None
+    schema_match: PublicSearchMatchV1T | None = None
     alternatives: list[str] | None = Field(
         None, description="Alternative spellings of this headword, shared by all its parts of speech."
     )
@@ -1181,7 +1325,6 @@ class PublicWordDatasetV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1225,7 +1368,6 @@ class Data(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1252,7 +1394,6 @@ class Datum(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1280,7 +1421,6 @@ class PublicSearchDatasetResultV1T(BaseModel):
     description: str | None = None
     dataset: str
     title: str | None = None
-    active: bool
     source: str
     dataset_version: str | None = Field(...)
     license: str
@@ -1301,4 +1441,5 @@ class PublicSearchDetailedV1ResT(BaseModel):
     meta: PublicSearchDetailedV1MetaT
 
 
+PublicSchemaFieldV1T.model_rebuild()
 FreeDictionarySenseT.model_rebuild()

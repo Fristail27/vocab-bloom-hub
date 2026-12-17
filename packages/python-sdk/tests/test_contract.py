@@ -28,6 +28,7 @@ METHOD_BY_OPERATION = {
     "PublicWordsController_antonyms": "antonyms",
     "PublicWordsController_history": "history",
     "PublicWordDatasetsController_byHeadword": "word_datasets",
+    "PublicWordDatasetsController_fields": "word_fields",
     "PublicWordDatasetsController_history": "dataset_history",
     "PublicDictionaryController_random": "random",
     "PublicDictionaryController_meta": "meta",

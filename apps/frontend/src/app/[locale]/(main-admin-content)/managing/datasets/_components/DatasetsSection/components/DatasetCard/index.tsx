@@ -18,7 +18,7 @@ import { DatasetCatalogEntryT } from 'server/core/constants/dataset_catalog';
 import { findStandardLicense } from 'server/core/constants/data_licenses';
 import { DEFAULT_DATASET_NAME } from 'server/core/constants/datasets';
 import { DatasetT, DatasetUpdateT } from 'server/types';
-import { formatCount, formatMegabytes } from '../../utils';
+import { formatCount, formatDatasetTime, formatMegabytes } from '../../utils';
 import styles from './styles.module.scss';
 
 const { Paragraph, Text } = Typography;
@@ -27,7 +27,6 @@ const { Paragraph, Text } = Typography;
 export type DatasetActionsT = {
   fork?: (dataset: DatasetT) => void;
   visibility: (dataset: DatasetT) => void;
-  activate: (dataset: DatasetT) => void;
   edit: (dataset: DatasetT) => void;
   import: (dataset: DatasetT) => void;
   export: (dataset: DatasetT) => void;
@@ -44,9 +43,9 @@ type DatasetCardP = {
   dataset?: DatasetT | undefined;
   /** What its source has published (issue #530) */
   update?: DatasetUpdateT | undefined;
-  /** false on SQLite: nothing is installed, activated or deleted */
+  /** false on SQLite: only the project dictionary can be imported */
   supported: boolean;
-  /** The action under way, as the page names it: `activate <name>`, `delete <name>` */
+  /** The action under way, as the page names it: `visibility <name>`, `delete <name>` */
   busy: string | null;
   actions: DatasetActionsT;
   onApplied?: () => void;
@@ -69,12 +68,12 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
 }) => {
   const locale = useLocale();
   const t = useTranslations('datasets');
+  const schemaText = useTranslations('schema_editor');
   const p = useTranslations('provenance');
 
   const name = dataset?.name ?? entry?.name ?? '';
   const title = dataset?.title ?? entry?.title ?? name;
   const installed = dataset?.installed ?? false;
-  const active = dataset?.active ?? false;
   const own = dataset?.own ?? false;
   const fromSource = entry?.install.kind === 'convert';
   const license = entry
@@ -135,7 +134,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
               {update.latest ?? t('source_unknown')}
               {update.checked_at && (
                 <Text type="secondary" className={styles.checked}>
-                  {t('source_checked', { date: new Date(update.checked_at).toLocaleString(locale) })}
+                  {t('source_checked', { date: formatDatasetTime(update.checked_at, locale) })}
                 </Text>
               )}
             </dd>
@@ -144,7 +143,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
         {own && dataset?.created_at && (
           <>
             <dt>{t('label_created')}</dt>
-            <dd>{new Date(dataset.created_at).toLocaleString(locale)}</dd>
+            <dd>{formatDatasetTime(dataset.created_at, locale)}</dd>
           </>
         )}
       </dl>
@@ -168,7 +167,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
 
   return (
     <Card
-      className={`${styles.card} ${active ? styles.active : ''}`}
+      className={styles.card}
       classNames={{ header: styles.cardHeader, title: styles.cardTitle, body: styles.cardBody }}
       data-testid={`dataset-${name}`}
       title={
@@ -186,13 +185,12 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
           </div>
           <div className={styles.tags}>
             {own && <Tag color="purple">{t('status_own')}</Tag>}
-            {active && <Tag color="green">{t('status_active')}</Tag>}
             {installed && (
               <Tag color={dataset?.is_public ? 'cyan' : 'default'}>
                 {t(dataset?.is_public ? 'status_public' : 'status_closed')}
               </Tag>
             )}
-            {installed && !active && <Tag color="blue">{t('status_installed')}</Tag>}
+            {installed && <Tag color="blue">{t('status_installed')}</Tag>}
             {!installed && <Tag>{t('status_not_installed')}</Tag>}
           </div>
         </div>
@@ -212,6 +210,15 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
           </Paragraph>
         ))}
       <dl className={styles.summary}>
+        {dataset?.schema && (
+          <div>
+            <dt>{t('schema_label')}</dt>
+            <dd>
+              {dataset.schema.name} · {schemaText('revision', { revision: dataset.schema.revision })}
+            </dd>
+          </div>
+        )}
+
         <div className={styles.license}>
           <dt>{t('label_license')}</dt>
           <dd data-testid={`dataset-license-${name}`}>
@@ -234,9 +241,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
             </div>
             <div>
               <dt>{t('label_imported')}</dt>
-              <dd>
-                {dataset?.imported_at ? new Date(dataset.imported_at).toLocaleString(locale) : t('never')}
-              </dd>
+              <dd>{dataset?.imported_at ? formatDatasetTime(dataset.imported_at, locale) : t('never')}</dd>
             </div>
           </>
         )}
@@ -269,13 +274,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
 
       {installed && (
         <Paragraph type="secondary">
-          {t(
-            active
-              ? 'visibility_active_hint'
-              : dataset?.is_public
-                ? 'visibility_hint'
-                : 'visibility_closed_hint',
-          )}
+          {t(dataset?.is_public ? 'visibility_hint' : 'visibility_closed_hint')}
         </Paragraph>
       )}
       <div className={styles.actions}>
@@ -285,11 +284,11 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
             description={t('visibility_hint')}
             okText={t(dataset.is_public ? 'visibility_close' : 'visibility_open')}
             cancelText={t('cancel')}
-            disabled={!supported || active || !!busy}
+            disabled={!supported || !!busy}
             onConfirm={() => actions.visibility(dataset)}
           >
             <Button
-              disabled={!supported || active || !!busy}
+              disabled={!supported || !!busy}
               loading={busy === `visibility ${name}`}
               data-testid={`dataset-visibility-${name}`}
             >
@@ -305,18 +304,6 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
             {p('fork_button')}
           </Button>
         )}
-        {supported && installed && !active && dataset?.is_public && (
-          <Popconfirm
-            title={t('activate_confirm', { name: title })}
-            okText={t('activate')}
-            cancelText={t('cancel')}
-            onConfirm={() => actions.activate(dataset)}
-          >
-            <Button type="primary" loading={busy === `activate ${name}`}>
-              {t('activate')}
-            </Button>
-          </Popconfirm>
-        )}
         {installed && dataset && (
           <Button
             icon={<EditOutlined aria-hidden />}
@@ -331,7 +318,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
             {t(installed ? 'update' : 'how_to_install')}
           </Button>
         ) : (
-          installed &&
+          (installed || name === DEFAULT_DATASET_NAME) &&
           dataset && (
             <Button
               icon={<UploadOutlined aria-hidden />}
@@ -360,7 +347,7 @@ export const DatasetCard: React.FC<DatasetCardP> = ({
             {t('own_edit')}
           </Button>
         )}
-        {supported && installed && !active && dataset && name !== DEFAULT_DATASET_NAME && (
+        {supported && installed && dataset && (
           <Popconfirm
             title={t('delete_confirm', { name: title })}
             okText={t('delete')}

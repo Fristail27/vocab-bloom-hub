@@ -23,39 +23,43 @@ const takeDatasetParam = (req: Request): string | null => {
   const path = req.url.slice(0, mark);
   const params = new URLSearchParams(req.url.slice(mark + 1));
   if (!params.has(DATASET_QUERY_PARAM)) return null;
-  const named = params.get(DATASET_QUERY_PARAM) ?? '';
+  const names = params.getAll(DATASET_QUERY_PARAM);
+  const named = names.length === 1 ? names[0] : '';
   params.delete(DATASET_QUERY_PARAM);
   const rest = params.toString();
   req.url = rest ? `${path}?${rest}` : path;
   return named;
 };
 
-/**
- * The dataset an admin request of the dictionary works on (issue #540):
- * `?dataset=<name>` on a route of `/api/en/*`, the active dataset without
- * it. A dataset that is not the active one is reached through the
- * connection DatasetsService keeps on its schema, and the request runs
- * inside a scope that carries it — the edit services take their
- * repositories from the scope. Runs after the switch gate: a switch of the
- * active dataset never happens between the choice of the connection and
- * its use. A request without the admin's token is left to the guard of its
- * route, which refuses it before anything is looked up.
- */
+/** Pin an explicitly selected dictionary after authenticating the administrator. */
 export const datasetScopeMiddleware =
   (datasets: DatasetsService) =>
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    if (!isDatasetScopedPath(requestPath(req))) return next();
+    const path = requestPath(req).replace(/\/+$/, '').toLowerCase();
+    if (req.method === 'OPTIONS') return next();
+    const singlePublic =
+      /^\/api\/v1\/(meta|random|words(?:\/[^/]+(?:\/(?!datasets(?:\/|$))[^/]+)?)?)$/.test(path) ||
+      /^\/api\/compat\/[^/]+\/v\d+\/(languages|entries\/[^/]+\/[^/]+)$/.test(path);
+    if (!singlePublic && !isDatasetScopedPath(path)) return next();
+    if (!singlePublic && !(await isAdminRequest(req))) return next();
     const named = takeDatasetParam(req);
-    if (named === null || named === '' || !(await isAdminRequest(req))) return next();
-    if (!DATASET_TARGET_PATTERN.test(named))
+    const writing = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    const writesDictionary =
+      writing &&
+      !path.startsWith('/api/en/reviews/') &&
+      path !== '/api/en/changes/forget-author' &&
+      !path.startsWith('/api/en/suggestions/');
+
+    if (!named || !DATASET_TARGET_PATTERN.test(named))
       return next(new BadRequestException(ErrorCodes.dataset_name_invalid));
 
     try {
-      const dataset = await datasets.find(named);
-      if (dataset.name === datasets.getActive().name) return next();
+      const dataset = singlePublic ? (await datasets.selectPublic([named]))[0] : await datasets.find(named);
+      const englishReport = /^\/api\/en\/(statistics\/(issues|translations)|reviews)(\/|$)/.test(path);
+      if (!singlePublic && (writesDictionary || englishReport)) await datasets.requireEnglishStorage(dataset);
       const dataSource = await datasets.reader(dataset);
-      // an edit of a dataset that is not served changes what the reads of every dataset answer
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (singlePublic) res.setHeader('X-Dataset', dataset.name);
+      if (!singlePublic && writing) {
         res.once('finish', () => {
           if (res.statusCode < 400) datasets.contentChanged(dataset);
         });

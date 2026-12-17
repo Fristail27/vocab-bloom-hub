@@ -15,7 +15,7 @@ export const API_VERSION_HEADER = 'X-API-Version';
 
 // Everything that is not the public prefix is the admin surface: the
 // dictionary editing routes, the settings store and the login
-export const ADMIN_API_PREFIXES = ['/api/en', '/api/settings', '/api/auth'];
+export const ADMIN_API_PREFIXES = ['/api/en', '/api/settings', '/api/auth', '/api/schemas'];
 
 export type RateLimitT = { limit: number; ttl: number };
 

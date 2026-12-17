@@ -79,6 +79,10 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
 
   const rateLimit = process.env.PUBLIC_API_RATE_LIMIT;
 
+  const reader = async (name: string) => {
+    const datasets = app.get(DatasetsService);
+    return datasets.reader(await datasets.find(name));
+  };
   beforeAll(async () => {
     process.env.PUBLIC_API_RATE_LIMIT = '100000/60';
     const username = process.env.ADMIN_USERNAME as string;
@@ -91,7 +95,8 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
-    dataSource = app.get(DataSource);
+    await app.get(DatasetsService).install('default');
+    dataSource = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
 
     const held = (await list()).datasets.filter((dataset) => [MINE, HOUSE, EMPTY].includes(dataset.name));
     if (held.length) {
@@ -108,10 +113,8 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     if (rateLimit === undefined) delete process.env.PUBLIC_API_RATE_LIMIT;
     else process.env.PUBLIC_API_RATE_LIMIT = rateLimit;
     if (!owned) return;
-    await request(server()).post('/api/en/datasets/default/activate').set(auth);
     for (const name of [MINE, HOUSE, EMPTY]) {
       await request(server()).delete(`/api/en/datasets/${name}`).set(auth);
-      await dataSource.query(`DROP SCHEMA IF EXISTS "ds_${name}" CASCADE`);
     }
     await app.close();
   });
@@ -137,7 +140,6 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
         source: MINE,
         license: 'CC-BY-SA-4.0',
         license_text: null,
-        active: false,
       }),
     );
 
@@ -153,13 +155,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       ]),
     );
 
-    const tables = (await dataSource.query(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY 1`,
-      [`ds_${MINE}`],
-    )) as Array<{ table_name: string }>;
-    expect(tables.map((row) => row.table_name)).toEqual(
-      expect.arrayContaining(['en_entries', 'en_words', 'en_changes', 'suggestions', 'dataset_migrations']),
-    );
+    expect(await (await reader(MINE)).query('SELECT * FROM en_words')).toEqual([]);
 
     // twice is refused; a name of the catalog is not taken
     const again = await request(server())
@@ -184,9 +180,11 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       .set(auth)
       .send({ is_public: true })
       .expect(200);
-    await dataSource.query(`INSERT INTO "ds_${MINE}"."en_entries" ("word") VALUES ($1)`, [HEADWORD]);
-    await dataSource.query(
-      `INSERT INTO "ds_${MINE}"."en_words" ("word", "part_of_speech", "form_of_word", "description", "generated")
+    await (await reader(MINE)).query(`INSERT INTO "en_entries" ("word") VALUES ($1)`, [HEADWORD]);
+    await (
+      await reader(MINE)
+    ).query(
+      `INSERT INTO "en_words" ("word", "part_of_speech", "form_of_word", "description", "generated")
        VALUES ($1, 'noun', 'base_form', 'a word of the owner', false)`,
       [HEADWORD],
     );
@@ -196,7 +194,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     expect(group).toEqual(
       expect.objectContaining({
         title: 'My words',
-        active: false,
+
         source: MINE,
         license: 'CC-BY-SA-4.0',
         license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
@@ -244,9 +242,9 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       }),
     );
 
-    await request(server()).post(`/api/en/datasets/${HOUSE}/activate`).set(auth).expect(200);
-    try {
-      const meta = (await request(server()).get('/api/v1/meta').expect(200)).body.data;
+    {
+      const meta = (await request(server()).get('/api/v1/meta').query({ dataset: HOUSE }).expect(200)).body
+        .data;
       expect(meta).toEqual(
         expect.objectContaining({
           dataset: HOUSE,
@@ -257,11 +255,6 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
           notice: '',
         }),
       );
-      // the active dataset is not deleted, its own or not
-      const refused = await request(server()).delete(`/api/en/datasets/${HOUSE}`).set(auth).expect(409);
-      expect(refused.body.message).toBe('dataset_is_active');
-    } finally {
-      await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
     }
   });
 
@@ -309,6 +302,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
 
     const added = await request(server())
       .post('/api/en/add/word')
+      .query({ dataset: 'default' })
       .query(inMine)
       .set(auth)
       .send({
@@ -336,13 +330,10 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
 
     // written where it was asked, and nowhere else
     expect(
-      await dataSource.query(`SELECT count(*)::int AS n FROM "ds_${MINE}"."en_words" WHERE "word" = $1`, [
-        EDITED,
-      ]),
+      await (await reader(MINE)).query(`SELECT count(*)::int AS n FROM "en_words" WHERE "word" = $1`, [EDITED]),
     ).toEqual([{ n: 1 }]);
     expect(await dataSource.query(`SELECT count(*)::int AS n FROM "public"."en_words"`)).toEqual(activeWords);
-    expect((await list()).active).toBe('default');
-    await request(server()).get(`/api/v1/words/${EDITED}`).expect(404);
+    await request(server()).get(`/api/v1/words/${EDITED}`).query({ dataset: 'default' }).expect(404);
     // …and public on the tab of its dataset, the reads of every dataset changed with it
     const { data } = (await request(server()).get(`/api/v1/words/${EDITED}/datasets`).expect(200))
       .body as PublicWordDatasetsV1ResT;
@@ -353,64 +344,101 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     // the reads of the admin UI answer from the dataset they name
     const check = await request(server())
       .get(`/api/en/check-word/${EDITED}`)
+      .query({ dataset: 'default' })
       .query({ partOfSpeech: 'noun', ...inMine })
       .set(auth)
       .expect(200);
     expect(check.body).toEqual({ hasWord: true, id });
     const elsewhere = await request(server())
       .get(`/api/en/check-word/${EDITED}`)
+      .query({ dataset: 'default' })
       .query({ partOfSpeech: 'noun' })
       .set(auth)
       .expect(200);
     expect(elsewhere.body.hasWord).toBe(false);
     const found = await request(server())
       .get('/api/en/search')
+      .query({ dataset: 'default' })
       .query({ search: EDITED, ...inMine })
       .set(auth);
     expect(found.body.map((item: { word: string }) => item.word)).toEqual([EDITED]);
     // a word found in a dataset that is not served names that dataset as its source
     expect(found.body.map((item: { source: string }) => item.source)).toEqual([MINE]);
-    const notFound = await request(server()).get('/api/en/search').query({ search: EDITED }).set(auth);
+    const notFound = await request(server())
+      .get('/api/en/search')
+      .query({ dataset: 'default' })
+      .query({ search: EDITED })
+      .set(auth);
     expect(notFound.body).toEqual([]);
-    const statistics = await request(server()).get('/api/en/statistics').query(inMine).set(auth).expect(200);
+    const statistics = await request(server())
+      .get('/api/en/statistics')
+      .query({ dataset: 'default' })
+      .query(inMine)
+      .set(auth)
+      .expect(200);
     expect(statistics.body.totals.entries).toBeGreaterThanOrEqual(2);
 
     await request(server())
       .patch(`/api/en/common-info/${id}`)
+      .query({ dataset: 'default' })
       .query(inMine)
       .set(auth)
       .send({ description: 'corrected in its own dataset' })
       .expect(200);
-    const read = await request(server()).get(`/api/en/${id}`).query(inMine).set(auth).expect(200);
+    const read = await request(server())
+      .get(`/api/en/${id}`)
+      .query({ dataset: 'default' })
+      .query(inMine)
+      .set(auth)
+      .expect(200);
     expect(read.body.description).toBe('corrected in its own dataset');
 
     // the history of edits is the one of the dataset
     const history = await request(server())
       .get('/api/en/changes')
+      .query({ dataset: 'default' })
       .query({ headword: EDITED, ...inMine })
       .set(auth);
     expect(history.body.items.map((change: { action: string }) => change.action).sort()).toEqual([
       'create',
       'update',
     ]);
-    const activeHistory = await request(server()).get('/api/en/changes').query({ headword: EDITED }).set(auth);
+    const activeHistory = await request(server())
+      .get('/api/en/changes')
+      .query({ dataset: 'default' })
+      .query({ headword: EDITED })
+      .set(auth);
     expect(activeHistory.body.items).toEqual([]);
 
     // …and so is the queue of suggestions
-    await dataSource.query(`INSERT INTO "ds_${MINE}"."suggestions" ("headword", "message") VALUES ($1, $2)`, [
+    await (
+      await reader(MINE)
+    ).query(`INSERT INTO "suggestions" ("headword", "message") VALUES ($1, $2)`, [
       EDITED,
       'a report on a word of the owner',
     ]);
-    const queue = await request(server()).get('/api/en/suggestions').query(inMine).set(auth).expect(200);
+    const queue = await request(server())
+      .get('/api/en/suggestions')
+      .query({ dataset: 'default' })
+      .query(inMine)
+      .set(auth)
+      .expect(200);
     expect(queue.body.items.map((item: { headword: string }) => item.headword)).toEqual([EDITED]);
-    const activeQueue = await request(server()).get('/api/en/suggestions').set(auth).expect(200);
+    const activeQueue = await request(server())
+      .get('/api/en/suggestions')
+      .query({ dataset: 'default' })
+      .set(auth)
+      .expect(200);
     expect(activeQueue.body.items.map((item: { headword: string }) => item.headword)).not.toContain(EDITED);
 
-    await request(server()).delete(`/api/en/${id}`).query(inMine).set(auth).expect(200);
+    await request(server())
+      .delete(`/api/en/${id}`)
+      .query({ dataset: 'default' })
+      .query(inMine)
+      .set(auth)
+      .expect(200);
     expect(
-      await dataSource.query(`SELECT count(*)::int AS n FROM "ds_${MINE}"."en_words" WHERE "word" = $1`, [
-        EDITED,
-      ]),
+      await (await reader(MINE)).query(`SELECT count(*)::int AS n FROM "en_words" WHERE "word" = $1`, [EDITED]),
     ).toEqual([{ n: 0 }]);
     expect(await dataSource.query(`SELECT count(*)::int AS n FROM "public"."en_words"`)).toEqual(activeWords);
   });
@@ -423,6 +451,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1) as string) as { exportId: string };
     const archive = await request(server())
       .get(`/api/en/dictionary/export/download/${exportId}`)
+      .query({ dataset: MINE })
       .set(auth)
       .buffer(true)
       .parse((res, done) => {
@@ -457,9 +486,9 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       .expect(201);
     expect(back.text).toContain('"stage":5');
     expect(
-      await dataSource.query(`SELECT count(*)::int AS n FROM "ds_${MINE}"."en_words" WHERE "word" = $1`, [
-        HEADWORD,
-      ]),
+      await (
+        await reader(MINE)
+      ).query(`SELECT count(*)::int AS n FROM "en_words" WHERE "word" = $1`, [HEADWORD]),
     ).toEqual([{ n: 1 }]);
     await released();
 
@@ -487,7 +516,6 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
   });
 
   it('keeps quality counts, matching records and corrections in the closed, inactive dataset (#648)', async () => {
-    await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
     await request(server())
       .patch(`/api/en/datasets/${MINE}/visibility`)
       .set(auth)
@@ -512,7 +540,12 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     }
     const query = { dataset: MINE, category: 'words_without_transcription' };
     const before = (
-      await request(server()).get('/api/en/statistics/issues/records').set(auth).query(query).expect(200)
+      await request(server())
+        .get('/api/en/statistics/issues/records')
+        .query({ dataset: 'default' })
+        .set(auth)
+        .query(query)
+        .expect(200)
     ).body;
     const record = before.items.find((item: { word: string }) => item.word === headword);
     expect(record).toBeDefined();
@@ -524,6 +557,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     const other = (
       await request(server())
         .get('/api/en/statistics/issues/records')
+        .query({ dataset: 'default' })
         .set(auth)
         .query({ ...query, dataset: HOUSE })
         .expect(200)
@@ -531,18 +565,24 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
     expect(other.items.map((item: { word: string }) => item.word)).not.toContain(headword);
     await request(server())
       .patch(`/api/en/common-info/${record.word_id}`)
+      .query({ dataset: 'default' })
       .set(auth)
       .query({ dataset: MINE })
       .send({ transcription: 'corrected' })
       .expect(200);
     const after = (
-      await request(server()).get('/api/en/statistics/issues/records').set(auth).query(query).expect(200)
+      await request(server())
+        .get('/api/en/statistics/issues/records')
+        .query({ dataset: 'default' })
+        .set(auth)
+        .query(query)
+        .expect(200)
     ).body;
     expect(after.total).toBe(before.total - 1);
     expect(after.items.map((item: { word: string }) => item.word)).not.toContain(headword);
-    expect((await list()).active).toBe('default');
     await request(server())
       .get('/api/en/statistics/issues/records')
+      .query({ dataset: 'default' })
       .set(auth)
       .query({ ...query, dataset: 'does_not_exist' })
       .expect(404);
@@ -559,7 +599,6 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
         attribution: 'Test',
       })
       .expect(201);
-    const activeBefore = (await list()).active;
     const overview = async (): Promise<EnDatasetsStatisticsT> =>
       (
         await request(server())
@@ -585,7 +624,7 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       expect(row.error).toBeNull();
     }
     expect(result.datasets.find((row) => row.dataset.name === EMPTY)).toMatchObject({
-      dataset: { active: false, is_public: false },
+      dataset: { is_public: false },
       totals: { entries: 0, words: 0, meanings: 0 },
     });
     expect(result.datasets.find((row) => row.dataset.name === MINE)?.dataset.is_public).toBe(false);
@@ -616,7 +655,6 @@ describe('datasets of the instance’s own (Postgres, issue #540)', () => {
       unavailable.mockRestore();
       imports.end({});
     }
-    expect((await list()).active).toBe(activeBefore);
   });
 
   it('deletes a dataset of the owner’s with its schema', async () => {

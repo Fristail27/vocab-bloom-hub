@@ -11,14 +11,16 @@ import { pickOption } from '../helpers/select';
 // entry types.
 
 const resolveWordId = async (request: APIRequestContext, word: string, pos: string): Promise<number> => {
-  const res = await request.get(`${API_URL}/en/check-word/${encodeURIComponent(word)}?partOfSpeech=${pos}`);
+  const res = await request.get(
+    `${API_URL}/en/check-word/${encodeURIComponent(word)}?partOfSpeech=${pos}&dataset=default`,
+  );
   const check = (await res.json()) as { hasWord?: boolean; id?: number };
   expect(check.hasWord).toBe(true);
   return check.id as number;
 };
 
 const getWord = async (request: APIRequestContext, id: number) => {
-  const res = await request.get(`${API_URL}/en/${id}`);
+  const res = await request.get(`${API_URL}/en/${id}?dataset=default`);
   expect(res.ok()).toBe(true);
   return res.json();
 };
@@ -108,7 +110,7 @@ test.describe('add-word wizard branches', () => {
     await expect(page.getByText('Word already exists')).toBeVisible();
     await page.getByRole('link', { name: 'Edit word?' }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/en/managing/edit-word/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/en/managing/edit-word/${id}\\?dataset=default$`));
     await expect(page.getByText('hollow meaning')).toBeVisible();
   });
 

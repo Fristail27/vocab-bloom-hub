@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -36,7 +37,7 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
 
   const add = async (word: string, part_of_speech: EnPartOfSpeechE, description: string) => {
     const res = await request(server())
-      .post('/api/en/add/word')
+      .post('/api/en/add/word?dataset=default')
       .set(auth)
       .send({
         word,
@@ -89,6 +90,7 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
 
     await add('amber', EnPartOfSpeechE.noun, 'a fossil resin');
     await add('amber', EnPartOfSpeechE.verb, 'to make the colour of amber');
@@ -104,7 +106,9 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
     expect(meta).toEqual({ word: 'amber', datasets: 1, found: 1 });
     expect(data).toHaveLength(1);
 
-    const served = ((await request(server()).get('/api/v1/meta').expect(200)).body as PublicMetaV1ResT).data;
+    const served = (
+      (await request(server()).get('/api/v1/meta?dataset=default').expect(200)).body as PublicMetaV1ResT
+    ).data;
     const { entries, word, variants, count, ...terms } = data[0];
     expect(terms).toEqual({
       description: served.description,
@@ -112,7 +116,7 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
       licenses: served.licenses,
       dataset: 'default',
       title: served.title,
-      active: true,
+
       source: served.source,
       dataset_version: served.dataset_version,
       license: served.license,
@@ -125,7 +129,7 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
     expect({ word, variants, count }).toEqual({ word: 'amber', variants: ['Amber'], count: 2 });
 
     // the entries are the ones of the headword read, to the last field
-    const headword = (await request(server()).get('/api/v1/words/amber').expect(200))
+    const headword = (await request(server()).get('/api/v1/words/amber?dataset=default').expect(200))
       .body as PublicHeadwordV1ResT;
     expect(entries).toEqual(headword.data);
     expect(entries.map((entry) => [entry.source, entry.modified])).toEqual([
@@ -164,13 +168,14 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
   it('reads the history of a headword in a dataset named by its name', async () => {
     await request(server())
       .patch(`/api/en/common-info/${ids['amber noun']}`)
+      .query({ dataset: 'default' })
       .set(auth)
       .send({ description: 'a fossil resin, yellow to brown' })
       .expect(200);
 
     const named = (await request(server()).get('/api/v1/words/amber/datasets/default/history').expect(200))
       .body as PublicHeadwordHistoryV1ResT;
-    const served = (await request(server()).get('/api/v1/words/amber/history').expect(200))
+    const served = (await request(server()).get('/api/v1/words/amber/history?dataset=default').expect(200))
       .body as PublicHeadwordHistoryV1ResT;
     expect(named).toEqual(served);
     expect(named.meta).toEqual({ word: 'amber', count: 3, variants: ['Amber'] });
@@ -194,12 +199,15 @@ describe('a headword from every dataset (e2e, issue #528)', () => {
     await request(server()).get('/api/v1/words/id/datasets/default/history').expect(200);
     // the partial reads of the served dataset too
     for (const part of ['meanings', 'forms', 'translations', 'synonyms', 'antonyms', 'history']) {
-      await request(server()).get(`/api/v1/words/id/${part}`).expect(200);
+      await request(server()).get(`/api/v1/words/id/${part}?dataset=default`).expect(200);
     }
     // and an entry is still read by its id
-    const byId = await request(server()).get(`/api/v1/words/id/${ids['id noun']}`).expect(200);
+    const byId = await request(server())
+      .get(`/api/v1/words/id/${ids['id noun']}`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(byId.body.data.word).toBe('id');
-    await request(server()).get('/api/v1/words/id/not-a-number').expect(400);
+    await request(server()).get('/api/v1/words/id/not-a-number?dataset=default').expect(400);
   });
 
   it('refuses a dataset the instance does not hold, and a name no dataset can have', async () => {

@@ -9,7 +9,6 @@ import {
   LanguageRegisterE,
   WordLevelE,
 } from 'server/types';
-import { DATASET_CATALOG } from 'server/core/constants/dataset_catalog';
 
 // Endpoints open to any consumer of the dictionary; the auth routes are admin
 // panel plumbing and stay out of the public documentation
@@ -30,6 +29,7 @@ export enum ApiEndpointKeyE {
   word_history = 'word_history',
   word_datasets = 'word_datasets',
   word_dataset_history = 'word_dataset_history',
+  word_fields = 'word_fields',
   word_by_id = 'word_by_id',
   words = 'words',
   random = 'random',
@@ -98,7 +98,7 @@ const SELECTED_DATASET_PARAM: ApiParamDocT = {
   name: 'dataset',
   type: 'string',
   control: ParamControlE.text,
-  required: false,
+  required: true,
   constraints: DATASET_TARGET_PATTERN.source,
 };
 
@@ -118,14 +118,9 @@ const HEADWORD_PARAM: ApiParamDocT = {
   inPath: true,
 };
 
-// the datasets an instance can hold are a closed catalog
 const DATASET_PARAM: ApiParamDocT = {
-  name: 'dataset',
-  type: 'string',
-  control: ParamControlE.enum,
-  required: true,
+  ...SELECTED_DATASET_PARAM,
   inPath: true,
-  options: DATASET_CATALOG.map((entry) => entry.name),
 };
 
 const multiEnum = (name: string, type: string, values: Record<string, string>): ApiParamDocT => ({
@@ -255,6 +250,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/compat/freedictionaryapi/v1/entries/{language}/{word}',
     responseType: 'FreeDictionaryEntriesResT',
     params: [
+      SELECTED_DATASET_PARAM,
       {
         name: 'language',
         type: 'string',
@@ -312,6 +308,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/compat/freedictionaryapi/v1/languages',
     responseType: 'FreeDictionaryLanguagesResT',
     params: [
+      SELECTED_DATASET_PARAM,
       { name: 'pretty', type: 'boolean', control: ParamControlE.boolean, required: false, defaultValue: false },
     ],
   },
@@ -324,6 +321,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/compat/dictionaryapi/v1/entries/{language}/{word}',
     responseType: 'DictionaryApiV1ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       {
         name: 'language',
         type: 'string',
@@ -365,6 +363,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/compat/dictionaryapi/v2/entries/{language}/{word}',
     responseType: 'DictionaryApiV2ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       {
         name: 'language',
         type: 'string',
@@ -451,7 +450,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}',
     clientPath: '/v1/words/{word}',
     responseType: 'PublicHeadwordV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.words_batch,
@@ -461,6 +460,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words/batch',
     responseType: 'PublicWordsBatchV1ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       {
         name: 'words',
         type: 'string[]',
@@ -479,7 +479,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}/meanings',
     clientPath: '/v1/words/{word}/meanings',
     responseType: 'PublicHeadwordMeaningsV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_translations,
@@ -489,6 +489,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words/{word}/translations',
     responseType: 'PublicHeadwordTranslationsV1ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       HEADWORD_PARAM,
       multiEnum('language', 'AvailableTranslationLanguagesE', AvailableTranslationLanguagesE),
     ],
@@ -500,7 +501,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}/forms',
     clientPath: '/v1/words/{word}/forms',
     responseType: 'PublicHeadwordFormsV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_synonyms,
@@ -509,7 +510,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}/synonyms',
     clientPath: '/v1/words/{word}/synonyms',
     responseType: 'PublicHeadwordLinksV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_antonyms,
@@ -518,7 +519,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}/antonyms',
     clientPath: '/v1/words/{word}/antonyms',
     responseType: 'PublicHeadwordLinksV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_history,
@@ -527,7 +528,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/words/{word}/history',
     clientPath: '/v1/words/{word}/history',
     responseType: 'PublicHeadwordHistoryV1ResT',
-    params: [HEADWORD_PARAM],
+    params: [SELECTED_DATASET_PARAM, HEADWORD_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_datasets,
@@ -537,6 +538,15 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words/{word}/datasets',
     responseType: 'PublicWordDatasetsV1ResT',
     params: [HEADWORD_PARAM],
+  },
+  {
+    key: ApiEndpointKeyE.word_fields,
+    slug: 'word-fields',
+    method: 'GET',
+    path: '/api/v1/words/{word}/datasets/{dataset}/fields',
+    clientPath: '/v1/words/{word}/datasets/{dataset}/fields',
+    responseType: 'PublicWordFieldsV1ResT',
+    params: [HEADWORD_PARAM, DATASET_PARAM],
   },
   {
     key: ApiEndpointKeyE.word_dataset_history,
@@ -555,6 +565,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words/id/{id}',
     responseType: 'PublicWordV1ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       { name: 'id', type: 'number', control: ParamControlE.number, required: true, inPath: true, min: 1 },
     ],
   },
@@ -566,6 +577,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     clientPath: '/v1/words',
     responseType: 'PublicWordsV1ResT',
     params: [
+      SELECTED_DATASET_PARAM,
       ...WORD_FILTER_PARAMS,
       {
         name: 'cursor',
@@ -594,7 +606,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/random',
     clientPath: '/v1/random',
     responseType: 'PublicWordV1ResT',
-    params: WORD_FILTER_PARAMS,
+    params: [SELECTED_DATASET_PARAM, ...WORD_FILTER_PARAMS],
   },
   {
     key: ApiEndpointKeyE.meta,
@@ -603,7 +615,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     path: '/api/v1/meta',
     clientPath: '/v1/meta',
     responseType: 'PublicMetaV1ResT',
-    params: [],
+    params: [SELECTED_DATASET_PARAM],
   },
   {
     key: ApiEndpointKeyE.suggestions,
@@ -615,6 +627,7 @@ export const DOCUMENTED_ENDPOINTS: ApiEndpointDocT[] = [
     // SUGGESTIONS_RATE_LIMIT on the server; its own bucket, not the shared one
     throttle: { limit: 5, seconds: 3600 },
     params: [
+      SELECTED_DATASET_PARAM,
       { name: 'headword', type: 'string', control: ParamControlE.text, required: true },
       {
         name: 'message',

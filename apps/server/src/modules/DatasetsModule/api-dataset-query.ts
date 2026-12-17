@@ -9,8 +9,7 @@ import { DATASET_QUERY_PARAM } from '../../../core/constants/datasets';
 export const ApiDatasetQuery = (): MethodDecorator & ClassDecorator =>
   ApiQuery({
     name: DATASET_QUERY_PARAM,
-    required: false,
+    required: true,
     type: String,
-    description:
-      'The dataset the request works on: an installed dataset of the instance. Without it, the active one.',
+    description: 'The dataset the request works on: an installed dataset of the instance.',
   });

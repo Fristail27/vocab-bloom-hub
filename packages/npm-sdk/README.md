@@ -23,7 +23,7 @@ Stable releases publish under `latest`. A prerelease publishes under its channel
 ```ts
 import { VocabBloomClient, NotFoundError } from '@vocab-bloom-hub/client';
 
-const client = new VocabBloomClient({ baseUrl: 'https://dict.example.com' });
+const client = new VocabBloomClient({ baseUrl: 'https://dict.example.com', dataset: 'default' });
 
 // search: relevance tiers, typo tolerance
 const { data, meta } = await client.search({ search: 'definately' });
@@ -107,6 +107,7 @@ display and error handling around it. Running both loops reads the same entries 
 | `antonyms(headword)`                | `GET /words/{word}/antonyms`                   | `LinksResponse`                                                                                                |
 | `history(headword)`                 | `GET /words/{word}/history`                    | `HistoryResponse` — what was changed on the instance, with the values before and after                         |
 | `wordDatasets(headword)`            | `GET /words/{word}/datasets`                   | `WordDatasetsResponse` — the headword in every dataset of the instance, a group per dataset with its terms     |
+| `wordFields(headword, dataset)`     | `GET /words/{word}/datasets/{dataset}/fields`  | `WordFieldsResponse` — typed values and their labels from the selected dictionary's schema                     |
 | `datasetHistory(headword, dataset)` | `GET /words/{word}/datasets/{dataset}/history` | `HistoryResponse` — the edits of the headword in one dataset                                                   |
 | `words(query?)`                     | `GET /words`                                   | `WordsResponse` (one page)                                                                                     |
 | `iterateWords(query?)`              | `GET /words`, following the cursor             | `AsyncGenerator<Word>`                                                                                         |
@@ -117,16 +118,17 @@ display and error handling around it. Running both loops reads the same entries 
 | `suggest(request)`                  | `POST /suggestions`                            | `SuggestionCreatedResponse` — files a reader report (or an edit proposal) into the instance's moderation queue |
 
 For a report from a dataset tab, pass its `dataset` name: `client.suggest({ headword: "run", dataset: "reader_words", message: "Please check this definition." })`.
-Omitting it uses the active dataset. Unknown, closed or deleted targets raise `NotFoundError`;
+Provide the dictionary name in the request or on the client. Unknown, closed or deleted targets raise `NotFoundError`;
 the client-wide rate limit is shared across targets.
 
-Every method resolves to the `{ data, meta }` envelope the API answers with and takes an optional last argument `{ signal, headers, timeoutMs }`. The request and response types (`Word`, `Meaning`, `SearchRequest`, `ListWordsQuery`, …) are exported — the request types of the `GET` reads are their query strings, so a `SearchRequest` is `{ search, type?, limit? }` — and so are the raw generated `paths` / `components` / `operations` for anything not aliased. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
+Every method resolves to the `{ data, meta }` envelope the API answers with and takes an optional last argument `{ signal, headers, timeoutMs }`. The request and response types (`Word`, `Meaning`, `SearchRequest`, `ListWordsQuery`, …) are exported — the request types of the `GET` reads are their query strings, so a `SearchRequest` is `{ search, dataset?, type?, limit?, filter?, include_schema? }` — and so are the raw generated `paths` / `components` / `operations` for anything not aliased. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
 
 ### Options
 
 ```ts
 new VocabBloomClient({
-  baseUrl: 'https://dict.example.com', // origin of the instance; /api/v1 is appended
+  baseUrl: 'https://dict.example.com',
+  dataset: 'default', // origin of the instance; /api/v1 is appended
   headers: { 'X-App': 'my-app' }, // sent with every request
   cache: true, // ETag revalidation (see below); or your own ResponseCache
   fetch: myFetch, // a custom fetch (instrumentation, polyfills, tests)
@@ -212,8 +214,36 @@ for (const group of grouped.data) {
 }
 ```
 
-Omit `dataset` to keep active-dictionary behavior. Explicit unknown or closed targets fail with
+A single-dictionary request needs `dataset` on the client or request. Explicit unknown or closed targets fail with
 404, without fallback. Grouped search accepts 1–5 names; each costs one unit of the shared public
 budget. Pagination and ranking are per group; request only that name to advance one group.
 Both selected searches and inventory revalidate on every read. Partial-failure responses are
 not cached. Preserve each group's source terms and use its dataset when linking to a word page.
+
+### Search by grammatical features
+
+Use `include_schema` to discover field IDs and option IDs in `meta.search_schema`.
+Flat, detailed and grouped lexical searches accept `filter`. For a dictionary with
+a searchable case and number, both conditions must match the same inflected spelling.
+
+```ts
+const result = await client.search({ dataset: 'tal', search: 'taras', filter: ['case=gen', 'number=sg'] });
+console.log(result.meta.search_schema, result.data[0]?.schema_match?.form);
+```
+
+Filters use field and option IDs from the pinned revision. Each successful group
+has its own metadata. The server rejects the request with HTTP 400 if any selected
+dictionary cannot apply a filter.
+
+### Check meaning search availability
+
+Omit the dataset for the instance switch. An explicit dataset checks the pinned
+mapping, current vectors and model digest without embedding a query.
+
+```ts
+const { data } = await client.semanticStatus({ dataset: 'spanish' });
+if (data.available) {
+  const result = await client.searchSemantic({ dataset: 'spanish', query: 'estrella del día' });
+  console.log(result.data[0]?.meaning.definition);
+} else console.log(data.reason);
+```

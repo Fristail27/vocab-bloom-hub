@@ -9,10 +9,8 @@ import { WordSearch } from '@/components/WordSearch';
 import {
   DictionaryUnavailableError,
   fetchDatasetHistory,
-  fetchDatasetTerms,
-  fetchHeadword,
   fetchHeadwordDatasets,
-  fetchHeadwordHistory,
+  fetchWordFields,
 } from '@/core/dictionary';
 import { pageMeta, trimDescription } from '@/core/site';
 import { breadcrumbJsonLd, definedTermJsonLd } from '@/core/structuredData';
@@ -60,20 +58,16 @@ type ResolvedT =
       /** Only the selected panel is rendered; the rest supply tab names. */
       panels: WordPanelT[];
       lead: WordPanelT;
+      headword: string;
     };
 
 // Share the public reads and resolution between metadata and the page.
 // Query strings are primitive cache keys; redirects retain all parameters.
 const resolve = cache(async (locale: string, word: string, query: string): Promise<ResolvedT> => {
   const selectors = new URLSearchParams(query).getAll('dataset');
-  const [headword, terms, groups] = await Promise.all([
-    fetchHeadword(word),
-    fetchDatasetTerms(),
-    fetchHeadwordDatasets(word),
-  ]);
-  if (headword.kind === 'unavailable') return { kind: 'unavailable' };
-
-  const panels = wordPanels({ headword: headword.kind === 'found' ? headword.result : null, terms, groups });
+  const groups = await fetchHeadwordDatasets(word);
+  if (!groups) return { kind: 'unavailable' };
+  const panels = wordPanels({ groups });
   const first = defaultPanel(panels);
   const selector = selectors.length === 1 ? selectors[0] : null;
   const lead =
@@ -93,7 +87,11 @@ const resolve = cache(async (locale: string, word: string, query: string): Promi
     permanentRedirect(`/${locale}${wordPath(lead.word)}${query ? `?${query}` : ''}`);
   }
 
-  return { kind: 'found', panels, lead };
+  // A lookup by form can point to one base spelling or to several distinct headwords.
+  const [firstEntry] = lead.entries;
+  const displayWord =
+    firstEntry && lead.entries.every((entry) => entry.word === firstEntry.word) ? firstEntry.word : lead.word;
+  return { kind: 'found', panels, lead, headword: displayWord };
 });
 
 // how many of the locale's translations fit a title
@@ -115,29 +113,22 @@ export const generateMetadata = async ({ params, searchParams }: WordPageP): Pro
     };
   }
 
-  const { panels, lead } = resolved;
+  const { panels, lead, headword } = resolved;
   const definition = leadDefinition(lead.entries);
   // the locale's own translations lead the title and the description (issue
   // #480): "bloom — перевод: цветок, цветение"; the English pattern otherwise
   const translations = localeTranslations(lead.entries, locale);
   const title = translations.length
     ? t('page_title_translated', {
-        word: lead.word,
+        word: headword,
         translations: translations.slice(0, TITLE_TRANSLATIONS).join(', '),
       })
-    : t('page_title', { word: lead.word });
+    : t('page_title', { word: headword });
   const description = translations.length
-    ? [t('translations_of', { word: lead.word, translations: translations.join(', ') }), definition]
+    ? [t('translations_of', { word: headword, translations: translations.join(', ') }), definition]
         .filter(Boolean)
         .join(' ')
-    : definition || t('page_description', { word: lead.word });
-  // The search engines are given the words of the dictionary the site
-  // serves: the sitemap and the index of words are its headwords. A word the
-  // served dataset does not hold is a page for a reader who followed a link
-  if (!panels.some((panel) => panel.active) && !new URLSearchParams(query).has('dataset')) {
-    return { title, description: trimDescription(description), robots: { index: false, follow: true } };
-  }
-
+    : definition || t('page_description', { word: headword });
   const selected = new URLSearchParams(query).get('dataset');
   const canonical = wordPath(defaultPanel(panels)!.word);
   const metadata = pageMeta({
@@ -163,7 +154,7 @@ export const generateMetadata = async ({ params, searchParams }: WordPageP): Pro
 const historyOf = async (panel: WordPanelT): Promise<PublicChangeV1T[]> => {
   if (!panel.entries.some((entry) => entry.modified)) return [];
 
-  return panel.active ? fetchHeadwordHistory(panel.word) : fetchDatasetHistory(panel.word, panel.dataset);
+  return fetchDatasetHistory(panel.word, panel.dataset);
 };
 
 export default async function WordPage({ params, searchParams }: WordPageP) {
@@ -191,8 +182,11 @@ export default async function WordPage({ params, searchParams }: WordPageP) {
     );
   }
 
-  const { panels, lead } = resolved;
-  const history = await historyOf(lead);
+  const { panels, lead, headword } = resolved;
+  const [history, fields] = await Promise.all([
+    historyOf(lead),
+    lead.unidentified ? null : fetchWordFields(word, lead.dataset),
+  ]);
 
   return (
     <div className={`container ${styles.page}`}>
@@ -201,11 +195,11 @@ export default async function WordPage({ params, searchParams }: WordPageP) {
         data={[
           breadcrumbJsonLd(locale, [
             { name: t('index_title'), path: '/word' },
-            { name: lead.word, path: wordPath(lead.word) },
+            { name: headword, path: wordPath(lead.word) },
           ]),
           definedTermJsonLd({
             locale,
-            word: lead.word,
+            word: headword,
             description: leadDefinition(lead.entries),
             terms: lead.terms,
           }),
@@ -216,12 +210,14 @@ export default async function WordPage({ params, searchParams }: WordPageP) {
         selected={lead.dataset}
         tabs={panels.map(({ dataset, title }) => ({ dataset, title }))}
         headline={{
-          word: lead.word,
+          word: headword,
           transcription: lead.entries.find((entry) => entry.transcription)?.transcription ?? null,
         }}
       >
         <Panel
           panel={lead}
+          headword={headword}
+          fields={fields}
           selectedDataset={new URLSearchParams(query).get('dataset') ?? undefined}
           history={history}
           locale={locale}

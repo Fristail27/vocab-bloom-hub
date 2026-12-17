@@ -25,7 +25,7 @@ try one.
 ```python
 from vocab_bloom_hub import NotFoundError, VocabBloomClient
 
-client = VocabBloomClient("https://dict.example.com")
+client = VocabBloomClient("https://dict.example.com", dataset="default")
 
 # search: relevance tiers, typo tolerance
 result = client.search("definately")
@@ -51,7 +51,7 @@ Async, the same methods awaited:
 ```python
 from vocab_bloom_hub import AsyncVocabBloomClient
 
-async with AsyncVocabBloomClient("https://dict.example.com") as client:
+async with AsyncVocabBloomClient("https://dict.example.com", dataset="default") as client:
     meta = await client.meta()
     async for word in client.iter_words(limit=100):
         ...
@@ -82,6 +82,7 @@ See the complete [lookup example](examples/lookup_word.py). Its output includes 
 | `antonyms(headword)`                        | `GET /words/{word}/antonyms`                   | `LinksResponse`                                                                                                |
 | `history(headword)`                         | `GET /words/{word}/history`                    | `HistoryResponse` — what was changed on the instance, with the values before and after                         |
 | `word_datasets(headword)`                   | `GET /words/{word}/datasets`                   | `WordDatasetsResponse` — the headword in every dataset of the instance, a group per dataset with its terms     |
+| `word_fields(headword, dataset)`            | `GET /words/{word}/datasets/{dataset}/fields`  | `WordFieldsResponse` — typed values and their labels from the selected dictionary's schema                     |
 | `dataset_history(headword, dataset)`        | `GET /words/{word}/datasets/{dataset}/history` | `HistoryResponse` — the edits of the headword in one dataset                                                   |
 | `words(**filters, cursor, limit, with_...)` | `GET /words`                                   | `WordsResponse` (one page)                                                                                     |
 | `iter_words(**filters, ...)`                | `GET /words`, following the cursor             | `Iterator[Word]`                                                                                               |
@@ -93,7 +94,7 @@ See the complete [lookup example](examples/lookup_word.py). Its output includes 
 | `words_dataframe(**filters, ...)`           | `GET /words`, every page                       | `pandas.DataFrame` (sync and async clients)                                                                    |
 
 For a report from a dataset tab, pass its `dataset` name: `client.suggest("run", dataset="reader_words", message="Please check this definition.")`.
-Omitting it uses the active dataset. Unknown, closed or deleted targets raise `NotFoundError`;
+Provide the dictionary name in the request or on the client. Unknown, closed or deleted targets raise `NotFoundError`;
 the client-wide rate limit is shared across targets.
 
 Every response is the `{ data, meta }` envelope the API answers with, as a pydantic model. Filters (`part_of_speech`, `word_level`, `language_register`, `category`, `area_variant`, `form_of_word`) take lists of strings or of the exported enums (`PartOfSpeech`, `WordLevel`, ...); values of one filter are OR-ed, different filters are AND-ed. The contract itself — tiers, filters, cursor pagination, caching — is documented in the server's [`docs/api.md`](https://github.com/Fristail27/vocab-bloom-hub/blob/main/docs/api.md).
@@ -201,8 +202,41 @@ for group in grouped.data:
 ```
 
 The async client offers the same methods with `await`. `iter_search_detailed` also accepts
-`dataset`. Omit the selector for existing active-dictionary behavior. Unknown or closed targets
+`dataset`. Set the selector on the client or request. Unknown or closed targets
 raise `NotFoundError`, without fallback. Grouped search takes 1–5 names and charges one public
 budget unit per dataset. Ranking, IDs and pagination stay within each group; request just one
 name to advance it. Preserve source terms and the dataset in word-page links. Partial failures
 are not cached; selected reads and the inventory always revalidate.
+
+### Search by grammatical features
+
+Use `include_schema` to discover field IDs and option IDs in `meta.search_schema`.
+Flat, detailed and grouped lexical searches accept `filter`. For a dictionary with
+a searchable case and number, both conditions must match the same inflected spelling.
+
+```python
+result = client.search("taras", dataset="tal", filter=["case=gen", "number=sg"])
+print(result.meta.search_schema)
+for word in result.data:
+    if word.schema_match:
+        print(word.word, word.schema_match.form)
+```
+
+Filters use field and option IDs from the pinned revision. Each successful group
+has its own metadata. The server rejects the request with HTTP 400 if any selected
+dictionary cannot apply a filter.
+
+### Check meaning search availability
+
+Omit the dataset for the instance switch. An explicit dataset checks the pinned
+mapping, current vectors and model digest without embedding a query.
+
+```python
+status = client.semantic_status(dataset="spanish").data
+if status.available:
+    result = client.search_semantic("estrella del día", dataset="spanish")
+    for hit in result.data:
+        print(hit.meaning.definition)
+else:
+    print(status.reason)
+```

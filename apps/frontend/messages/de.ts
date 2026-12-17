@@ -245,8 +245,13 @@ export default {
       'Die Bedingungen eines Datensatzes aus dem Katalog sind die seiner Quelle',
     [ErrorCodes.dataset_license_invalid]:
       'Wählen Sie eine Lizenz aus der Liste oder geben Sie Name, Link und Text Ihrer eigenen an',
-    [ErrorCodes.datasets_not_supported]:
-      'Diese Datenbank hat keine Schemas: mehrere Datensätze brauchen Postgres',
+    [ErrorCodes.datasets_not_supported]: 'Für mehrere Datensätze ist PostgreSQL erforderlich.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Öffne die Datensatzkarte dieses Wörterbuchs, um seine Einträge zu bearbeiten.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'Schemadefinition und Schreibweisenfelder müssen mit dem Zieldatensatz übereinstimmen.',
+    [ErrorCodes.dataset_schema_invalid]: 'Wähle eine gültige Revision oder prüfe das Schema.',
+    [ErrorCodes.dataset_record_invalid]: 'Der Datensatz entspricht nicht dem Schema.',
     [ErrorCodes.dataset_not_found]: 'Der Datensatz wurde nicht gefunden',
     [ErrorCodes.dataset_name_invalid]: 'Diese Instanz kennt keinen Datensatz mit diesem Namen',
     [ErrorCodes.dataset_source_invalid]:
@@ -260,12 +265,6 @@ export default {
       'Diese Änderung kann nicht zurückgenommen werden: Sie ist im Ausgelieferten nicht mehr sichtbar oder ihre Werte wurden nie aufgezeichnet',
     [ErrorCodes.change_outdated]:
       'Der Datensatz wurde nach dieser Änderung erneut bearbeitet oder existiert nicht mehr: Nehmen Sie zuerst die späteren Änderungen zurück',
-    [ErrorCodes.dataset_is_closed]: 'Öffnen Sie das Dataset vor der Aktivierung',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'Das aktive Dataset muss öffentlich bleiben: Aktivieren Sie zuerst ein anderes offenes Dataset',
-    [ErrorCodes.dataset_is_active]:
-      'Der aktive Datensatz kann nicht gelöscht werden – aktivieren Sie zuerst einen anderen',
-    [ErrorCodes.dataset_is_default]: 'Der Standarddatensatz kann nicht gelöscht werden',
     [ErrorCodes.datasets_busy]: 'Eine andere Datensatz-Operation läuft – versuchen Sie es gleich noch einmal',
     [ErrorCodes.dataset_source_mismatch]:
       'Die Daten stammen aus einer anderen Quelle als die dieses Datensatzes. Datensätze werden nie gemischt: Importieren Sie in einen eigenen Datensatz',
@@ -277,19 +276,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Wörterbuch auswählen, erstellen oder importieren',
     switch: 'Der bearbeitete Datensatz',
     switch_prefix: 'Bearbeitung:',
     block: 'Der bearbeitete Datensatz',
     editing: 'Sie bearbeiten',
-    active: 'aktiv',
-    not_served: 'nicht ausgeliefert',
     own: 'eigener',
     catalog: 'aus dem Katalog',
     source: 'Quelle',
     license: 'Lizenz',
     entries: 'Einträge',
-    not_served_note:
-      'Die API und die Website liefern „{active}“ aus. Was Sie hier ändern, ist auf dem Reiter dieses Datensatzes einer Wortseite öffentlich und wird vollständig ausgeliefert, sobald Sie ihn aktivieren.',
     public_source_note:
       'Eine Bearbeitung von „{title}“ markiert den Eintrag als geändert: Seinen Lesern wird angezeigt, welche Einträge von dem abweichen, was die Quelle veröffentlicht hat.',
   },
@@ -323,7 +319,93 @@ export default {
     sign_in: 'Anmelden',
     admin_panel_sign_in: 'Anmeldung am Admin-Panel',
   },
+  schema_editor: {
+    find_record: 'Eintrag suchen',
+    earlier: 'Nach oben',
+    coverage: 'Feldbelegung · {count} Einträge',
+    missing: 'Leer {count}',
+    bulk_edit: 'Mehrere Einträge bearbeiten',
+    apply_count: 'Auf {count} Einträge anwenden',
+    reviewed: 'Geprüft',
+    record_history: 'Eintragsverlauf',
+    moderation_hint:
+      'Nur zugeordnete Wort- und Bedeutungsfelder können übernommen werden. Andere Vorschläge bitte manuell prüfen.',
+    invalid_mapping: 'Felder dieser Revision auswählen und Platzhalter prüfen.',
+    mapping: 'Suche nach Bedeutung',
+    mapping_hint:
+      'Wähle die Bedeutungseinheit, die genaue Schreibweise des Wortes oder Ausdrucks und mindestens Titel oder Definition. Die übrigen Felder sind optional.',
+    mapping_entity: 'Bedeutungseinheit',
+    mapping_auto: 'Automatisch erkennen',
+    mapping_word: 'Wort oder Ausdruck',
+    mapping_title: 'Titel der Bedeutung',
+    mapping_definition: 'Definition',
+    mapping_sort_order: 'Reihenfolge',
+    mapping_part_of_speech: 'Wortart',
+    new_record: 'Neuer Eintrag',
+    save_record: 'Eintrag speichern',
+    choose_record: 'Eintrag auswählen',
+    load_more: 'Mehr laden',
+    delete_record: 'Diesen Eintrag löschen?',
+
+    templates: 'Integrierte Schemata für Englisch',
+    custom: 'Eigene Schemata',
+    use_template: 'Als Vorlage verwenden',
+    template: 'Ausgangsschema',
+    blank: 'Leeres Schema',
+    copy_name: 'Kopie von {name}',
+    structure: 'Schemastruktur',
+    properties: 'Eigenschaften',
+    preview: 'Eintragsvorschau',
+    choices: 'Zulässige Werte',
+    select_target: 'Entität auswählen',
+    unnamed_entity: 'Unbenannte Entität',
+    unnamed_field: 'Unbenanntes Feld',
+    add_child: 'Unterfeld hinzufügen',
+    add_sibling: 'Feld auf dieser Ebene hinzufügen',
+    entity_example: 'z. B. Wort',
+    field_example: 'z. B. Wortart',
+    add_value: 'Weiteren Wert hinzufügen',
+    preview_hint:
+      'Hier können Sie einen Beispieleintrag ausfüllen. Beim Verlassen der Vorschau werden die Beispielwerte verworfen.',
+    title: 'Schemata',
+    create: 'Schema erstellen',
+    name: 'Schemaname',
+    entity: 'Entitätsname',
+    field: 'Feldname',
+    type: 'Feldtyp',
+    text: 'Text',
+    integer: 'Ganzzahl',
+    number: 'Zahl',
+    boolean: 'Wahrheitswert',
+    choice: 'Auswahl',
+    object: 'Objekt',
+    relation: 'Beziehung',
+    required: 'Erforderlich',
+    many: 'Werteliste',
+    searchable: 'Durchsuchbar',
+    target: 'Zielentität',
+    option: 'Optionsname',
+    add_option: 'Option hinzufügen',
+    add_field: 'Feld hinzufügen',
+    add_entity: 'Entität hinzufügen',
+    remove: 'Entfernen',
+    datasets: 'Datensätze',
+    open: 'Schema öffnen',
+    delete: 'Löschen',
+    cancel: 'Abbrechen',
+    save: 'Version speichern',
+    revision: 'Version {revision}',
+    versions: 'Schemaversionen',
+    empty: 'Keine gespeicherten Schemata.',
+    failed: 'Anfrage fehlgeschlagen.',
+    stale: 'Das Schema wurde geändert. Öffne die aktuelle Version.',
+    in_use: 'Ein Datensatz verwendet dieses Schema.',
+    invalid: 'Definition unter {path} prüfen.',
+    confirm: '„{name}“ und alle Versionen löschen?',
+    reload: 'Neu laden',
+  },
   menu: {
+    schemas: 'Schemata',
     menu_title: 'Menü',
     main: 'Start',
     managing: 'Verwaltung',
@@ -392,8 +474,7 @@ export default {
       'Was auf dieser Instanz getan wurde, das Neueste zuerst: Importe, Einstellungen, Wechsel des Datensatzes, Entscheidungen über Meldungen. Zeilen, die älter als AUDIT_RETENTION_DAYS (standardmäßig 90) sind, werden gelöscht. Änderungen am Wörterbuch stehen auf dem anderen Tab; solche aus der Zeit vor dem Änderungsverlauf bleiben hier, bis sie ablaufen.',
     tab_edits: 'Änderungen am Wörterbuch',
     tab_events: 'Ereignisse der Instanz',
-    intro_edits:
-      'Alles, was in den Einträgen des aktiven Datensatzes geändert wurde, das Neueste zuerst, mit den Werten davor und danach. Dieser Verlauf ist Teil der Daten: Er wird dauerhaft aufbewahrt und mit einem Export weitergegeben.',
+    intro_edits: 'Änderungen des gewählten Wörterbuchs, neueste zuerst. Exporte enthalten den Verlauf.',
     col_time: 'Wann',
     col_action: 'Aktion',
     col_entity: 'Was',
@@ -476,6 +557,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Schema',
+    schema_legacy: 'Englisches Standardwörterbuch',
+    schema_language: 'Sprache der Stichwörter',
+    schema_language_invalid: 'Gib einen Sprachcode mit bis zu 8 Zeichen ein.',
+    schema_headword: 'Feld für das Stichwort',
+    schema_form: 'Feld für die Wortform (optional)',
+
     status_public: 'Öffentlich',
     status_closed: 'Geschlossen',
     visibility_open: 'Dataset öffnen',
@@ -486,17 +574,13 @@ export default {
     closed: '„{name}“ ist jetzt geschlossen',
     visibility_hint:
       'Das Schließen verbirgt das Dataset vor öffentlichen Lesern. Die Daten bleiben für den Administrator verfügbar.',
-    visibility_active_hint:
-      'Das aktive Dataset muss öffentlich bleiben. Aktivieren Sie zuerst ein anderes offenes Dataset.',
-    visibility_closed_hint: 'Dieses Dataset ist geschlossen. Öffnen Sie es vor der Aktivierung.',
+    visibility_closed_hint: 'Nur Administratoren sehen dieses Wörterbuch.',
 
     intro:
-      'Die Wörterbuch-Datensätze, die diese Instanz halten kann. Jeder hat seine eigenen Einträge und steht unter der Lizenz seiner Quelle; genau einer ist aktiv – ihn liefern die API und die Website aus. Datensätze werden nie gemischt.',
+      'Wörterbuch installieren oder erstellen. Jede Anfrage benennt ein Wörterbuch. Für jedes öffentliche Wörterbuch gilt seine eigene Lizenz.',
     public_note:
       'Nur offene Datasets sind öffentlich: {method} liest jedes unter seiner eigenen Lizenz. Neue Datasets und Forks sind zunächst geschlossen.',
-    not_supported:
-      'Diese Instanz läuft auf SQLite, das keine Schemas kennt: Sie enthält nur den Standarddatensatz. Zum Installieren, Aktivieren und Löschen von Datensätzen ist eine Postgres-Datenbank nötig.',
-    status_active: 'aktiv',
+    not_supported: 'SQLite unterstützt nur das Projektwörterbuch. Weitere Wörterbücher erfordern PostgreSQL.',
     status_installed: 'installiert',
     status_not_installed: 'nicht installiert',
     label_source: 'Quelle',
@@ -518,13 +602,10 @@ export default {
     share_alike: 'Share-Alike',
     size: '{entries} Einträge · {senses} Bedeutungen · etwa {size} in der Datenbank',
     never: 'nie',
-    activate: 'Aktivieren',
-    activate_confirm: '„{name}“ statt des aktuellen Datensatzes ausliefern? API und Website wechseln sofort.',
     delete: 'Löschen',
     delete_confirm:
       '„{name}“ mit allen Einträgen und Ihren Änderungen darin löschen? Das lässt sich nicht rückgängig machen.',
     cancel: 'Abbrechen',
-    activated: '„{name}“ ist jetzt der aktive Datensatz',
     deleted: 'Der Datensatz wurde gelöscht',
     how_to_install: 'So wird installiert',
     update: 'Aus neuerer Datei aktualisieren',
@@ -537,7 +618,7 @@ export default {
     import_title: 'In „{name}“ importieren',
     export_title: '„{name}“ exportieren',
     about_default:
-      'Der Datensatz des Projekts: von Sprachmodellen erzeugte Einträge mit CEFR-Niveaus und Übersetzungen in sieben Sprachen. Jede Instanz beginnt mit ihm; geladen und aktualisiert wird er auf der Importseite.',
+      'Das Projektwörterbuch enthält generierte Einträge, GER-Stufen und Übersetzungen in sieben Sprachen.',
     about_wiktionary:
       'Das englische Wiktionary, geschrieben von seiner Community: der größte der Datensätze, mit Aussprache, Wortformen, Synonymen und Übersetzungen als einzelne Wörter.',
     about_opengloss:
@@ -577,16 +658,11 @@ export default {
       'Hängen Sie das Heruntergeladene unten an, so wie es ist: nicht entpacken, nicht umbenennen. Klicken Sie auf „Starten“.',
     step_version:
       'Die Version des Datensatzes wird aus der Datei gelesen: der Tag, an dem der Auszug erstellt wurde, die Ausgabe der Veröffentlichung.',
-    step_wait:
-      'Der Server konvertiert die Datei und importiert sie in einen eigenen Datensatz – etwa {minutes} Min. Der aktive Datensatz wird währenddessen weiter ausgeliefert; lassen Sie diese Seite geöffnet.',
-    step_wait_update:
-      'Der Server konvertiert die Datei und aktualisiert den Datensatz – etwa {minutes} Min. Der aktive Datensatz wird währenddessen weiter ausgeliefert; lassen Sie diese Seite geöffnet.',
-    step_activate:
-      'Wenn es fertig ist, klicken Sie auf der Karte des Datensatzes auf „Aktivieren“. Bis dahin ändert sich für Leser nichts.',
+    step_wait: 'Diese Seite während des Imports geöffnet lassen (ca. {minutes} Min.).',
+    step_wait_update: 'Diese Seite während des Imports geöffnet lassen (ca. {minutes} Min.).',
     terms_title: 'Lizenz und Namensnennung',
     terms_license: 'Die Daten stehen unter',
-    terms_served:
-      'Solange der Datensatz aktiv ist, tragen die API, die Wortseiten und die Exporte dieser Instanz diese Bedingungen.',
+    terms_served: 'Diese Bedingungen gelten für die API, Wortseiten und Exporte.',
     terms_attribution: 'Wer die Daten zeigt, muss diese Zeile zeigen:',
     terms_share_alike:
       'Eine Share-Alike-Lizenz: Alles, was aus den Daten entsteht – ein Produkt, ein Export, ein korrigierter Eintrag –, muss unter derselben Lizenz bleiben.',
@@ -613,14 +689,14 @@ export default {
     close: 'Schließen',
     uploading: 'Datei wird hochgeladen…',
     converting: 'Quelle wird konvertiert…',
-    done: 'Der Datensatz ist installiert. Aktivieren Sie ihn, um ihn auszuliefern.',
+    done: 'Wörterbuch installiert. Sichtbarkeit prüfen.',
     done_update: 'Der Datensatz ist aktualisiert.',
     done_summary: 'Ersetzt: {updated} · hinzugefügt: {added} · mit Ihren Änderungen behalten: {kept}',
     too_large: 'Die Datei ist größer, als der Server annimmt',
     // the datasets of the instance's own (issue #540)
     own_title: 'Datensätze dieser Instanz',
     own_intro:
-      'Ein eigenes Wörterbuch neben denen des Katalogs: leer angelegt unter der Lizenz Ihrer Wahl, gefüllt, indem Sie es als bearbeiteten Datensatz wählen oder importieren, ausgeliefert, sobald Sie es aktivieren. Seine Quelle in der API ist sein Name.',
+      'Lizenz wählen und ein leeres Wörterbuch erstellen. Wörter hinzufügen oder importieren und das Wörterbuch freigeben.',
     own_empty: 'Noch kein eigener Datensatz',
     own_create_button: 'Datensatz anlegen',
     own_create_title: 'Ein neuer Datensatz dieser Instanz',
@@ -1139,6 +1215,9 @@ export default {
     endpoint_word_datasets: 'Stichwort in allen Datensätzen',
     desc_word_datasets:
       'Das Stichwort, wie es jeder Datensatz der Instanz führt, eine Gruppe je Datensatz und nie vermischt: die Bedingungen des Datensatzes (license, attribution, license_text) und seine Einträge. Die Schreibweise wird innerhalb jedes Datensatzes aufgelöst, daher hat jede Gruppe ihr eigenes word und variants; ein Datensatz ohne das Stichwort antwortet mit leerem entries, und 404 kommt, wenn kein Datensatz es führt. Für Einträge aus mehreren Gruppen gelten die Bedingungen jeder einzelnen.',
+    endpoint_word_fields: 'Felder eines Wortes und seiner Formen',
+    desc_word_fields:
+      'Suche nach einem Wort oder einer flektierten Form in einem öffentlichen Datensatz. Die Antwort enthält die Feldwerte und Bezeichnungen aus der zugewiesenen Schemaversion.',
     endpoint_word_dataset_history: 'Änderungsverlauf eines Stichworts in einem Datensatz',
     desc_word_dataset_history:
       'Was auf der Instanz in den Einträgen des Stichworts im genannten Datensatz geändert oder hinzugefügt wurde: die Antwort des Änderungsverlaufs eines Stichworts, aus diesem Datensatz gelesen. 404 für einen Datensatz, den die Instanz nicht hält.',
@@ -1177,7 +1256,7 @@ export default {
     param_desc_word:
       'Schreibweise; Wortgruppen dürfen Leerzeichen enthalten. freedictionaryapi.com unterscheidet Groß- und Kleinschreibung.',
     param_desc_dataset:
-      'Name eines öffentlichen Datensatzes. Ohne Auswahl wird der aktive durchsucht; unbekannte oder geschlossene Ziele liefern 404 ohne Ersatz.',
+      'Name eines öffentlichen Wörterbuchs. Unbekannte oder geschlossene Wörterbücher liefern 404.',
     param_desc_words:
       'Schreibweisen von Stichwörtern, 1 bis 50, kommagetrennt; jede wie beim Nachschlagen abgeglichen',
     param_desc_id: 'Numerische ID des Eintrags',

@@ -30,6 +30,7 @@ import { MeaningsPreview } from '@/app/[locale]/(main-admin-content)/managing/_c
 import { UpdateTypeE, WordCardModeE } from './constants';
 import { EditCommonDataModal } from '@/app/[locale]/(main-admin-content)/managing/_components/WordCard/components/EditCommonDataModal';
 import { CommonInfoDataT } from '@/app/[locale]/(main-admin-content)/managing/_components/EnWordForm/types';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import { EnApi } from '@/core/api/EnApi';
 import { ChangesHistory } from '@/components/ChangesHistory';
 import {
@@ -71,7 +72,7 @@ export const WordCard: React.FC<WordCardP> = ({ word, mode = WordCardModeE.view,
     const res = await EnApi.getWordById(word.id);
     if ('error' in res) {
       // the creation of the word itself was taken back
-      router.push(`/${locale as string}/managing`);
+      router.push(datasetHref(`/${locale as string}/managing`, dataset?.name));
       return;
     }
     setState(res);

@@ -29,6 +29,7 @@ export const EnPartsOfSpeech = [
 ];
 
 export const FormsByPartOfSpeech: Record<EnPartOfSpeechE, EnWordFormsE[]> = {
+  [EnPartOfSpeechE.unclassified]: [EnWordFormsE.inflected_form],
   [EnPartOfSpeechE.noun]: [
     EnWordFormsE.plural_form,
     EnWordFormsE.possessive_singular_form,

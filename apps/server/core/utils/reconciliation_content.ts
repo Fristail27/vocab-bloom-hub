@@ -1,11 +1,11 @@
 import type { ReconciliationValueT } from '../../types/reconciliation';
 
 const originsPath = (path: readonly string[]): boolean =>
-  path.length === 4 && path[0] === 'parts' && path[2] === 'common' && path[3] === 'origins';
+  (path.length === 1 && path[0] === 'origins') ||
+  (path.length === 4 && path[0] === 'parts' && path[2] === 'common' && path[3] === 'origins');
 
 /** Acquisition bookkeeping is retained in snapshots, but is not an editorial change. */
 export const isOriginMetadataField = (path: readonly string[], field: string): boolean =>
-  path.length === 5 &&
   originsPath(path.slice(0, -1)) &&
   ['id', 'method', 'recorded_at', 'inherited', 'acquisitions'].includes(field);
 

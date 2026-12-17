@@ -102,6 +102,7 @@ describe('public API configuration (issue #271)', () => {
     expect(isPublicApiPath('/api/v10/search')).toBe(false);
     expect(isPublicApiPath('/api/en/search')).toBe(false);
     expect(isAdminApiPath('/api/en/search')).toBe(true);
+    expect(isAdminApiPath('/api/schemas/2/revisions/1')).toBe(true);
     expect(isAdminApiPath('/api/settings/all')).toBe(true);
     expect(isAdminApiPath('/api/auth/login')).toBe(true);
     expect(isAdminApiPath('/api/entries')).toBe(false);

@@ -1,3 +1,4 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -84,10 +85,11 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     app.get(PublicOpenApiService).attach(app);
 
     const addWord = async (body: object): Promise<number> => {
-      const res = await request(server()).post('/api/en/add/word').set(auth).send(body);
+      const res = await request(server()).post('/api/en/add/word?dataset=default').set(auth).send(body);
       if (res.status !== 201) throw new Error(`seed failed: ${JSON.stringify(res.body)}`);
       return (res.body as { id: number }).id;
     };
@@ -215,15 +217,42 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
     }
   });
 
+  it('validates the public field descriptors and values of the built-in dictionary', async () => {
+    const url = '/api/v1/words/ran/datasets/default/fields';
+    const result = await request(server()).get(url).expect(200);
+    validate('PublicWordDatasetsController_fields', 200, result.body);
+    expect(result.body.meta.schema.template).toBe('default');
+    expect(result.body.data[0]).toMatchObject({
+      word: 'run',
+      entity: 'words',
+      values: {
+        'words-word': 'run',
+        'words-part_of_speech': 'words-part_of_speech-verb',
+        'words-forms': expect.arrayContaining([
+          expect.objectContaining({
+            'words-forms-word': 'ran',
+            'words-forms-form_of_word': 'words-forms-form_of_word-past_simple',
+          }),
+        ]),
+      },
+    });
+    expect(JSON.stringify(result.body)).not.toContain('words-generated');
+    expect(JSON.stringify(result.body)).not.toContain('words-version');
+    const absent = await request(server()).get('/api/v1/words/absent/datasets/default/fields').expect(404);
+    validate('PublicWordDatasetsController_fields', 404, absent.body);
+  });
+
   it('freedictionaryapi JSON and text error schemas', async () => {
     const result = await request(server())
-      .get('/api/compat/freedictionaryapi/v1/entries/en/run?translations=true')
+      .get('/api/compat/freedictionaryapi/v1/entries/en/run?translations=true&dataset=default')
       .expect(200);
     validate('FreeDictionaryApiController_entries', 200, result.body);
-    const languages = await request(server()).get('/api/compat/freedictionaryapi/v1/languages').expect(200);
+    const languages = await request(server())
+      .get('/api/compat/freedictionaryapi/v1/languages?dataset=default')
+      .expect(200);
     validate('FreeDictionaryApiController_languages', 200, languages.body);
     const invalid = await request(server())
-      .get('/api/compat/freedictionaryapi/v1/languages?pretty=1')
+      .get('/api/compat/freedictionaryapi/v1/languages?pretty=1&dataset=default')
       .expect(400);
     expect(invalid.headers['content-type']).toContain('text/plain');
     validate('FreeDictionaryApiController_languages', 400, invalid.text, 'text/plain');
@@ -233,11 +262,11 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
     for (const version of ['v1', 'v2']) {
       const operation = `DictionaryApiController_${version}`;
       const success = await request(server())
-        .get(`/api/compat/dictionaryapi/${version}/entries/en/run`)
+        .get(`/api/compat/dictionaryapi/${version}/entries/en/run?dataset=default`)
         .expect(200);
       validate(operation, 200, success.body);
       const missing = await request(server())
-        .get(`/api/compat/dictionaryapi/${version}/entries/en/no-such-word`)
+        .get(`/api/compat/dictionaryapi/${version}/entries/en/no-such-word?dataset=default`)
         .expect(404);
       validate(operation, 404, missing.body);
       const bad = await request(server())
@@ -266,49 +295,59 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
   });
 
   it('search and detailed search', async () => {
-    const flat = await request(server()).get('/api/v1/search?search=run').expect(200);
+    const flat = await request(server()).get('/api/v1/search?search=run&dataset=default').expect(200);
     validate('PublicSearchController_searchGet', 200, flat.body);
     expect((flat.body as { data: unknown[] }).data.length).toBeGreaterThan(0);
-    const detailed = await request(server()).get('/api/v1/search/detailed?search=run').expect(200);
+    const detailed = await request(server())
+      .get('/api/v1/search/detailed?search=run&dataset=default')
+      .expect(200);
     validate('PublicSearchController_searchDetailedGet', 200, detailed.body);
-    const bad = await request(server()).get('/api/v1/search?nope=1').expect(400);
+    const bad = await request(server()).get('/api/v1/search?nope=1&dataset=default').expect(400);
     validate('PublicSearchController_searchGet', 400, bad.body);
   });
 
   it('the list with and without the joins, and its 400 on a foreign cursor', async () => {
-    const plain = await request(server()).get('/api/v1/words').expect(200);
+    const plain = await request(server()).get('/api/v1/words?dataset=default').expect(200);
     validate('PublicWordsController_list', 200, plain.body);
     const joined = await request(server())
-      .get('/api/v1/words')
+      .get('/api/v1/words?dataset=default')
       .query({ with_meanings: true, with_translations: true, form_of_word: ['base_form', 'past_simple'] })
       .expect(200);
     validate('PublicWordsController_list', 200, joined.body);
-    const bad = await request(server()).get('/api/v1/words').query({ cursor: 'not-a-cursor' }).expect(400);
+    const bad = await request(server())
+      .get('/api/v1/words?dataset=default')
+      .query({ cursor: 'not-a-cursor' })
+      .expect(400);
     validate('PublicWordsController_list', 400, bad.body);
   });
 
   it('the headword reads: entries, meanings, translations, forms, by id', async () => {
-    const byId = await request(server()).get(`/api/v1/words/id/${runId}`).expect(200);
+    const byId = await request(server()).get(`/api/v1/words/id/${runId}?dataset=default`).expect(200);
     validate('PublicWordsController_byId', 200, byId.body);
-    const headword = await request(server()).get('/api/v1/words/run').expect(200);
+    const headword = await request(server()).get('/api/v1/words/run?dataset=default').expect(200);
     validate('PublicWordsController_byHeadword', 200, headword.body);
-    const meanings = await request(server()).get('/api/v1/words/run/meanings').expect(200);
+    const meanings = await request(server()).get('/api/v1/words/run/meanings?dataset=default').expect(200);
     validate('PublicWordsController_meanings', 200, meanings.body);
-    const translations = await request(server()).get('/api/v1/words/run/translations').expect(200);
+    const translations = await request(server())
+      .get('/api/v1/words/run/translations?dataset=default')
+      .expect(200);
     validate('PublicWordsController_translations', 200, translations.body);
-    const forms = await request(server()).get('/api/v1/words/run/forms').expect(200);
+    const forms = await request(server()).get('/api/v1/words/run/forms?dataset=default').expect(200);
     validate('PublicWordsController_forms', 200, forms.body);
     expect((forms.body as { data: unknown[] }).data).toHaveLength(2);
-    const missing = await request(server()).get('/api/v1/words/nonexistent').expect(404);
+    const missing = await request(server()).get('/api/v1/words/nonexistent?dataset=default').expect(404);
     validate('PublicWordsController_byHeadword', 404, missing.body);
   });
 
   it('random, meta and the document itself', async () => {
-    const random = await request(server()).get('/api/v1/random').expect(200);
+    const random = await request(server()).get('/api/v1/random?dataset=default').expect(200);
     validate('PublicDictionaryController_random', 200, random.body);
-    const none = await request(server()).get('/api/v1/random').query({ word_level: 'C2' }).expect(404);
+    const none = await request(server())
+      .get('/api/v1/random?dataset=default')
+      .query({ word_level: 'C2' })
+      .expect(404);
     validate('PublicDictionaryController_random', 404, none.body);
-    const meta = await request(server()).get('/api/v1/meta').expect(200);
+    const meta = await request(server()).get('/api/v1/meta?dataset=default').expect(200);
     validate('PublicDictionaryController_meta', 200, meta.body);
     validate('PublicOpenApiController_openapi', 200, document);
   });
@@ -316,13 +355,21 @@ describe('public API responses match their OpenAPI schemas (e2e, issue #305)', (
   it('the suggestion intake (issue #327)', async () => {
     const created = await request(server())
       .post('/api/v1/suggestions')
-      .send({ headword: 'run', message: 'The definition reads oddly — schema round-trip check.' })
+      .send({
+        dataset: 'default',
+        headword: 'run',
+        message: 'The definition reads oddly — schema round-trip check.',
+      })
       .expect(201);
     validate('PublicSuggestionsController_create', 201, created.body);
 
     const missing = await request(server())
       .post('/api/v1/suggestions')
-      .send({ headword: 'zzz-no-such-word', message: 'A report about a word that does not exist.' })
+      .send({
+        dataset: 'default',
+        headword: 'zzz-no-such-word',
+        message: 'A report about a word that does not exist.',
+      })
       .expect(404);
     validate('PublicSuggestionsController_create', 404, missing.body);
   });

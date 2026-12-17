@@ -54,6 +54,7 @@ class RequestOptions(TypedDict, total=False):
     """Per-call overrides (issue #408), the ``options=`` keyword of every method: ``headers`` are merged
     over the client's, ``timeout`` replaces the client's for this request."""
 
+    dataset: str
     headers: Mapping[str, str] | None
     timeout: float | httpx.Timeout | None
 
@@ -159,7 +160,9 @@ class Core:
         headers: Mapping[str, str] | None,
         cache: bool | ResponseCache,
         retry: RetryOptions | None = None,
+        dataset: str | None = None,
     ) -> None:
+        self.dataset = dataset
         self.base_url = trim_base_url(base_url)
         self.headers = {"Accept": "application/json", "User-Agent": USER_AGENT, **(headers or {})}
         # explicit `is` checks: an empty MemoryCache is falsy (it has __len__)
@@ -197,7 +200,13 @@ class Core:
     def prepare_get(
         self, path: str, params: Mapping[str, Any] | None, options: RequestOptions | None = None
     ) -> PreparedGet:
-        url = str(httpx.URL(self.base_url + path, params=build_params(params or {})))
+        parts = path.split("/")
+        multiple = path in {"/datasets", "/search/datasets", "/search/semantic/status", "/openapi.json"}
+        grouped = len(parts) >= 4 and parts[1] == "words" and parts[3] == "datasets"
+        query = dict(params or {})
+        if not multiple and not grouped and query.get("dataset") is None:
+            query["dataset"] = (options or {}).get("dataset", self.dataset)
+        url = str(httpx.URL(self.base_url + path, params=build_params(query)))
         cached = self.cache.get(url) if self.cache else None
         headers = self.request_headers(options)
         if cached is not None:

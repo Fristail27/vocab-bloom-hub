@@ -55,13 +55,14 @@ class VocabBloomClient:
         self,
         base_url: str,
         *,
+        dataset: str | None = None,
         headers: Mapping[str, str] | None = None,
         timeout: float | httpx.Timeout = 10.0,
         cache: bool | ResponseCache = False,
         retry: RetryOptions | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._core = Core(base_url, headers, cache, retry)
+        self._core = Core(base_url, headers, cache, retry, dataset)
         self._http = httpx.Client(timeout=timeout, transport=transport)
 
     # ---------------------------------------------------------- lifecycle
@@ -83,6 +84,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         options: RequestOptions | None = None,
     ) -> m.SearchResponse:
@@ -93,7 +96,14 @@ class VocabBloomClient:
         """
         return self._get(
             "/search",
-            {"search": search, "dataset": dataset, "type": type, "limit": limit},
+            {
+                "search": search,
+                "dataset": dataset,
+                "type": type,
+                "limit": limit,
+                "filter": filter,
+                "include_schema": include_schema,
+            },
             m.SearchResponse,
             options,
         )
@@ -114,9 +124,11 @@ class VocabBloomClient:
             options,
         )
 
-    def semantic_status(self, *, options: RequestOptions | None = None) -> m.SemanticStatusResponse:
-        """Read the feature switch without invoking the model."""
-        return self._get("/search/semantic/status", None, m.SemanticStatusResponse, options)
+    def semantic_status(
+        self, *, dataset: str | None = None, options: RequestOptions | None = None
+    ) -> m.SemanticStatusResponse:
+        """Read the feature switch or check one public dataset without inference."""
+        return self._get("/search/semantic/status", {"dataset": dataset}, m.SemanticStatusResponse, options)
 
     def search_detailed(
         self,
@@ -124,6 +136,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -136,6 +150,8 @@ class VocabBloomClient:
             "search": search,
             "dataset": dataset,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,
@@ -150,6 +166,8 @@ class VocabBloomClient:
         *,
         dataset: str | None = None,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -161,12 +179,16 @@ class VocabBloomClient:
         ``meta.has_more`` says there is one: :meth:`iter_words` for the page-based search. The server
         serves ``DETAILED_SEARCH_MAX_PAGE`` pages at most, so a broad search ends there rather than with
         a 400; narrow it (``type``, a longer term) to see the rest."""
+        if filter is not None and not isinstance(filter, str):
+            filter = tuple(filter)
         current = page or 1
         while True:
             answer = self.search_detailed(
                 search,
                 dataset=dataset,
                 type=type,
+                filter=filter,
+                include_schema=include_schema,
                 limit=limit,
                 page=current,
                 with_meanings=with_meanings,
@@ -191,6 +213,8 @@ class VocabBloomClient:
         datasets: Iterable[str],
         *,
         type: str | Enum | None = None,
+        filter: Iterable[str] | None = None,
+        include_schema: bool | None = None,
         limit: int | None = None,
         page: int | None = None,
         with_meanings: bool | None = None,
@@ -203,6 +227,8 @@ class VocabBloomClient:
             "search": search,
             "datasets": datasets,
             "type": type,
+            "filter": filter,
+            "include_schema": include_schema,
             "limit": limit,
             "page": page,
             "with_meanings": with_meanings,
@@ -272,6 +298,13 @@ class VocabBloomClient:
         """
         return self._get(headword_path(headword, "/datasets"), None, m.WordDatasetsResponse, options)
 
+    def word_fields(
+        self, headword: str, dataset: str, *, options: RequestOptions | None = None
+    ) -> m.WordFieldsResponse:
+        """Read a public dictionary's typed word and form fields and their labels."""
+        path = headword_path(headword, f"/datasets/{quote(dataset, safe='')}/fields")
+        return self._get(path, None, m.WordFieldsResponse, options)
+
     def dataset_history(
         self, headword: str, dataset: str, *, options: RequestOptions | None = None
     ) -> m.HistoryResponse:
@@ -340,7 +373,7 @@ class VocabBloomClient:
         author_consent: bool | None = None,
         options: RequestOptions | None = None,
     ) -> m.SuggestionCreatedResponse:
-        """Files feedback into the named public dataset, or the active one when omitted.
+        """Files feedback into the named public dataset, or the one configured on the client.
 
         A free-text report by default; ``kind="edit"`` with ``edits`` — a list
         of ``{"target_type", "target_id", "changes"}`` items covering every
@@ -410,6 +443,11 @@ class VocabBloomClient:
         options: RequestOptions | None = None,
     ) -> ModelT:
         url = self._core.base_url + path
+        dataset = (options or {}).get("dataset", self._core.dataset)
+        if path == "/words/batch" and dataset is not None:
+            url = str(httpx.URL(url, params={"dataset": dataset}))
+        if path == "/suggestions" and body.get("dataset") is None:
+            body = {**body, "dataset": dataset}
         response = self._send(
             "POST",
             url,

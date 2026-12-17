@@ -1,7 +1,7 @@
+import { DatasetsService } from '../src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { checkIsPostgres } from '../configuration';
@@ -39,9 +39,10 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     for (const word of ['glimmer', 'Polish', 'polish', 'take flight', 'literal%20word']) {
       await request(server())
-        .post('/api/en/add/word')
+        .post('/api/en/add/word?dataset=default')
         .set(auth)
         .send({
           word,
@@ -87,7 +88,7 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
         .expect(201);
     }
     // A real EnEntry spelling link with no EnWord on its alternative end.
-    const db = app.get(DataSource);
+    const db = await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'));
     await db.getRepository(EnEntry).save([{ word: 'glymmer' }, { word: 'unlinked-placeholder' }]);
     await replaceAlternatives(
       db.manager,
@@ -110,7 +111,10 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
   });
 
   it('returns the published shape and keeps translations omitted by default', async () => {
-    const res = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
+    const res = await request(server())
+      .get(`${base}/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(res.headers['content-type']).toMatch(/application\/json; charset=utf-8/);
     expect(res.body.word).toBe('glimmer');
     expect(res.body.entries[0]).toMatchObject({
@@ -139,14 +143,20 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
 
   it('includes supported lexical translations only when requested; first duplicate wins', async () => {
     for (const query of ['translations=true', 'translations=true&translations=false']) {
-      const res = await request(server()).get(`${base}/entries/en/glimmer?${query}`).expect(200);
+      const res = await request(server())
+        .get(`${base}/entries/en/glimmer?${query}`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(res.body.entries[0].senses[0].translations).toEqual([
         { language: { code: 'ru', name: 'Russian' }, word: 'вариант' },
         { language: { code: 'ru', name: 'Russian' }, word: 'слово' },
       ]);
     }
     for (const query of ['translations=false', 'translations=false&translations=true']) {
-      const res = await request(server()).get(`${base}/entries/en/glimmer?${query}`).expect(200);
+      const res = await request(server())
+        .get(`${base}/entries/en/glimmer?${query}`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(res.body.entries[0].senses[0]).not.toHaveProperty('translations');
     }
   });
@@ -155,6 +165,7 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
     for (const word of ['Polish', 'polish', 'take flight', 'literal%20word']) {
       const res = await request(server())
         .get(`${base}/entries/en/${encodeURIComponent(word)}`)
+        .query({ dataset: 'default' })
         .expect(200);
       expect(res.body.word).toBe(word);
       expect(res.body.entries).toHaveLength(1);
@@ -163,6 +174,7 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
     for (const word of ['GLIMMER', ' glimmer ', 'absent']) {
       const res = await request(server())
         .get(`${base}/entries/en/${encodeURIComponent(word)}`)
+        .query({ dataset: 'default' })
         .expect(200);
       expect(res.body.word).toBe(word);
       expect(res.body.entries).toEqual([]);
@@ -170,29 +182,49 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
   });
 
   it('all means English only, unsupported languages have empty entries, and languages counts spellings once', async () => {
-    const en = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
-    const all = await request(server()).get(`${base}/entries/all/glimmer`).expect(200);
+    const en = await request(server())
+      .get(`${base}/entries/en/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
+    const all = await request(server())
+      .get(`${base}/entries/all/glimmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(all.body).toEqual(en.body);
     for (const language of ['ru', 'zz', 'EN', 'ALL', 'en_US']) {
-      const res = await request(server()).get(`${base}/entries/${language}/glimmer`).expect(200);
+      const res = await request(server())
+        .get(`${base}/entries/${language}/glimmer`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(res.body.entries).toEqual([]);
     }
-    const languages = await request(server()).get(`${base}/languages?translations=invalid`).expect(200);
+    const languages = await request(server())
+      .get(`${base}/languages?translations=invalid`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(languages.body).toEqual([{ code: 'en', name: 'English', words: 7 }]);
   });
 
   it('resolves alternative-only entry links and inflections without conflating their forms', async () => {
-    const alias = await request(server()).get(`${base}/entries/en/glymmer`).expect(200);
+    const alias = await request(server())
+      .get(`${base}/entries/en/glymmer`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(alias.body.word).toBe('glymmer');
     expect(alias.body.entries[0].vocabBloom.word).toBe('glimmer');
     expect(alias.body.entries[0].forms).toContainEqual({ word: 'glimmer', tags: ['canonical'] });
-    const form = await request(server()).get(`${base}/entries/en/glimmered`).expect(200);
+    const form = await request(server())
+      .get(`${base}/entries/en/glimmered`)
+      .query({ dataset: 'default' })
+      .expect(200);
     expect(form.body.entries[0].pronunciations[0].text).toBe('/form/');
     expect(form.body.entries[0].forms).toContainEqual({ word: 'glymmer', tags: ['alternative'] });
   });
 
   it('retains mixed source terms and never replaces them with a Wiktionary license', async () => {
-    const repository = app.get(DataSource).getRepository(EnWord);
+    const repository = (
+      await app.get(DatasetsService).reader(await app.get(DatasetsService).find('default'))
+    ).getRepository(EnWord);
     const row = await repository
       .createQueryBuilder('w')
       .innerJoin('w.word', 'entry')
@@ -218,7 +250,10 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
     };
     try {
       await repository.save({ ...row, origins: [fixture] });
-      const response = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
+      const response = await request(server())
+        .get(`${base}/entries/en/glimmer`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(response.body.source.license.name).toBe('Multiple licenses — see vocabBloom terms');
       expect(response.body.source.license.url).toContain('/api/v1/words/glimmer/datasets');
       expect(response.body.entries[0].vocabBloom.origins).toContainEqual(fixture);
@@ -226,7 +261,10 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
         expect.arrayContaining([{ ...fixture.licenses[0], origin_id: fixture.id }]),
       );
       await repository.save({ ...row, origins: [{ ...fixture, licenses: [] }] });
-      const unknown = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
+      const unknown = await request(server())
+        .get(`${base}/entries/en/glimmer`)
+        .query({ dataset: 'default' })
+        .expect(200);
       expect(unknown.body.source.license.name).toBe('License information unavailable');
       expect(unknown.body.entries[0].vocabBloom.origins[0].notices).toEqual(fixture.notices);
     } finally {
@@ -237,17 +275,24 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
   it('validates strict booleans with upstream plain-text errors and ignores unrelated options', async () => {
     for (const name of ['translations', 'pretty'])
       for (const value of ['1', '0', 'yes', 'TRUE', '']) {
-        const res = await request(server()).get(`${base}/entries/en/glimmer?${name}=${value}`).expect(400);
+        const res = await request(server())
+          .get(`${base}/entries/en/glimmer?${name}=${value}`)
+          .query({ dataset: 'default' })
+          .expect(400);
         expect(res.headers['content-type']).toMatch(/text\/plain/);
         expect(res.text).toBe(
           `failed to parse parameter \`${name}\`: failed to parse "boolean": provided string was not \`true\` or \`false\` (occurred while parsing "optional_boolean")`,
         );
         expect(res.headers['cache-control']).toBe('no-store');
       }
-    await request(server()).get(`${base}/entries/en/glimmer?foo=1`).expect(200);
-    await request(server()).get(`${base}/entries/en/glimmer?dataset=other`).expect(400);
+    await request(server()).get(`${base}/entries/en/glimmer?foo=1`).query({ dataset: 'default' }).expect(200);
+    await request(server())
+      .get(`${base}/entries/en/glimmer?dataset=other`)
+      .query({ dataset: 'default' })
+      .expect(400);
     await request(server())
       .get(`${base}/entries/en/${'x'.repeat(129)}`)
+      .query({ dataset: 'default' })
       .expect(400);
   });
 
@@ -255,9 +300,11 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
     for (const path of ['/entries/en/glimmer', '/languages']) {
       const compact = await request(server())
         .get(base + path)
+        .query({ dataset: 'default' })
         .expect(200);
       const pretty = await request(server())
         .get(base + path + '?pretty=true')
+        .query({ dataset: 'default' })
         .expect(200);
       expect(pretty.body).toEqual(compact.body);
       expect(pretty.text).toBe(JSON.stringify(compact.body, null, 2));
@@ -266,24 +313,28 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
       expect(pretty.headers.etag).not.toBe(compact.headers.etag);
       await request(server())
         .get(base + path + '?pretty=true')
+        .query({ dataset: 'default' })
         .set('If-None-Match', pretty.headers.etag)
         .expect(304);
       await request(server())
         .get(base + path + '?pretty=true')
+        .query({ dataset: 'default' })
         .set('If-None-Match', compact.headers.etag)
         .expect(200);
       const head = await request(server())
         .head(base + path + '?pretty=true')
+        .query({ dataset: 'default' })
         .expect(200);
       expect(head.headers.etag).toBe(pretty.headers.etag);
     }
-    const native = await request(server()).get('/api/v1/words/glimmer').expect(200);
+    const native = await request(server()).get('/api/v1/words/glimmer?dataset=default').expect(200);
     expect(native.text).toBe(JSON.stringify(native.body));
   });
 
   it('allows anonymous cross-origin reads and is hidden by the public-surface switch', async () => {
     const res = await request(server())
       .get(`${base}/entries/en/glimmer`)
+      .query({ dataset: 'default' })
       .set('Origin', 'https://reader.example')
       .expect(200);
     expect(res.headers['access-control-allow-origin']).toBe('*');
@@ -297,7 +348,7 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
       .set('Access-Control-Request-Method', 'GET')
       .expect(204);
     process.env.PUBLIC_API_ENABLED = 'false';
-    const hidden = await request(server()).get(`${base}/languages`).expect(404);
+    const hidden = await request(server()).get(`${base}/languages`).query({ dataset: 'default' }).expect(404);
     expect(hidden.headers['content-type']).toMatch(/text\/plain/);
   });
 
@@ -323,39 +374,45 @@ describe('freedictionaryapi.com HTTP contract (#581)', () => {
         .set(auth)
         .send({ is_public: true })
         .expect(200);
-      await request(server()).post('/api/en/datasets/free_fixture/activate').set(auth).expect(200);
-      try {
-        const empty = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
-        expect(empty.body.entries).toEqual([]);
-        expect(empty.body.source.license.name).toBe('Fixture terms');
-        expect(empty.body.vocabBloom.license_text).toBe('Keep this original notice.');
-        const languages = await request(server()).get(`${base}/languages`).expect(200);
-        expect(languages.body).toEqual([{ code: 'en', name: 'English', words: 0 }]);
-        await request(server())
-          .post('/api/en/add/word')
-          .set(auth)
-          .send({ word: 'glimmer', part_of_speech: 'noun', form_of_word: 'base_form' })
-          .expect(201);
-        const word = await request(server()).get(`${base}/entries/en/glimmer`).expect(200);
-        expect(word.body.entries[0].vocabBloom.source).toBe('free_fixture');
-        expect(word.body.source.license.url).toBe('https://example.org/terms');
-      } finally {
-        await request(server()).post('/api/en/datasets/default/activate').set(auth).expect(200);
-      }
+
+      const empty = await request(server())
+        .get(`${base}/entries/en/glimmer`)
+        .query({ dataset: 'free_fixture' })
+        .expect(200);
+      expect(empty.body.entries).toEqual([]);
+      expect(empty.body.source.license.name).toBe('Fixture terms');
+      expect(empty.body.vocabBloom.license_text).toBe('Keep this original notice.');
+      const languages = await request(server())
+        .get(`${base}/languages`)
+        .query({ dataset: 'free_fixture' })
+        .expect(200);
+      expect(languages.body).toEqual([{ code: 'en', name: 'English', words: 0 }]);
+      await request(server())
+        .post('/api/en/add/word?dataset=free_fixture')
+        .set(auth)
+        .send({ word: 'glimmer', part_of_speech: 'noun', form_of_word: 'base_form' })
+        .expect(201);
+      const word = await request(server())
+        .get(`${base}/entries/en/glimmer`)
+        .query({ dataset: 'free_fixture' })
+        .expect(200);
+      expect(word.body.entries[0].vocabBloom.source).toBe('free_fixture');
+      expect(word.body.source.license.url).toBe('https://example.org/terms');
     },
   );
 
   it('shares the rate budget with both native and dictionaryapi.dev routes', async () => {
     process.env.PUBLIC_API_RATE_LIMIT = '1/60';
-    const limited = await request(server()).get(`${base}/languages`).expect(429);
+    const limited = await request(server()).get(`${base}/languages`).query({ dataset: 'default' }).expect(429);
     expect(limited.headers['content-type']).toMatch(/text\/plain/);
     expect(limited.headers['retry-after']).toBeDefined();
     expect(limited.headers['cache-control']).toBe('no-store');
-    await request(server()).get('/api/v1/words/glimmer').expect(429);
-    await request(server()).get('/api/compat/dictionaryapi/v2/entries/en/glimmer').expect(429);
+    await request(server()).get('/api/v1/words/glimmer?dataset=default').expect(429);
+    await request(server()).get('/api/compat/dictionaryapi/v2/entries/en/glimmer?dataset=default').expect(429);
     process.env.INTERNAL_API_TOKEN = 'fixture-internal-token';
     await request(server())
       .get(`${base}/entries/en/glimmer`)
+      .query({ dataset: 'default' })
       .set('X-Internal-Token', 'fixture-internal-token')
       .expect(200);
   });

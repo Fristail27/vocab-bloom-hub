@@ -1,5 +1,7 @@
 'use client';
 
+import { useEditedDataset } from '@/components/EditedDataset';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import React from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
@@ -18,6 +20,7 @@ const { Title } = Typography;
 const MENU_ITEMS = [
   '',
   'managing',
+  'schemas',
   'statistics',
   'suggestions',
   'history',
@@ -28,6 +31,7 @@ const MENU_KEYS: Record<string, string> = { '': 'main' };
 const MENU_ICONS: Partial<Record<string, IconNamesT>> = { '': 'home', managing: 'managing' };
 
 export const SideMenu = () => {
+  const { edited } = useEditedDataset();
   const t = useTranslations('menu');
   const tErr = useTranslations('errors');
   const { locale } = useParams();
@@ -70,7 +74,7 @@ export const SideMenu = () => {
                 <Link
                   key={item}
                   className={styles.linkItem}
-                  href={href}
+                  href={datasetHref(href, edited?.name)}
                   aria-current={isCurrent(href) ? 'page' : undefined}
                 >
                   {icon && <Icon name={icon} color="var(--ant-color-link)" />}

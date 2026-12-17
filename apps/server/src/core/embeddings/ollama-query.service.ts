@@ -4,43 +4,61 @@ import { embeddingVector } from './profile';
 
 const canonicalModel = (name: string) => (name.split('/').at(-1)!.includes(':') ? name : `${name}:latest`);
 
+type QueryConfig = ReturnType<typeof semanticSearchConfig>;
+
+function client(config: QueryConfig, timeout: number) {
+  const signal = AbortSignal.timeout(timeout);
+  const json = async (path: string, init: RequestInit = {}): Promise<unknown> => {
+    const response = await fetch(`${config.url}${path}`, { ...init, signal, redirect: 'error' });
+    if (!response.ok || !response.body) throw new Error('model unavailable');
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        if (bytes > 1_048_576) throw new Error('model response too large');
+        chunks.push(value);
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  };
+  const assertModel = async () => {
+    const tags = (await json('/api/tags')) as {
+      models?: Array<{ name?: string; model?: string; digest?: string }>;
+    };
+    const match =
+      Array.isArray(tags?.models) &&
+      tags.models.find(
+        (m) => typeof m.name === 'string' && canonicalModel(m.name) === canonicalModel(config.profile.model),
+      );
+    if (!match || match.digest !== config.profile.revision)
+      throw new ServiceUnavailableException('semantic_model_incompatible');
+  };
+
+  return { json, assertModel };
+}
+
 /** Query inference only. Never pulls models, generates dictionary vectors or retries. */
 @Injectable()
 export class OllamaQueryService {
-  async embed(query: string, config: ReturnType<typeof semanticSearchConfig>): Promise<number[]> {
+  /** Check only the tag digest. A capability read must never run inference. */
+  async check(config: QueryConfig) {
+    try {
+      await client(config, 3000).assertModel();
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      throw new ServiceUnavailableException('semantic_model_unavailable');
+    }
+  }
+
+  async embed(query: string, config: QueryConfig): Promise<number[]> {
     if (!semanticSearchEnabled()) throw new NotFoundException('semantic_search_disabled');
-    const signal = AbortSignal.timeout(10_000);
-    const json = async (path: string, init: RequestInit = {}): Promise<unknown> => {
-      const response = await fetch(`${config.url}${path}`, { ...init, signal, redirect: 'error' });
-      if (!response.ok || !response.body) throw new Error('model unavailable');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let bytes = 0;
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          bytes += value.length;
-          if (bytes > 1_048_576) throw new Error('model response too large');
-          chunks.push(value);
-        }
-      } finally {
-        await reader.cancel().catch(() => undefined);
-      }
-      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    };
-    const assertModel = async () => {
-      const tags = (await json('/api/tags')) as {
-        models?: Array<{ name?: string; model?: string; digest?: string }>;
-      };
-      const match =
-        Array.isArray(tags?.models) &&
-        tags.models.find(
-          (m) => typeof m.name === 'string' && canonicalModel(m.name) === canonicalModel(config.profile.model),
-        );
-      if (!match || match.digest !== config.profile.revision)
-        throw new ServiceUnavailableException('semantic_model_incompatible');
-    };
+    const { json, assertModel } = client(config, 10_000);
     try {
       await assertModel();
       const result = (await json('/api/embed', {

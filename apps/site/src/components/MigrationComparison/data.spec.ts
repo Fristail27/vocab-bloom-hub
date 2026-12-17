@@ -20,7 +20,7 @@ describe('migration comparison', () => {
       {
         dataset: 'own',
         title: 'Own dictionary',
-        active: true,
+
         license: 'CC0-1.0',
         status: 200,
         response: [{ word: 'fixture' }],
@@ -30,7 +30,7 @@ describe('migration comparison', () => {
     ];
     const groups = datasetResponses({ status: 200, body: { data } })!;
     expect(groups).toHaveLength(3);
-    expect(groups[0]).toMatchObject({ title: 'Own dictionary', active: true, terms: { license: 'CC0-1.0' } });
+    expect(groups[0]).toMatchObject({ title: 'Own dictionary', terms: { license: 'CC0-1.0' } });
     groups.forEach((group, index) => {
       expect(group.body).toBe(data[index].response);
       expect(group.status).toBe(data[index].status);

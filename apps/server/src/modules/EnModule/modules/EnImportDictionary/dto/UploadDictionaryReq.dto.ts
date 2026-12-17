@@ -30,10 +30,8 @@ export class UploadDictionaryReqDTO {
   @Min(0)
   antonym_links?: number | undefined;
 
-  // the dataset of the instance to import into (issue #527), see ImportDictionaryReq
-  @ApiProperty({ required: false })
-  @IsOptional()
+  @ApiProperty()
   @IsString()
   @Matches(DATASET_TARGET_PATTERN, { message: 'dataset_name_invalid' })
-  dataset?: string | undefined;
+  dataset!: string;
 }

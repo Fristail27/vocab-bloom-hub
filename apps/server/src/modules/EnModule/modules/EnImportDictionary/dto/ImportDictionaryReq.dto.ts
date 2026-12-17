@@ -59,12 +59,8 @@ export class ImportDictionaryReq {
   @IsBoolean()
   update?: boolean | undefined;
 
-  // The dataset of the instance to import into (issue #527): the active one
-  // when absent. A name that is not registered yet creates the dataset — a
-  // schema of its own — and the active dataset keeps serving meanwhile.
-  @ApiProperty({ required: false })
-  @IsOptional()
+  @ApiProperty()
   @IsString()
   @Matches(DATASET_TARGET_PATTERN, { message: 'dataset_name_invalid' })
-  dataset?: string | undefined;
+  dataset!: string;
 }

@@ -20,7 +20,7 @@ only by Storybook, never by the production admin app.
 ## Where to start
 
 - **Datasets / Management / Playground**: freely create, fork, edit terms and
-  versions, open/close, activate and delete the fixture datasets. The other
+  versions, open/close and delete the fixture datasets. The other
   management stories demonstrate confirmations, validation, SQLite restrictions,
   installation, source updates and failures.
 - **Datasets / Merge and conflict resolution / Unresolved Description**: an open

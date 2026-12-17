@@ -22,7 +22,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The real datasets page. Create, fork, edit, open, activate and delete the in-memory fixtures. Replay to reset. No server, downloads or database are used.',
+          'The real datasets page. Create, fork, edit, open and delete the in-memory fixtures. Replay to reset. No server, downloads or database are used.',
       },
     },
   },
@@ -98,22 +98,18 @@ export const LicenseChangeConfirmation: Story = {
   },
 };
 
-export const OpenAndActivate: Story = {
+export const OpenDictionary: Story = {
   play: async ({ canvasElement, globals }) => {
     const t = messagesFor(globals).datasets;
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     const card = within(await canvas.findByTestId('dataset-study'));
-    await expect(card.queryByRole('button', { name: t.activate })).not.toBeInTheDocument();
     await userEvent.click(card.getByTestId('dataset-visibility-study'));
     const visibilityConfirmation = await body.findByRole('tooltip');
     await userEvent.click(await readyButton(within(visibilityConfirmation), t.visibility_open));
     await waitFor(() => expect(visibilityConfirmation).not.toBeVisible());
-    await userEvent.click(await readyButton(card, t.activate));
-    await userEvent.click(await readyButton(within(await body.findByRole('tooltip')), t.activate));
-    await waitFor(() => expect(card.getByText(t.status_active, { exact: true })).toBeVisible());
-    await expect(card.getByTestId('dataset-visibility-study')).toBeDisabled();
-    await expect(card.queryByRole('button', { name: t.delete })).not.toBeInTheDocument();
+    await expect(card.getByTestId('dataset-visibility-study')).toBeEnabled();
+    await expect(card.getByRole('button', { name: t.delete })).toBeVisible();
   },
 };
 

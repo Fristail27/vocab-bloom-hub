@@ -9,7 +9,7 @@ import { pickOption } from '../helpers/select';
 // add-word wizard and through the word-card modal.
 
 const getWord = async (request: APIRequestContext, id: number) => {
-  const res = await request.get(`${API_URL}/en/${id}`);
+  const res = await request.get(`${API_URL}/en/${id}?dataset=default`);
   expect(res.ok()).toBe(true);
   return res.json();
 };
@@ -46,7 +46,7 @@ test.describe('phrasal verbs', () => {
     await expect(page.getByText('Added successfully!')).toBeVisible();
 
     const res = await request.get(
-      `${API_URL}/en/check-word/${encodeURIComponent('give up')}?partOfSpeech=verb`,
+      `${API_URL}/en/check-word/${encodeURIComponent('give up')}?partOfSpeech=verb&dataset=default`,
     );
     const check = (await res.json()) as { hasWord?: boolean; id?: number };
     expect(check.hasWord).toBe(true);

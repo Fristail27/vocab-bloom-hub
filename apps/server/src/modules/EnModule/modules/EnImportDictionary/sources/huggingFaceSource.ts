@@ -6,7 +6,14 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { DatasetManifestT } from '../../../../../../types';
 import { ErrorCodes } from '../../../../../../core/constants/error_codes';
-import { DATASET_FILE_NAMES, DATASET_REFS_URL, datasetBaseUrl, MANIFEST_FILE_NAME } from '../constants';
+import {
+  DATASET_FILE_NAMES,
+  DATASET_REFS_URL,
+  datasetBaseUrl,
+  MANIFEST_FILE_NAME,
+  TRANSLATION_FILE_KINDS,
+  translationFileNames,
+} from '../constants';
 import { parseManifest } from '../utils/parseManifest';
 import type { ImportProgressSink } from '../progress';
 import { AcquiredFileT, DatasetSource } from './types';
@@ -112,7 +119,24 @@ export class HuggingFaceDatasetSource implements DatasetSource {
     );
   }
 
+  private readonly downloads = new Map<string, AcquiredFileT>();
+
+  /** Finish network I/O before provisioning a new dictionary in a transaction. */
+  async prefetch(progress: ImportProgressSink): Promise<void> {
+    const { meaningEmbeddings, schemaRecords, synchronization, ...regular } = DATASET_FILE_NAMES;
+    const names = [
+      ...Object.values(regular),
+      ...TRANSLATION_FILE_KINDS.flatMap(translationFileNames),
+      ...(this.manifest ? [meaningEmbeddings, schemaRecords, synchronization] : []),
+    ];
+    for (const name of names) {
+      this.downloads.set(name, await this.acquireFile(name, progress));
+    }
+  }
+
   async acquireFile(fileName: string, progress: ImportProgressSink): Promise<AcquiredFileT> {
+    const cached = this.downloads.get(fileName);
+    if (cached) return cached;
     if (this.manifest && this.isAbsent(fileName, undefined)) {
       this.logger.log(`Dataset file "${fileName}" is not part of this revision, skipping it`);
       return { path: '', temporary: false };

@@ -240,8 +240,13 @@ export default {
       'Las condiciones de un conjunto de datos del catálogo son las de su fuente',
     [ErrorCodes.dataset_license_invalid]:
       'Elija una licencia de la lista, o indique el nombre, el enlace y el texto de la suya',
-    [ErrorCodes.datasets_not_supported]:
-      'Esta base de datos no tiene esquemas: varios conjuntos de datos requieren Postgres',
+    [ErrorCodes.datasets_not_supported]: 'La gestión de varios conjuntos de datos requiere PostgreSQL.',
+    [ErrorCodes.dataset_schema_records_required]:
+      'Abre la tarjeta del conjunto de datos para editar las entradas de este diccionario.',
+    [ErrorCodes.dataset_schema_incompatible]:
+      'La definición del esquema y los campos de escritura deben coincidir con los del conjunto de destino.',
+    [ErrorCodes.dataset_schema_invalid]: 'Selecciona una revisión válida o comprueba el esquema.',
+    [ErrorCodes.dataset_record_invalid]: 'El registro no se ajusta al esquema del conjunto de datos.',
     [ErrorCodes.dataset_not_found]: 'No se encontró el conjunto de datos',
     [ErrorCodes.dataset_name_invalid]: 'Esta instancia no conoce ningún conjunto de datos con ese nombre',
     [ErrorCodes.dataset_source_invalid]:
@@ -255,11 +260,6 @@ export default {
       'Este cambio no se puede revertir: ya no se ve en lo que se sirve o sus valores nunca se registraron',
     [ErrorCodes.change_outdated]:
       'El registro se editó de nuevo después de este cambio, o ya no existe: revierta primero los cambios posteriores',
-    [ErrorCodes.dataset_is_closed]: 'Abre el dataset antes de activarlo',
-    [ErrorCodes.dataset_active_must_be_public]:
-      'El dataset activo debe ser público: activa primero otro dataset abierto',
-    [ErrorCodes.dataset_is_active]: 'No se puede eliminar el conjunto de datos activo: active otro primero',
-    [ErrorCodes.dataset_is_default]: 'El conjunto de datos predeterminado no se puede eliminar',
     [ErrorCodes.datasets_busy]:
       'Hay otra operación con conjuntos de datos en curso: inténtelo de nuevo en un momento',
     [ErrorCodes.dataset_source_mismatch]:
@@ -272,19 +272,16 @@ export default {
   },
   // the switch of the dataset that is edited and what it is (issue #540)
   edited_dataset: {
+    select_dictionary: 'Elige, crea o importa un diccionario',
     switch: 'El conjunto de datos que se edita',
     switch_prefix: 'Editando:',
     block: 'El conjunto de datos que se edita',
     editing: 'Está editando',
-    active: 'activo',
-    not_served: 'no servido',
     own: 'propio',
     catalog: 'del catálogo',
     source: 'Fuente',
     license: 'Licencia',
     entries: 'Entradas',
-    not_served_note:
-      'La API y el sitio web sirven «{active}». Lo que cambie aquí es público en la pestaña de este conjunto de datos de la página de una palabra, y se servirá por completo cuando lo active.',
     public_source_note:
       'Una edición de «{title}» marca la entrada como modificada: a sus lectores se les indica qué entradas difieren de lo que publicó la fuente.',
   },
@@ -318,7 +315,92 @@ export default {
     sign_in: 'Iniciar sesión',
     admin_panel_sign_in: 'Acceso al panel de administración',
   },
+  schema_editor: {
+    find_record: 'Buscar registro',
+    earlier: 'Subir',
+    coverage: 'Cobertura · {count} registros',
+    missing: 'Vacíos {count}',
+    bulk_edit: 'Editar varios registros',
+    apply_count: 'Aplicar a {count} registros',
+    reviewed: 'Revisado',
+    record_history: 'Historial del registro',
+    moderation_hint:
+      'Solo se pueden aplicar los campos vinculados a palabras y acepciones. Revisa las demás sugerencias manualmente.',
+    invalid_mapping: 'Elige campos de esta revisión y comprueba las variables.',
+    mapping: 'Búsqueda por significado',
+    mapping_hint:
+      'Selecciona la entidad de acepciones, la grafía exacta de la palabra o frase y al menos el título o la definición. Los demás campos son opcionales.',
+    mapping_entity: 'Entidad de acepciones',
+    mapping_auto: 'Detección automática',
+    mapping_word: 'Palabra o frase',
+    mapping_title: 'Título de la acepción',
+    mapping_definition: 'Definición',
+    mapping_sort_order: 'Orden de la acepción',
+    mapping_part_of_speech: 'Categoría gramatical',
+    new_record: 'Nuevo registro',
+    save_record: 'Guardar registro',
+    choose_record: 'Seleccionar un registro',
+    load_more: 'Cargar más',
+    delete_record: '¿Eliminar este registro?',
+
+    templates: 'Esquemas incluidos para inglés',
+    custom: 'Esquemas propios',
+    use_template: 'Usar como plantilla',
+    template: 'Esquema inicial',
+    blank: 'Esquema vacío',
+    copy_name: 'Copia de {name}',
+    structure: 'Estructura del esquema',
+    properties: 'Propiedades',
+    preview: 'Vista previa de la entrada',
+    choices: 'Valores permitidos',
+    select_target: 'Selecciona una entidad',
+    unnamed_entity: 'Entidad sin nombre',
+    unnamed_field: 'Campo sin nombre',
+    add_child: 'Añadir campo anidado',
+    add_sibling: 'Añadir campo en este nivel',
+    entity_example: 'Por ejemplo, Palabra',
+    field_example: 'Por ejemplo, Clase de palabra',
+    add_value: 'Añadir otro valor',
+    preview_hint: 'Prueba a rellenar una entrada. Los valores se borran al salir de la vista previa.',
+    title: 'Esquemas',
+    create: 'Crear esquema',
+    name: 'Nombre del esquema',
+    entity: 'Nombre de la entidad',
+    field: 'Nombre del campo',
+    type: 'Tipo de campo',
+    text: 'Texto',
+    integer: 'Entero',
+    number: 'Número',
+    boolean: 'Booleano',
+    choice: 'Selección',
+    object: 'Objeto',
+    relation: 'Relación',
+    required: 'Obligatorio',
+    many: 'Lista de valores',
+    searchable: 'Permitir búsquedas',
+    target: 'Entidad de destino',
+    option: 'Nombre de la opción',
+    add_option: 'Añadir opción',
+    add_field: 'Añadir campo',
+    add_entity: 'Añadir entidad',
+    remove: 'Quitar',
+    datasets: 'Conjuntos de datos',
+    open: 'Abrir esquema',
+    delete: 'Eliminar',
+    cancel: 'Cancelar',
+    save: 'Guardar versión',
+    revision: 'Versión {revision}',
+    versions: 'Versiones del esquema',
+    empty: 'Todavía no hay esquemas guardados.',
+    failed: 'No se pudo completar la solicitud.',
+    stale: 'El esquema ha cambiado. Abre la versión más reciente.',
+    in_use: 'Un conjunto de datos utiliza este esquema.',
+    invalid: 'Revisa la definición en {path}.',
+    confirm: '¿Eliminar «{name}» y sus versiones?',
+    reload: 'Recargar',
+  },
   menu: {
+    schemas: 'Esquemas',
     menu_title: 'Menú',
     main: 'Inicio',
     managing: 'Gestión',
@@ -388,7 +470,7 @@ export default {
     tab_edits: 'Ediciones del diccionario',
     tab_events: 'Eventos de la instancia',
     intro_edits:
-      'Todo lo que se cambió en las entradas del conjunto de datos activo, de lo más reciente a lo más antiguo, con los valores anteriores y posteriores. Este historial es parte de los datos: se conserva para siempre y viaja con la exportación.',
+      'Cambios del diccionario seleccionado, del más reciente al más antiguo. Las exportaciones incluyen el historial.',
     col_time: 'Cuándo',
     col_action: 'Acción',
     col_entity: 'Qué',
@@ -471,6 +553,13 @@ export default {
   },
   // the datasets of the instance (issue #527): the catalog, the terms and the instruction
   datasets: {
+    schema_label: 'Esquema',
+    schema_legacy: 'Diccionario inglés estándar',
+    schema_language: 'Idioma de los lemas',
+    schema_language_invalid: 'Introduce un código de idioma de hasta 8 caracteres.',
+    schema_headword: 'Campo del lema',
+    schema_form: 'Campo de la forma flexionada (opcional)',
+
     status_public: 'Público',
     status_closed: 'Cerrado',
     visibility_open: 'Abrir dataset',
@@ -480,17 +569,13 @@ export default {
     opened: '«{name}» ahora es público',
     closed: '«{name}» ahora está cerrado',
     visibility_hint: 'Cerrar oculta el dataset al público. Sus datos siguen disponibles para el administrador.',
-    visibility_active_hint:
-      'El dataset activo debe seguir siendo público. Activa otro dataset abierto antes de cerrarlo.',
-    visibility_closed_hint: 'Este dataset está cerrado. Ábrelo antes de activarlo.',
+    visibility_closed_hint: 'Solo el administrador puede ver este diccionario.',
 
     intro:
-      'Los conjuntos de datos de diccionario que esta instancia puede contener. Cada uno tiene sus propias entradas y la licencia de su fuente; solo uno está activo: el que sirven la API y el sitio web. Los conjuntos de datos nunca se mezclan.',
+      'Instala o crea un diccionario. Cada solicitud indica su diccionario. Cada diccionario público tiene su propia licencia.',
     public_note:
       'Solo los datasets abiertos son públicos: {method} lee cada uno bajo su licencia. Los nuevos datasets y forks empiezan cerrados.',
-    not_supported:
-      'Esta instancia funciona con SQLite, que no tiene esquemas: solo contiene el conjunto de datos predeterminado. Instalar, activar y eliminar conjuntos de datos requiere una base de datos Postgres.',
-    status_active: 'activo',
+    not_supported: 'SQLite solo admite el diccionario del proyecto. Usa PostgreSQL para los demás.',
     status_installed: 'instalado',
     status_not_installed: 'no instalado',
     label_source: 'Fuente',
@@ -512,14 +597,10 @@ export default {
     share_alike: 'compartir igual',
     size: '{entries} entradas · {senses} acepciones · unos {size} en la base de datos',
     never: 'nunca',
-    activate: 'Activar',
-    activate_confirm:
-      '¿Servir «{name}» en lugar del conjunto de datos actual? La API y el sitio web cambian de inmediato.',
     delete: 'Eliminar',
     delete_confirm:
       '¿Eliminar «{name}» con todas sus entradas y sus ediciones? Esta acción no se puede deshacer.',
     cancel: 'Cancelar',
-    activated: '«{name}» es ahora el conjunto de datos activo',
     deleted: 'El conjunto de datos se eliminó',
     how_to_install: 'Cómo instalarlo',
     update: 'Actualizar con un archivo más reciente',
@@ -532,7 +613,7 @@ export default {
     import_title: 'Importar a «{name}»',
     export_title: 'Exportar «{name}»',
     about_default:
-      'El conjunto de datos del proyecto: entradas generadas por modelos de lenguaje, con niveles MCER y traducciones a siete idiomas. Toda instancia empieza con él; se carga y se actualiza en la página de importación.',
+      'El diccionario del proyecto incluye entradas generadas, niveles del MCER y traducciones a siete idiomas.',
     about_wiktionary:
       'El Wikcionario en inglés, escrito por su comunidad: el mayor de los conjuntos de datos, con pronunciación, formas flexionadas, sinónimos y traducciones como palabras sueltas.',
     about_opengloss:
@@ -572,16 +653,11 @@ export default {
       'Adjunte abajo lo que descargó, tal cual: no lo descomprima ni le cambie el nombre. Pulse «Iniciar».',
     step_version:
       'La versión del conjunto de datos se lee del archivo: el día en que se hizo el extracto, la edición de la publicación.',
-    step_wait:
-      'El servidor convierte el archivo y lo importa en un conjunto de datos propio: unos {minutes} min. El conjunto activo sigue sirviéndose mientras tanto; mantenga esta página abierta.',
-    step_wait_update:
-      'El servidor convierte el archivo y actualiza el conjunto de datos: unos {minutes} min. El conjunto activo sigue sirviéndose mientras tanto; mantenga esta página abierta.',
-    step_activate:
-      'Cuando termine, pulse «Activar» en la tarjeta del conjunto de datos. Hasta entonces nada cambia para los lectores.',
+    step_wait: 'Mantén esta página abierta durante la importación (unos {minutes} min).',
+    step_wait_update: 'Mantén esta página abierta durante la importación (unos {minutes} min).',
     terms_title: 'Licencia y atribución',
     terms_license: 'Los datos se distribuyen bajo',
-    terms_served:
-      'Mientras el conjunto de datos esté activo, la API, las páginas de palabras y las exportaciones de esta instancia llevan estas condiciones.',
+    terms_served: 'Estas condiciones se aplican a la API, las páginas de palabras y las exportaciones.',
     terms_attribution: 'Quien muestre los datos debe mostrar esta línea:',
     terms_share_alike:
       'Una licencia de compartir igual: todo lo que se haga con los datos —un producto, una exportación, una entrada corregida— debe seguir bajo la misma licencia.',
@@ -608,14 +684,14 @@ export default {
     close: 'Cerrar',
     uploading: 'Subiendo el archivo…',
     converting: 'Convirtiendo la fuente…',
-    done: 'El conjunto de datos está instalado. Actívelo para servirlo.',
+    done: 'Diccionario instalado. Revisa su visibilidad.',
     done_update: 'El conjunto de datos está actualizado.',
     done_summary: 'Sustituidas: {updated} · añadidas: {added} · conservadas con sus ediciones: {kept}',
     too_large: 'El archivo es mayor de lo que acepta el servidor',
     // the datasets of the instance's own (issue #540)
     own_title: 'Conjuntos de datos de esta instancia',
     own_intro:
-      'Un diccionario propio, junto a los del catálogo: se crea vacío bajo la licencia que usted elija, se llena eligiéndolo como el conjunto de datos que se edita o con una importación, y se sirve cuando lo active. Su fuente en la API es su nombre.',
+      'Elige una licencia y crea un diccionario vacío. Añade o importa palabras y abre el acceso al público.',
     own_empty: 'Todavía no hay ningún conjunto de datos propio',
     own_create_button: 'Crear un conjunto de datos',
     own_create_title: 'Un nuevo conjunto de datos de esta instancia',
@@ -1132,6 +1208,9 @@ export default {
     endpoint_word_datasets: 'Lema en todos los conjuntos de datos',
     desc_word_datasets:
       'El lema tal como lo tiene cada conjunto de datos de la instancia, un grupo por conjunto y nunca mezclados: las condiciones del conjunto (license, attribution, license_text) y sus entradas. La grafía se resuelve dentro de cada conjunto, por lo que cada grupo tiene sus propios word y variants; un conjunto sin el lema responde con entries vacío, y se responde 404 cuando ningún conjunto lo contiene. Las entradas tomadas de varios grupos quedan sujetas a las condiciones de cada uno.',
+    endpoint_word_fields: 'Campos de una palabra y sus formas',
+    desc_word_fields:
+      'Busca una palabra o una forma flexionada en un conjunto de datos público. La respuesta incluye los valores y las etiquetas de los campos de la versión del esquema asignada.',
     endpoint_word_dataset_history: 'Historial de un lema en un conjunto de datos',
     desc_word_dataset_history:
       'Lo que se cambió o añadió en la instancia en las entradas del lema dentro del conjunto de datos indicado: la respuesta del historial de un lema, leída de ese conjunto. 404 para un conjunto que la instancia no tiene.',
@@ -1169,7 +1248,7 @@ export default {
       'Id de una entrada del lema, cuando el reporte se refiere a una categoría gramatical concreta',
     param_desc_word: 'Grafía; las frases pueden contener espacios. freedictionaryapi.com distingue mayúsculas.',
     param_desc_dataset:
-      'Nombre de un conjunto público. Si se omite en la búsqueda, se usa el activo; los destinos desconocidos o cerrados devuelven 404 sin sustitución.',
+      'Nombre del diccionario público. Los diccionarios desconocidos o cerrados devuelven 404.',
     param_desc_words:
       'Grafías de lemas, de 1 a 50, separadas por comas; cada una se compara como en la consulta de lema',
     param_desc_id: 'Id numérico de la entrada',

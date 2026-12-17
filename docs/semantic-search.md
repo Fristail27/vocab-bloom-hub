@@ -180,8 +180,8 @@ checks array size/shape, nulls, NaN/infinity and hash syntax. Application valida
 checks L2 normalization. SQLite enforces shape/size, hashes and foreign keys; the same
 application validation is required for vector values and normalization.
 
-The migration runs in every dataset schema, including new and staging schemas, **without
-installing or requiring pgvector**. This keeps startup and vector import/export
+Each dataset stores vectors and model profiles in its own tables. Provisioning these
+tables works on a PostgreSQL installation without pgvector. This keeps startup and vector import/export
 usable when semantic search is disabled. It also avoids recording a skipped optional
 migration as completed: adding the extension later does not require recreating data.
 
@@ -190,10 +190,10 @@ to `vector(n)`. This is an expression index, without a second copy of the payloa
 An approximate index implementation would need the same cast and profile filter, for example:
 
 ```sql
--- Example for one verified 768-dimensional profile, not automatic startup DDL.
+-- Example for dataset ID 17 and a verified 768-dimensional profile.
 -- Qualify vector and its operator class with the actual extension schema.
 CREATE INDEX example_meaning_vectors
-ON en_meaning_embeddings USING hnsw
+ON public.vbh_ds_17_meaning_embeddings USING hnsw
   ((embedding::public.vector(768)) public.vector_cosine_ops)
 WHERE profile_id = '<verified profile ID>';
 ```
@@ -208,7 +208,8 @@ See [pgvector's array storage and expression-index guidance](https://github.com/
 
 The `meaning-embeddings.pg-spec.ts` suite creates and drops its own database using the
 provided PostgreSQL connection's database-creation privileges. It checks migrations without
-the extension, separate dataset schemas, constraints, cascade deletion and rollback/reapply.
+the extension and the historical embedding migrations. The PostgreSQL storage and transfer suites verify
+vectors for overlapping meaning IDs, owner constraints and cascade deletion.
 With `TEST_PGVECTOR=true`, it additionally installs pgvector in that temporary database,
 checks cosine search over `real[]`, and verifies HNSW index selection. No model is needed.
 
@@ -219,10 +220,88 @@ DATABASE_URL=postgres://... TEST_PGVECTOR=true yarn workspace server test:postgr
 
 CI keeps the existing plain-PostgreSQL suites and builds the bundled PostgreSQL 17 Alpine
 image with pgvector 0.8.1 for the focused semantic job. SQLite unit tests cover entity
-synchronization and persistence. Dataset tests compare the migrated `public` and new dataset
-tables. The deployment smoke test reuses a disposable stock-Alpine-17 volume with the new
+synchronization and persistence. Dataset tests exercise existing and freshly created dictionaries in shared storage. The deployment smoke test reuses a disposable stock-Alpine-17 volume with the new
 image, checks preserved rows and explicit extension activation, and exercises the real Ollama
 container without downloading weights. Compose tests cover the independent flag/profile matrix.
+
+## Custom meanings and query profiles (#713)
+
+In **Schemas**, expand **Meaning search**. Select the entity that holds one record per
+sense, the field containing the spelling of its owner, and a title or definition. Both
+text fields can be mapped. The schema API accepts the same mapping under `definition.meaning`.
+For example, this fragment maps the fields of a Spanish dictionary.
+
+```json
+{
+  "meaning": {
+    "entity": "acepciones",
+    "word": "lema",
+    "title": "resumen",
+    "definition": "glosa",
+    "sort_order": "orden"
+  }
+}
+```
+
+The mapping belongs to the immutable revision pinned at dataset creation. Editing a
+schema creates a revision for future datasets. Existing datasets retain their original
+tables and mappings. A fork copies its parent's revision. Without a mapping the standard
+`meanings` entity keeps its automatic English field mapping. A custom schema without
+either mapping still supports lexical search.
+
+Use distinct stable field IDs on one top-level sense entity. Each field must be a scalar.
+Choose the headword of the dataset from a different entity.
+
+| Role             | Type    | How the value is used                                                                                                           |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `word`           | text    | Required exact spelling of one base word or phrase, including case. Missing and ambiguous owners are rejected.                  |
+| `part_of_speech` | choice  | Optional disambiguation. The selected option label must match the owner's projected part of speech, such as `noun` or `phrase`. |
+| `title`          | text    | First text slot. An absent mapping or null value gives an empty string.                                                         |
+| `definition`     | text    | Second text slot. An absent mapping or null value gives an empty string. Map at least one of the two text slots.                |
+| `sort_order`     | integer | Defaults to 1. Order is independent of the UUID and the document hash.                                                          |
+
+### Preparing a mapped dictionary
+
+1. Create the owning words or phrases, then the senses. Export the native dictionary.
+   In `schema-records.jsonl` the first line contains the pinned definition and spelling
+   mapping. For each sense, use the record's `headword` UUID as `meaning_sync_id`.
+   That UUID identifies the sense across edits, transfer and forks. Local numeric IDs
+   may change.
+2. Resolve the parent spelling and its projected part of speech. For a custom word
+   without a standard part of speech use `unclassified`. A phrase uses `phrase`.
+   Always assemble `meaning-v1` in the order spelling, part of speech, title, definition,
+   regardless of the order of the fields in the schema. For `sol` with a null title and
+   the definition `Estrella del día` the exact input is
+   `title: sol (unclassified) | text: . Estrella del día`. Preserve both spaces and
+   the period around the empty title. Hash the exact UTF-8 bytes with SHA-256.
+3. Compute and L2-normalize vectors externally using a model that supports the document
+   and query prompts in [Portable files](#portable-files). Use its exact digest,
+   dimensions and profile ID. Build `meaning-embeddings.jsonl` and `manifest.json`
+   as above, using the receiving dictionary's source and terms. Import those files
+   into that same dictionary. Import and export need no running model.
+4. Configure the query model, open the dictionary for public reads and check
+   `GET /api/v1/search/semantic/status?dataset=spanish`. Edits to the input exclude
+   stale vectors from search and export. Unrelated notes leave the input unchanged.
+   Import replacement vectors after a change, or restore the exact original input.
+
+### Selecting models per dataset
+
+`SEMANTIC_DATASET_PROFILES` is an optional JSON object keyed by the exact installed
+dictionary name. Use complete entries. Replace both example digests with real values.
+
+```dotenv
+SEMANTIC_DATASET_PROFILES='{"spanish":{"model":"es:latest","revision":"<64 lowercase hex characters>","dimensions":768},"russian":{"model":"ru:latest","revision":"<64 lowercase hex characters>","dimensions":1024}}'
+```
+
+An entry selects exactly one imported profile using the three configured values plus
+`l2`, `meaning-v1` and `search-query-v1`. All models use the operator's `EMBEDDINGS_URL`.
+Only the operator can select models. An archive cannot redirect inference. A dictionary
+without an entry uses the instance configuration below, including a fork under a new
+name. Add a separate entry for a fork that needs its parent's model. A malformed entry
+fails for its dataset, and malformed JSON makes the selection unavailable. Missing or
+incompatible profiles never trigger a search with a different model. The multilingual
+fixture in `test/semantic-search.pg-spec.ts` uses two distinct model digests and dimensions
+to rank Spanish words and Russian phrases against a local HTTP model stub.
 
 ## Runtime search and website mode
 
@@ -230,6 +309,10 @@ container without downloading weights. Compose tests cover the independent flag/
 and the website's “By meaning” selector. Unset/false disables them. The website reads
 `GET /api/v1/search/semantic/status` from its configured API at mount time; this returns
 `{ "data": { "enabled": false } }` by default, without contacting Ollama or probing vectors.
+After the user selects meaning mode for one dictionary, the site also checks its named
+status. That request verifies the mapping, extension, imported profile, current input
+hashes and Ollama tag digest without generating a vector. It provides an availability
+hint. Actual searches recheck compatibility and can still fail if the service changes.
 The flag is owned by the API, so an already-built website needs no separate flag/rebuild.
 A restored `mode=meaning` URL while disabled shows unavailable, never lexical results.
 
@@ -257,7 +340,7 @@ GET /api/v1/search/semantic?query=A%20scientist%20who%20studies%20birds&dataset=
 ```
 
 `query` is trimmed and limited to 1–1,000 characters. `limit` is 1–20 (default 10).
-Omitting `dataset` selects the active public dataset. Unknown or closed targets return 404
+`dataset` is required for a search. Unknown or closed targets return 404
 before inference. One query costs one unit of the existing shared public API rate budget.
 Semantic requests are additionally capped at two concurrent requests per server process,
 with no queue. Model calls share a 10-second deadline, and database statements have a
@@ -312,7 +395,7 @@ It transfers supported profiles in bounded batches and resolves `meaning_sync_id
 receiving content; equal numeric IDs alone are never proof of compatibility. Stale vectors
 and unknown preprocessing/profile identities are omitted. Each model generation remains
 separate. A successful fork has independent vector rows: removing its parent has no effect.
-The same transaction publishes the schema and registry; failure leaves no partial fork.
+The same transaction publishes the copied rows and registry; failure leaves no partial fork.
 
 Reconciliation can rebuild nested meaning rows even for an unrelated word edit. It retains
 current local vectors for that word before rewriting and restores only those whose portable
@@ -449,7 +532,7 @@ then enable it manually:
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;"'
 ```
 
-The dataset schemas share that extension. Existing extensions in another schema are supported.
+All datasets share that extension. Existing extensions in another schema are supported.
 For external PostgreSQL, have its administrator install the matching server package and,
 if the application user cannot create extensions, run the same SQL in the target database; see the
 [pgvector installation guide](https://github.com/pgvector/pgvector#installation).

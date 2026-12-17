@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import { seedWord } from '../helpers/seed';
-import { pickOption } from '../helpers/select';
 
 test.describe('documentation', () => {
   test('index page lists every documented public endpoint', async ({ page }) => {
@@ -37,6 +36,7 @@ test.describe('documentation', () => {
     await page.goto('/en/documentation/search-detailed');
 
     await page.getByRole('textbox').first().fill('flicker');
+    await page.getByRole('textbox', { name: 'dataset' }).fill('default');
     await page.getByRole('switch', { name: 'with_meanings' }).click();
     await page.getByRole('button', { name: 'Send request' }).click();
 
@@ -51,7 +51,7 @@ test.describe('documentation', () => {
     await expect(page.getByRole('cell', { name: 'has_more' })).toBeVisible();
   });
 
-  // issue #528: a headword as every dataset has it; the dataset of the history is one of the catalog
+  // issue #528: a headword as every dataset has it; history names its dictionary in the path
   test('reads a headword from every dataset and its history in one of them', async ({ page, request }) => {
     await seedWord(request, 'dapple');
 
@@ -65,11 +65,9 @@ test.describe('documentation', () => {
     await page.goto('/en/documentation/word-dataset-history');
     const params = page.getByRole('table').first();
     await expect(params.getByText('dataset', { exact: true })).toBeVisible();
-    await expect(params.getByText(/Public dataset name/)).toBeVisible();
+    await expect(params.getByText(/Name of an open dictionary/)).toBeVisible();
     await page.getByRole('textbox').first().fill('dapple');
-    // the last select of the page: the ones of the header come first
-    await page.getByRole('combobox').last().click();
-    await pickOption(page, 'default');
+    await page.getByRole('textbox', { name: 'dataset' }).fill('default');
     await page.getByRole('button', { name: 'Send request' }).click();
     await expect(page.getByText('"action": "create"').first()).toBeVisible();
     await expect(page.getByText('"source": "vocab-bloom-hub"').first()).toBeVisible();
@@ -91,8 +89,9 @@ test.describe('documentation', () => {
     await expect(page.getByText(/5 requests/)).toBeVisible();
 
     const textboxes = page.getByRole('textbox');
-    await textboxes.nth(0).fill('murmur');
-    await textboxes.nth(1).fill('The definition reads oddly — documentation playground e2e.');
+    await textboxes.nth(0).fill('default');
+    await textboxes.nth(1).fill('murmur');
+    await textboxes.nth(2).fill('The definition reads oddly — documentation playground e2e.');
     await page.getByRole('button', { name: 'Send request' }).click();
 
     await expect(page.getByText('"status": "new"')).toBeVisible();

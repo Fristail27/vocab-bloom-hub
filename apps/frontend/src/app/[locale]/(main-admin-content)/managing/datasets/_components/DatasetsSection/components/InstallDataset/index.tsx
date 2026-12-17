@@ -258,7 +258,6 @@ export const InstallDataset: React.FC<InstallDatasetP> = ({
                 : t('step_attach')}
             </li>
             <li>{t(installed ? 'step_wait_update' : 'step_wait', { minutes: entry.size.minutes })}</li>
-            <li>{t('step_activate')}</li>
           </ol>
           <Text type="secondary" data-testid="step-version">
             {t('step_version')}

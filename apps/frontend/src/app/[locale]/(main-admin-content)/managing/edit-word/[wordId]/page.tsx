@@ -1,3 +1,6 @@
+import { notFound } from 'next/navigation';
+import { ServerSchemasApi } from '@/core/api/SchemasApi/ServerSchemasApi';
+import { DatasetRecordsEditor } from '../../datasets/_components/DatasetsSection/components/DatasetRecordsEditor';
 import { EN_STATISTICS_ISSUE_KEYS, EnStatisticsIssueKeyT } from 'server/types';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -7,6 +10,7 @@ import { Title } from '@/core/ui/Title';
 import { Icon } from '@/core/ui/Icon';
 import { BreadcrumbSection } from '@/core/ui/Breadcrumb/components/ManagingBreadcrumbSection';
 import { CommonPageP } from '@/types/common';
+import { datasetHref } from '@/components/EditedDataset/navigation';
 import { ServerEnApi } from '@/core/api/EnApi/ServerEnApi';
 import { getEditedDataset } from '@/helpers/getEditedDataset';
 import { WordCard } from '../../_components/WordCard';
@@ -37,15 +41,23 @@ export default async function EditWordPage({
     // the dataset the word is edited in, for the license of the edit (issues #531, #540)
     ServerEnApi.getDatasets(),
   ]);
-  const dataset = namedDataset
-    ? 'error' in datasets
-      ? undefined
-      : datasets.datasets.find((item) => item.installed && item.name === namedDataset)
-    : await getEditedDataset(datasets);
+  const dataset = getEditedDataset(datasets, namedDataset);
+  if (dataset?.schema && !dataset.schema.template) {
+    const record = await ServerSchemasApi.wordRecord(dataset.name, +wordId);
+    if ('error' in record) notFound();
+    return (
+      <DatasetRecordsEditor
+        dataset={dataset.name}
+        schema={dataset.schema}
+        title={dataset.title}
+        initialRecord={record}
+      />
+    );
+  }
   const statsT = await getTranslations('statistics');
   const backToIssues =
-    category && (namedDataset || dataset)
-      ? `/${locale}/statistics/issues?${new URLSearchParams({ dataset: namedDataset || dataset!.name, category, page })}`
+    category && namedDataset
+      ? `/${locale}/statistics/issues?${new URLSearchParams({ dataset: namedDataset, category, page })}`
       : undefined;
   const t = await getTranslations('menu');
   const manageT = await getTranslations('managing');
@@ -61,7 +73,7 @@ export default async function EditWordPage({
             backToIssues ? (
               <a href={backToIssues}>{statsT('back_to_matches')}</a>
             ) : (
-              <Link href={`/${locale}/managing`}>
+              <Link href={datasetHref(`/${locale}/managing`, dataset?.name)}>
                 <Button type="primary">{manageT('back_to_managing')}</Button>
               </Link>
             )
@@ -72,7 +84,10 @@ export default async function EditWordPage({
   }
   const breadCrumbs = [
     { href: `/${locale}`, title: <Icon name="home" size="medium" /> },
-    { href: `/${locale}/managing`, title: <BreadcrumbSection icon="managing" name={t('managing')} /> },
+    {
+      href: datasetHref(`/${locale}/managing`, dataset?.name),
+      title: <BreadcrumbSection icon="managing" name={t('managing')} />,
+    },
     { title: manageT('edit_word') },
   ];
   return (

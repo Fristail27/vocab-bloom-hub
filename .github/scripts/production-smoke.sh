@@ -70,7 +70,7 @@ echo "$HEALTH" | grep >/dev/null '"version":"' || fail "/api/health carries no v
 [ "$(curl -sf "$SERVER_URL/api/ready")" = '{"status":"ok"}' ] || fail "unexpected /api/ready body"
 
 # the public API answers through the production build
-[ "$(http_status "$SERVER_URL/api/v1/meta")" = "200" ] || fail "/api/v1/meta is not 200"
+[ "$(http_status "$SERVER_URL/api/v1/datasets")" = "200" ] || fail "/api/v1/datasets is not 200"
 
 # the frontend serves its production build; / redirects to the localized login page
 wait_for "$START_TIMEOUT" "frontend ($FRONT_URL/ = 200 after redirects)" front_is_up
@@ -83,7 +83,7 @@ has_header() { curl -s -D - -o /dev/null "$1" | grep -i >/dev/null "^$2"; }
 has_header "$FRONT_URL/en/login" 'x-frame-options: DENY' || fail "the admin UI does not send X-Frame-Options: DENY"
 has_header "$FRONT_URL/en/login" 'x-content-type-options: nosniff' || fail "the admin UI does not send X-Content-Type-Options"
 has_header "$FRONT_URL/en/login" 'referrer-policy:' || fail "the admin UI does not send Referrer-Policy"
-has_header "$SERVER_URL/api/v1/meta" 'x-content-type-options: nosniff' || fail "the server does not send X-Content-Type-Options"
+has_header "$SERVER_URL/api/v1/datasets" 'x-content-type-options: nosniff' || fail "the server does not send X-Content-Type-Options"
 echo "ok: security headers"
 
 # graceful stop: SIGTERM to the server process itself, the way a process

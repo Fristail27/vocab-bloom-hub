@@ -293,6 +293,8 @@ export default {
     semantic_dataset_hint: 'La recherche par sens utilise un seul dictionnaire à la fois.',
     semantic_placeholder: 'Un scientifique qui étudie les oiseaux',
     semantic_label: 'Décrivez un sens',
+    semantic_missing_data:
+      'Ce dictionnaire nécessite des champs de sens associés et des vecteurs compatibles à jour.',
     semantic_unavailable:
       'La recherche par sens est indisponible. Vous pouvez choisir la recherche par orthographe.',
     semantic_results: 'Sens proches',
@@ -303,10 +305,22 @@ export default {
       "Le dictionnaire en pages : un mot-vedette avec chaque catégorie grammaticale, ses formes, sens, exemples et traductions — ce que l'API répond, en version lisible.",
     search_placeholder: 'Un mot ou une expression…',
     search_label: 'Chercher dans le dictionnaire',
+    search_filters: 'Filtres',
+    search_filters_hint:
+      'Choisissez jusqu’à {count} champs communs aux dictionnaires sélectionnés et relancez la recherche.',
+    search_word_fields: 'Mot ou expression',
+    search_form_fields: 'Forme du mot',
+    search_any: 'Tous',
+    search_remove_filter: 'Supprimer le filtre',
+    search_clear_filters: 'Effacer les filtres',
+    search_invalid_filters:
+      'Certains filtres sont incompatibles avec cette sélection. Supprimez-les ou changez de dictionnaires.',
+    search_no_shared_fields:
+      'Ces dictionnaires n’ont aucun filtre en commun. Sélectionnez moins de dictionnaires pour filtrer les résultats.',
+    search_matched_form: 'Forme trouvée',
     search_datasets: 'Dictionnaires',
-    search_dataset_hint:
-      'Sélectionnez jusqu’à {count} dictionnaires. Sans sélection, la recherche porte sur le dictionnaire actif.',
-    search_active_dataset: 'Dictionnaire actif (par défaut)',
+    search_dataset_hint: 'Choisissez de 1 à {count} dictionnaires.',
+    search_no_datasets: 'Aucun dictionnaire public',
     search_partial: 'La recherche a échoué dans certains dictionnaires.',
     search_group_unavailable: 'La recherche a échoué dans ce dictionnaire. Réessayez.',
     search_retry: 'Réessayer',

@@ -1,3 +1,4 @@
+import { DatasetsService } from '../../../apps/server/src/modules/DatasetsModule/datasets.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -32,11 +33,15 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter));
     await app.listen(0, '127.0.0.1');
+    await app.get(DatasetsService).install('default');
     app.get(PublicOpenApiService).attach(app);
-    client = new VocabBloomClient({ baseUrl: await app.getUrl(), cache: true });
+    client = new VocabBloomClient({ dataset: 'default', baseUrl: await app.getUrl(), cache: true });
 
     const addWord = async (body: object): Promise<number> => {
-      const res = await request(app.getHttpServer()).post('/api/en/add/word').set(auth).send(body);
+      const res = await request(app.getHttpServer())
+        .post('/api/en/add/word?dataset=default')
+        .set(auth)
+        .send(body);
       if (res.status !== 201) throw new Error(`seed failed: ${JSON.stringify(res.body)}`);
       return (res.body as { id: number }).id;
     };
@@ -104,9 +109,24 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
     );
   });
 
+  it('decodes the matched form and its schema options (#712)', async () => {
+    const field = 'words-forms-form_of_word';
+    const value = field + '-past_simple';
+    const result = await client.search({
+      search: 'ran',
+      filter: ['words-part_of_speech=words-part_of_speech-verb', field + '=' + value],
+    });
+    expect(result.data[0].word).toBe('run');
+    expect(result.data[0].schema_match?.form).toMatchObject({ word: 'ran', fields: { [field]: value } });
+    expect(result.meta.search_schema?.fields.find((f) => f.id === field)?.options).toContainEqual({
+      id: value,
+      label: 'past_simple',
+    });
+  });
+
   it('searches, flat and detailed', async () => {
     const flat = await client.search({ search: 'run' });
-    expect(flat.meta).toEqual({ count: flat.data.length, fuzzy: false, short_term: false });
+    expect(flat.meta).toEqual({ dataset: 'default', count: flat.data.length, fuzzy: false, short_term: false });
     expect(flat.data.map((w) => w.word)).toContain('run');
     expect(flat.data[0]).not.toHaveProperty('meanings');
 
@@ -175,7 +195,7 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
     expect(datasets.meta).toEqual({ word: 'ran', datasets: 1, found: 1 });
     expect(datasets.data[0]).toMatchObject({
       dataset: 'default',
-      active: true,
+
       source: 'vocab-bloom-hub',
       license: 'CC-BY-4.0',
       word: 'ran',
@@ -183,6 +203,9 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
       count: 1,
     });
     expect(datasets.data[0].entries).toEqual(headword.data);
+    const fields = await client.wordFields('ran', 'default');
+    expect(fields.data[0]?.values['words-word']).toBe('run');
+    expect(fields.meta.schema.entities[0]?.form_field).toBe('words-forms-word');
     expect(await client.datasetHistory('ran', 'default')).toEqual(history);
     await expect(client.datasetHistory('ran', 'wiktionary')).rejects.toMatchObject({ status: 404 });
 
@@ -263,6 +286,7 @@ describe('VocabBloomClient against the running server (issue #275)', () => {
     // the second read of a page goes through If-None-Match → 304 and yields the same body
     const statuses: number[] = [];
     const spying = new VocabBloomClient({
+      dataset: 'default',
       baseUrl: await app.getUrl(),
       cache: true,
       fetch: async (url, init) => {

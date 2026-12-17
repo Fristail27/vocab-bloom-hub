@@ -149,12 +149,12 @@ Le premier démarrage télécharge le dictionnaire et l’importe — quelques m
 
 ```bash
 curl -s localhost:3240/api/ready            # {"status":"ok"}
-curl -s localhost:3240/api/v1/words/run     # le dictionnaire répond
+curl -s 'localhost:3240/api/v1/words/run?dataset=default'     # le dictionnaire répond
 
 # recherche : les entrées correspondantes, la meilleure d'abord
-curl -s 'localhost:3240/api/v1/search?search=run&limit=5'
+curl -s 'localhost:3240/api/v1/search?dataset=default&search=run&limit=5'
 # la même avec les sens, les exemples et les traductions
-curl -s 'localhost:3240/api/v1/search/detailed?search=run&with_meanings=true'
+curl -s 'localhost:3240/api/v1/search/detailed?dataset=default&search=run&with_meanings=true'
 ```
 
 > [!TIP]

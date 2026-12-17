@@ -91,12 +91,14 @@ export const listRecords = (
 
 /** The template variables of one row: exactly the placeholders of its table */
 export const toTemplateVars = (kind: SourceKindE, item: BulkItemT): TemplateVarsT => {
+  if ('schemaValues' in item) return item.schemaValues;
   const record = item as unknown as Record<string, unknown>;
   return Object.fromEntries(SOURCE_PLACEHOLDERS[kind].map((name) => [name, record[name] ?? '']));
 };
 
 /** The fields that open every output line so a line can be traced back to its row */
 export const toIdentity = (kind: SourceKindE, item: BulkItemT): RunIdentityT => {
+  if ('schemaValues' in item) return item.identity;
   const base = { word: item.word, part_of_speech: item.part_of_speech };
   switch (kind) {
     case SourceKindE.words:
@@ -137,6 +139,7 @@ export const toIdentity = (kind: SourceKindE, item: BulkItemT): RunIdentityT => 
 
 /** Short human-readable name of a row for the failures table */
 export const toLabel = (kind: SourceKindE, item: BulkItemT): string => {
+  if ('schemaValues' in item) return String(item.id);
   if (kind === SourceKindE.words) return item.word;
   if (kind === SourceKindE.short_translations) return (item as EnShortTranslationListItemT).description;
   return 'title' in item ? item.title : item.word;

@@ -1,0 +1,53 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 6px;
+  margin-block-end: 16px;
+}
+.templateCard {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--ant-color-border-secondary, #ddd);
+  border-radius: 6px;
+  background: var(--ant-color-bg-container, Canvas);
+
+  h4 {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  p {
+    margin: 0;
+    color: var(--ant-color-text-secondary, GrayText);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.templateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block-start: auto;
+  padding-block-start: 4px;
+}
+.schemaSelect {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 12px;
+}
+.schemaSelect select {
+  max-width: 100%;
+  padding: 6px;
+  background: var(--ant-color-bg-container, Canvas);
+  color: inherit;
+  border: 1px solid var(--ant-color-border, #aaa);
+  border-radius: 6px;
+  font: inherit;
+}

@@ -149,7 +149,7 @@ describe('word etymologies (#576)', () => {
     };
     expect(strip(raw)).toEqual(strip(entity));
     expect(prepareWordFromDB(raw).meanings.map((m) => m.etymology_number)).toEqual([1, 2, 2]);
-    const publicWord = toPublicWord(raw, { with_meanings: true });
+    const publicWord = toPublicWord(raw, { source: 'vocab-bloom-hub', with_meanings: true });
     expect(publicWord.etymologies).toEqual([
       { number: 1, text: 'From an invented root.' },
       { number: 2, text: 'From a different root.' },

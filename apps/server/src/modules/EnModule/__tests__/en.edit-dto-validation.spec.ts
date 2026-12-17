@@ -305,33 +305,39 @@ describe('EditShortTranslationReqDTO validation (issue #87)', () => {
 });
 
 describe('ImportDictionaryReq validation (issue #87)', () => {
-  it('accepts an empty body', async () => {
-    await expect(validate(ImportDictionaryReq, {})).resolves.toBeInstanceOf(ImportDictionaryReq);
+  it('requires a target', async () => {
+    await expect(validate(ImportDictionaryReq, {})).rejects.toThrow(BadRequestException);
   });
 
   it('rejects unknown fields, including the removed user_version', async () => {
-    await expect(validate(ImportDictionaryReq, { user_version: '1.2.3' })).rejects.toThrow(BadRequestException);
-    await expect(validate(ImportDictionaryReq, { hacker_field: 'oops' })).rejects.toThrow(BadRequestException);
+    await expect(validate(ImportDictionaryReq, { dataset: 'default', user_version: '1.2.3' })).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(validate(ImportDictionaryReq, { dataset: 'default', hacker_field: 'oops' })).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('accepts the huggingface and file sources; the file source needs a path (issue #269)', async () => {
-    await expect(validate(ImportDictionaryReq, { source: { kind: 'huggingface' } })).resolves.toMatchObject({
+    await expect(
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'huggingface' } }),
+    ).resolves.toMatchObject({
       source: { kind: ImportSourceKindE.huggingface },
     });
     await expect(
-      validate(ImportDictionaryReq, { source: { kind: 'file', path: 'export.zip' } }),
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'file', path: 'export.zip' } }),
     ).resolves.toMatchObject({ source: { kind: ImportSourceKindE.file, path: 'export.zip' } });
-    await expect(validate(ImportDictionaryReq, { source: { kind: 'file' } })).rejects.toThrow(
-      BadRequestException,
-    );
-    await expect(validate(ImportDictionaryReq, { source: { kind: 'file', path: '' } })).rejects.toThrow(
-      BadRequestException,
-    );
-    await expect(validate(ImportDictionaryReq, { source: { kind: 'ftp', path: 'x' } })).rejects.toThrow(
-      BadRequestException,
-    );
     await expect(
-      validate(ImportDictionaryReq, { source: { kind: 'file', path: 'x', extra: 1 } }),
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'file' } }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'file', path: '' } }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'ftp', path: 'x' } }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      validate(ImportDictionaryReq, { dataset: 'default', source: { kind: 'file', path: 'x', extra: 1 } }),
     ).rejects.toThrow(BadRequestException);
   });
 });

@@ -1,3 +1,7 @@
+import { bindTemplate } from '../src/modules/SchemasModule/dataset-storage';
+import { OWN_DATASET_PROVENANCE } from '../src/modules/DatasetsModule/datasets.service';
+import { dictionaryConnection, enableDictionaryScope } from '../src/db/shared-dictionary/connection';
+import { Dataset } from '../src/modules/DatasetsModule/entities/dataset.entity';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -142,6 +146,14 @@ prototype('saved prototype through the real import, semantic API and export', ()
     process.env.DATABASE_URL = url.toString();
     await prepareDatabase();
     ds = await new DataSource({ type: 'postgres', url: url.toString(), entities: DB_ENTITIES }).initialize();
+    enableDictionaryScope(ds);
+    const defaultId = await ds.transaction(async (em) => {
+      const root = await em.save(Dataset, { name: 'default', ...OWN_DATASET_PROVENANCE });
+      await bindTemplate(em, root.id, 'default');
+      return root.id;
+    });
+    ds = dictionaryConnection(ds, defaultId);
+
     await ds.query('CREATE EXTENSION vector');
     dir = await mkdtemp(join(tmpdir(), 'vbh-prototype-'));
     const words = new Map<number, EnWord>();
@@ -232,7 +244,7 @@ prototype('saved prototype through the real import, semantic API and export', ()
     const search = async (query: Query) => {
       const response = await api()
         .get('/api/v1/search/semantic')
-        .query({ query: query.query, limit: 10 })
+        .query({ dataset: 'default', query: query.query, limit: 10 })
         .expect(200);
       return response.body as PublicSemanticSearchV1ResT;
     };
@@ -261,20 +273,21 @@ prototype('saved prototype through the real import, semantic API and export', ()
     }
     expect(inferenceCalls).toBe(queries.length + 5);
     const [initialSizes] =
-      await ds.query(`SELECT pg_total_relation_size('en_meaning_embeddings')::float8 AS vector_table_bytes,
+      await ds.query(`SELECT pg_total_relation_size('dictionary_en_meaning_embeddings')::float8 AS vector_table_bytes,
       pg_database_size(current_database())::float8 AS fixture_database_bytes`);
     process.env.SEMANTIC_SEARCH_ENABLED = 'false';
     await new Promise<void>((done) => model.close(() => done()));
     const exportStarted = performance.now();
     const exported = await api()
       .get('/api/en/dictionary/export')
-      .query({ embeddings_only: true })
+      .query({ dataset: 'default', embeddings_only: true })
       .set(auth)
       .expect(200);
     expect(exported.text).not.toContain('"error"');
     const { exportId } = JSON.parse(exported.text.trim().split('\n').at(-1)!) as { exportId: string };
     const archive = await api()
       .get(`/api/en/dictionary/export/download/${exportId}`)
+      .query({ dataset: 'default' })
       .set(auth)
       .buffer(true)
       .parse((res, done) => {
@@ -304,7 +317,7 @@ prototype('saved prototype through the real import, semantic API and export', ()
     expect(await fingerprint()).toEqual(before);
     const reimportMs = performance.now() - reimportStarted;
     const [afterRoundtripSizes] =
-      await ds.query(`SELECT pg_total_relation_size('en_meaning_embeddings')::float8 AS vector_table_bytes,
+      await ds.query(`SELECT pg_total_relation_size('dictionary_en_meaning_embeddings')::float8 AS vector_table_bytes,
       pg_database_size(current_database())::float8 AS fixture_database_bytes`);
     const report = {
       measured_at: new Date().toISOString(),

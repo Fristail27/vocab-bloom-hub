@@ -13,8 +13,7 @@ export type WordPanelT = {
   unidentified?: boolean;
   /** What a reader calls it: the title of the catalog, the name for a dataset the site does not know */
   title: string;
-  /** Whether it is the dataset the API serves: the one the sitemap is about */
-  active: boolean;
+
   terms: DatasetTermsT;
   /** The headword as this dataset spells it, and the spellings it holds that differ by case */
   word: string;
@@ -38,7 +37,7 @@ export const termsOfGroup = (group: PublicWordDatasetV1T): DatasetTermsT => ({
 export const panelOfGroup = (group: PublicWordDatasetV1T, title: string): WordPanelT => ({
   dataset: group.dataset,
   title,
-  active: group.active,
+
   terms: termsOfGroup(group),
   word: group.word,
   variants: group.variants,

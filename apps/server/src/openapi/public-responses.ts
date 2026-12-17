@@ -66,7 +66,7 @@ export const PUBLIC_RESPONSES: Record<string, PublicResponseSpecT> = {
     errorType: 'DictionaryApiErrorT',
   },
   PublicSemanticController_search: { type: 'PublicSemanticSearchV1ResT', errors: [400, 404, 429, 503] },
-  PublicSemanticController_status: { type: 'PublicSemanticStatusV1ResT', errors: [429] },
+  PublicSemanticController_status: { type: 'PublicSemanticStatusV1ResT', errors: [400, 404, 429] },
   PublicSearchController_searchGet: { type: 'PublicSearchV1ResT', errors: [400, 404, 429, 503] },
   PublicSearchController_searchDetailedGet: {
     type: 'PublicSearchDetailedV1ResT',
@@ -85,6 +85,7 @@ export const PUBLIC_RESPONSES: Record<string, PublicResponseSpecT> = {
   PublicWordsController_antonyms: { type: 'PublicHeadwordLinksV1ResT', errors: [400, 404, 429] },
   PublicWordsController_history: { type: 'PublicHeadwordHistoryV1ResT', errors: [400, 404, 429] },
   PublicWordDatasetsController_byHeadword: { type: 'PublicWordDatasetsV1ResT', errors: [400, 404, 429] },
+  PublicWordDatasetsController_fields: { type: 'PublicWordFieldsV1ResT', errors: [400, 404, 429] },
   PublicWordDatasetsController_history: { type: 'PublicHeadwordHistoryV1ResT', errors: [400, 404, 429] },
   PublicDictionaryController_random: { type: 'PublicWordV1ResT', errors: [400, 404, 429] },
   PublicDictionaryController_meta: { type: 'PublicMetaV1ResT', errors: [429] },

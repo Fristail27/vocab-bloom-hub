@@ -35,7 +35,42 @@ export type PublicListResT<TItem, TMeta> = { data: TItem[]; meta: TMeta };
 // carries `similarity` (0–1) — the "did you mean" signal.
 // `short_term`: the term has fewer than 3 characters, so only the exact and
 // prefix tiers were searched (issue #292)
+export type PublicSearchFieldV1T = {
+  entity: string;
+  scope: 'word' | 'form';
+  filterable: boolean;
+  id: string;
+  label: string;
+  type: 'text' | 'integer' | 'number' | 'boolean' | 'choice';
+  options?: { id: string; label: string }[];
+};
+
+export type PublicSearchSchemaV1T = {
+  /** @asType integer
+   * @nullable
+   */
+  id: number | null;
+  /** @asType integer
+   * @nullable
+   */
+  revision: number | null;
+  fields: PublicSearchFieldV1T[];
+};
+
+/** Values use stable field IDs and choice IDs from the search metadata. */
+export type PublicSearchMatchV1T = {
+  entity: string;
+  fields: Record<string, unknown>;
+  form?: {
+    /** @asType integer */
+    id: number;
+    word: string;
+    fields: Record<string, unknown>;
+  };
+};
+
 export type PublicSearchV1MetaT = {
+  search_schema?: PublicSearchSchemaV1T;
   /** Present only for an explicitly selected dataset. */
   dataset?: string;
   /** @asType integer */
@@ -46,6 +81,7 @@ export type PublicSearchV1MetaT = {
 export type PublicSearchV1ResT = PublicListResT<PublicSearchWordV1T, PublicSearchV1MetaT>;
 
 export type PublicSearchDetailedV1MetaT = {
+  search_schema?: PublicSearchSchemaV1T;
   /** Present only for an explicitly selected dataset. */
   dataset?: string;
   /** @asType integer */
@@ -126,6 +162,7 @@ export type PublicWordV1FormT = {
 // its forms — no meanings, no translations (the detailed search, the
 // headword and id reads carry those)
 export type PublicSearchWordV1T = {
+  schema_match?: PublicSearchMatchV1T;
   /** Alternative spellings of this headword, shared by all its parts of speech. */
   alternatives?: string[];
   origins?: OriginT[];
@@ -314,8 +351,6 @@ export type PublicDatasetTermsV1T = {
   // gives a dataset of a public source, the one its owner gave a dataset of
   // the instance's own. Optional in the contract: an instance of 1.1 sends none
   title?: string;
-  // whether it is the dataset the other routes of the API serve
-  active: boolean;
   source: string;
   dataset_version: string | null;
   license: string;
@@ -325,6 +360,55 @@ export type PublicDatasetTermsV1T = {
   notice: string;
   license_text: string;
 };
+
+/** Public descriptors use stable IDs from the dataset's immutable revision. */
+export type PublicSchemaFieldV1T = {
+  id: string;
+  label: string;
+  type: 'text' | 'integer' | 'number' | 'boolean' | 'choice' | 'object' | 'relation';
+  many: boolean;
+  options?: { id: string; label: string }[];
+  fields?: PublicSchemaFieldV1T[];
+  target?: string;
+};
+
+export type PublicWordSchemaEntityV1T = {
+  id: string;
+  label: string;
+  headword_field: string;
+  form_field?: string;
+  fields: PublicSchemaFieldV1T[];
+};
+
+export type PublicSchemaEntryV1T = PublicEntryRefV1T & {
+  word: string;
+  /** Null for a lexical entry without a corresponding schema record. */
+  entity: string | null;
+  /** Typed values keyed by field ID, recursively for objects and ordered lists. */
+  values: Record<string, unknown>;
+};
+
+export type PublicWordSchemaV1T = {
+  /** Catalog key when the dataset uses a built-in schema directly. */
+  template?: string;
+  /** SQLite's built-in development dictionary has no pinned revision.
+   * @asType integer
+   * @nullable
+   */
+  id: number | null;
+  /** @asType integer
+   * @nullable
+   */
+  revision: number | null;
+  name: string;
+  entities: PublicWordSchemaEntityV1T[];
+};
+
+export type PublicWordFieldsMetaV1T = PublicDatasetTermsV1T & {
+  variants: string[];
+  schema: PublicWordSchemaV1T;
+};
+export type PublicWordFieldsV1ResT = PublicListResT<PublicSchemaEntryV1T, PublicWordFieldsMetaV1T>;
 
 // What one dataset says about a headword. The spelling is matched inside
 // the dataset, by the rule of a headword read: `word` is the headword the
@@ -544,4 +628,11 @@ export type PublicSemanticSearchV1ResT = PublicListResT<
     profile_id: string;
   }
 >;
-export type PublicSemanticStatusV1ResT = PublicItemResT<{ enabled: boolean }>;
+export type PublicSemanticStatusV1ResT = PublicItemResT<{
+  enabled: boolean;
+  /** Present when the caller supplied a dataset. */
+  dataset?: string;
+  available?: boolean;
+  reason?: string;
+  profile_id?: string;
+}>;

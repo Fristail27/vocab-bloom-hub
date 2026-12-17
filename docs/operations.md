@@ -13,14 +13,11 @@ dictionary update differs from a code update. The upgrade itself, step by step:
 
 The **database behind `DATABASE_URL`** is the only state of an instance:
 
-- the dictionary — imported entries and every edit made in the admin UI; on an instance with
-  several datasets ([`datasets.md`](./datasets.md)), every one of them, each in a schema of its
-  own inside the same database;
-- the registry of the datasets (`datasets`) with the terms of each, and which one is active;
-- the `settings` table, including `en_dataset_version`, a mirror of the version of the active
-  dataset (the registry is what `GET /api/v1/meta` reports);
-- the `migrations` table — which schema migrations have been applied — and the
-  `dataset_migrations` of every dataset.
+- each dataset’s physical tables, including entries, history, reviews, suggestions, reconciliation data,
+  embeddings and their local identity sequences;
+- the `datasets` registry, terms and visibility, schema definitions, revisions and dataset bindings;
+- the `settings` table for instance configuration;
+- the `migrations` journal for the installation. A full database dump includes all of this state.
 
 Both processes (server and frontend) are stateless: the only files the server writes are
 temporary (under the system temp directory, while an import or export runs). A backup of the
@@ -67,8 +64,7 @@ The admin UI has _Export_ on the card of a dataset (`GET /api/en/dictionary/expo
 | Made for           | Disaster recovery, rollback of an upgrade             | Sharing, versioning, moving content between instances, publishing                                             |
 | Format             | Postgres-specific, tied to the schema version         | Portable, diffable, independent of the database                                                               |
 
-The export is taken from the **dataset selected on its card** (the active one when the API
-request specifies none). Its manifest and word/history records retain that dataset's terms
+The export is taken from the **dataset selected on its card** (required `dataset` query parameter). Its manifest and word/history records retain that dataset's terms
 and the sources and contributions of its words; the database backup holds all datasets.
 
 Take the export when you want the _content_ — to publish it, diff it against the upstream
@@ -85,8 +81,9 @@ database backup when you want to be able to _go back_. The data terms of an expo
 > database and how to get back.
 
 On start the server applies every pending migration shipped with its version, then serves
-requests ([`database.md`](./database.md#the-schema-migrations)). Deploying is
-therefore just: ship the new version and restart. Two consequences follow:
+requests ([`database.md`](./database.md#the-schema-migrations)). An installation upgrading from per-dataset PostgreSQL schemas needs a maintenance window and
+a verified backup. Rehearse the migration, including disk space and recovery, before deploying.
+[Shared dictionary upgrade](./migrations.md#upgrading-a-database-with-dataset-schemas).
 
 1. **The database becomes bound to the new version.** Once a migration has run, the previous
    version of the code no longer matches the schema and is not expected to work against it.

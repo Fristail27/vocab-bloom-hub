@@ -4,7 +4,8 @@ import React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DatasetT, DatasetsListT } from 'server/types';
 import { EnApi } from '@/core/api/EnApi';
-import { datasetFromPage, readEditedDataset, writeEditedDataset } from './cookie';
+import { usesDictionary, datasetHref, switchDataset } from './navigation';
+import { writeEditedDataset } from './cookie';
 
 export type EditedDatasetContextT = {
   /** The datasets the instance holds; empty until the list is read, or without a session */
@@ -14,7 +15,7 @@ export type EditedDatasetContextT = {
   /** The dataset everything the admin does with the dictionary works on */
   edited: DatasetT | undefined;
   choose: (name: string) => void;
-  /** Reads the datasets again: one was created, activated, deleted, its terms changed */
+  /** Reads the datasets again: one was created, opened, closed, deleted, its terms changed */
   reload: () => Promise<void>;
 };
 
@@ -30,70 +31,52 @@ export const useEditedDataset = (): EditedDatasetContextT => React.useContext(Ed
 
 type EditedDatasetProviderP = {
   /** The datasets as the page was rendered with them; absent without a session */
+  initialChoice?: string | undefined;
   initial?: DatasetsListT | undefined;
   children: React.ReactNode;
 };
 
-/**
- * The dataset that is edited (issue #540): the active one by default, any
- * installed dataset on a choice of the switch in the header. The choice is
- * a cookie the API layer adds to every admin request of the dictionary, so
- * it holds while the admin moves between pages; a choice of a dataset that
- * is gone falls back to the active one.
- */
-export const EditedDatasetProvider: React.FC<EditedDatasetProviderP> = ({ initial, children }) => {
+export const EditedDatasetProvider: React.FC<EditedDatasetProviderP> = ({
+  initial,
+  initialChoice,
+  children,
+}) => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const urlDataset = datasetFromPage(usePathname(), searchParams);
+  const path = usePathname();
+  const scoped = usesDictionary(path);
+  const urlDataset = scoped ? searchParams.get('dataset') : null;
   const [list, setList] = React.useState<DatasetsListT | undefined>(initial);
-  const [chosen, setChosen] = React.useState<string | undefined>(undefined);
+  const [chosen, setChosen] = React.useState<string | undefined>(initialChoice);
 
   React.useEffect(() => {
     setList(initial);
   }, [initial]);
 
-  React.useEffect(() => {
-    setChosen(readEditedDataset());
-  }, []);
-
   const datasets = React.useMemo(() => (list?.datasets ?? []).filter((dataset) => dataset.installed), [list]);
-  const active = datasets.find((dataset) => dataset.active);
-  const edited = urlDataset
-    ? datasets.find((dataset) => dataset.name === urlDataset)
-    : (datasets.find((dataset) => dataset.name === chosen) ?? active);
 
-  // a dataset that was deleted, or activated in the meantime, is the active one again
+  // Subsequent navigations keep this tab's selection even when the shared cookie changes.
   React.useEffect(() => {
-    if (!list || !chosen) return;
-    const named = datasets.find((dataset) => dataset.name === chosen);
-    if (!named || named.active) {
-      writeEditedDataset(undefined);
-      setChosen(undefined);
-      if (!named) router.refresh();
-    }
-  }, [list, chosen, datasets, router]);
+    if (urlDataset !== null) setChosen(urlDataset);
+  }, [urlDataset]);
+
+  const selection = urlDataset ?? chosen ?? (datasets.length === 1 ? datasets[0].name : undefined);
+  const edited = datasets.find((dataset) => dataset.name === selection);
+
+  React.useEffect(() => {
+    if (!scoped || urlDataset !== null || !edited) return;
+    const url = datasetHref(path + window.location.search, edited.name);
+    router.replace(url + window.location.hash, { scroll: false });
+  }, [scoped, urlDataset, edited, path, router]);
 
   const choose = React.useCallback(
     (name: string) => {
-      const next = datasets.find((dataset) => dataset.name === name);
-      const value = !next || next.active ? undefined : next.name;
-      writeEditedDataset(value);
-      setChosen(value);
-      if (urlDataset && next) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('dataset', next.name);
-        url.searchParams.set('page', '1');
-        // A review must not reuse dataset-local word IDs in another dataset.
-        if (url.pathname.includes('/managing/edit-word/') && url.searchParams.has('category')) {
-          url.pathname = url.pathname.split('/managing/')[0] + '/statistics/issues';
-        }
-        url.hash = '';
-        router.push(url.pathname + url.search);
-      }
-      // the pages rendered on the server read the cookie again
-      router.refresh();
+      if (!datasets.some((dataset) => dataset.name === name)) return;
+      writeEditedDataset(name);
+      if (!scoped) setChosen(name);
+      else if (name !== urlDataset) router.push(switchDataset(path, searchParams.toString(), name));
     },
-    [datasets, router, urlDataset],
+    [datasets, path, router, scoped, searchParams, urlDataset],
   );
 
   const reload = React.useCallback(async () => {
